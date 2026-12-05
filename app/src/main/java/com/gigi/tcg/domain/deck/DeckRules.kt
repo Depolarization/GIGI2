@@ -10,11 +10,18 @@ internal const val DECK_ROLE_LIMIT = 3
 /** 行动牌上限（官方牌组固定 30 张，含重复） */
 internal const val DECK_ACTION_LIMIT = 30
 
-/** 单种行动牌的默认张数上限（接口 max_cnt 缺失时用；常规 2、秘传 1） */
+/** 单种行动牌的默认张数上限（接口 max_cnt 缺失或非正时用；常规 2、秘传 1） */
 internal const val DECK_DEFAULT_MAX_COPIES = 2
 
-/** 把接口给的 maxCount 归一成可用上限：<= 0 按 1 处理（至少允许带 1 张） */
-internal fun effectiveMaxCopies(maxCount: Int): Int = if (maxCount <= 0) 1 else maxCount
+/**
+ * 把接口给的 max_cnt 归一成可用上限 —— **全工程唯一口径**（V58 起统一）：
+ * 缺失或非正数按默认 [DECK_DEFAULT_MAX_COPIES]，其余原样。
+ * 为什么统一成一个：点击加牌（[toggleAction]）、导入校验（`importDeck`）、生成分享码前的把关
+ * （[isDeckComplete]）三处若各用一套兜底（1 / 2 / 直接比较），同一个异常值会得到互相矛盾的结论。
+ * 取「默认 2」而不是「1」：实测 max_cnt 只有 1 / 2，缺失 / 非正只可能来自未知卡牌或接口变更，
+ * 按常规牌处理不会把玩家卡死在「明明能带两张却只让带一张」。
+ */
+internal fun maxCopiesOf(maxCount: Int?): Int = maxCount?.takeIf { it > 0 } ?: DECK_DEFAULT_MAX_COPIES
 
 /**
  * 切换一个角色：已选 → 移除（其余保持原顺序）；未选且未满 [DECK_ROLE_LIMIT] → 追加到末尾；已满 → 原样返回。
@@ -34,7 +41,7 @@ internal fun toggleRole(draft: DeckDraft, roleId: Int): DeckDraft {
  * 🔴 先判「清空」再判「满员」：牌组满 30 张时仍能把已达上限的牌点掉。
  */
 internal fun toggleAction(draft: DeckDraft, actionId: Int, maxCount: Int): DeckDraft {
-    if (actionCount(draft, actionId) >= effectiveMaxCopies(maxCount)) {
+    if (actionCount(draft, actionId) >= maxCopiesOf(maxCount)) {
         return removeAllOfAction(draft, actionId)
     }
     if (draft.actionIds.size >= DECK_ACTION_LIMIT) return draft
@@ -78,10 +85,10 @@ internal fun reconcileActions(draft: DeckDraft, selectableIds: Set<Int>): DeckDr
 /**
  * 牌组是否可以生成分享码（🔴 服务端 encode 不校验，必须由本地把关）：
  * 恰好 [DECK_ROLE_LIMIT] 个互不相同的角色 + 恰好 [DECK_ACTION_LIMIT] 张行动牌 + 每种牌张数 <= [maxCountOf] 给出的上限。
- * ⚠ [maxCountOf] 直接参与比较、不做「<= 0 按 1」归一：返回非正数（例如未知卡牌）⇒ 该种牌按超限处理。
+ * 上限一律经 [maxCopiesOf] 归一（未知卡牌给的 0 按常规 2 处理，与点击加牌 / 导入校验同一口径）。
  */
 internal fun isDeckComplete(draft: DeckDraft, maxCountOf: (Int) -> Int): Boolean =
     draft.roleIds.size == DECK_ROLE_LIMIT &&
         draft.roleIds.toSet().size == DECK_ROLE_LIMIT &&
         draft.actionIds.size == DECK_ACTION_LIMIT &&
-        actionStacks(draft).all { it.count <= maxCountOf(it.id) }
+        actionStacks(draft).all { it.count <= maxCopiesOf(maxCountOf(it.id)) }

@@ -5,6 +5,7 @@
 
 package com.gigi.tcg.ui.screens.deckbuilder
 
+import com.gigi.tcg.R
 import com.gigi.tcg.data.api.API_ERROR_KIND_RETCODE
 import com.gigi.tcg.data.api.ApiError
 import com.gigi.tcg.data.model.CardsquareActionCard
@@ -136,6 +137,52 @@ class DeckBuilderModelTest {
         assertEquals(2, normalizedMaxCount(-1))
         assertEquals(1, normalizedMaxCount(1))
         assertEquals(2, normalizedMaxCount(2))
+    }
+
+    // ---- V58 卡池筛选（规则本身由 DeckPoolFilterTest 对齐服务端真值；这里锁「映射 + 保序」） ----
+
+    @Test
+    fun `element filter options pin the official ids rock before grass`() {
+        // 官方 role_element 实测顺序（common_conf）：301 冰 / 302 水 / 303 火 / 304 雷 / 305 岩 / 306 草 / 307 风
+        assertEquals(listOf(null, 301, 302, 303, 304, 305, 306, 307), ELEMENT_FILTER_OPTIONS.map { it.id })
+        assertEquals(R.string.deckbuilder_element_ice, ELEMENT_FILTER_OPTIONS.first { it.id == 301 }.labelRes)
+        assertEquals(R.string.deckbuilder_element_rock, ELEMENT_FILTER_OPTIONS.first { it.id == 305 }.labelRes)
+        assertEquals("305 是岩、306 是草：别按元素习惯顺序猜", R.string.deckbuilder_element_grass, ELEMENT_FILTER_OPTIONS.first { it.id == 306 }.labelRes)
+        assertEquals(R.string.deckbuilder_element_wind, ELEMENT_FILTER_OPTIONS.first { it.id == 307 }.labelRes)
+    }
+
+    @Test
+    fun `cost filter ids are one to seven plus other`() {
+        // 花费 n 的筛选 id = n + 1（n = 0..6），8 = 其他花费（官方 action_cost 实测）
+        assertEquals(listOf<Int?>(null, 1, 2, 3, 4, 5, 6, 7, 8), COST_FILTER_IDS)
+    }
+
+    @Test
+    fun `role pool filters by element and keeps the pool order`() {
+        val ice = role(1101).toDeckCard()!! // element 301
+        val pyro = role(1102).toDeckCard()!!.copy(element = 303)
+        val pool = listOf(ice, pyro)
+
+        assertEquals(listOf(1101), filterRolePool(pool, 301).map { it.id })
+        assertEquals("不限 = 原样返回", listOf(1101, 1102), filterRolePool(pool, null).map { it.id })
+        assertTrue("没有该元素的角色", filterRolePool(pool, 305).isEmpty())
+    }
+
+    @Test
+    fun `action pool filters by type tag and cost with AND`() {
+        // 夹具牌：card_tag[0]="6"（天赋）、card_type=2、skill_value=3（花费 3 ⇒ 筛选 id 4）
+        val talent = action(321001).toDeckCard()!!
+        // 改成武器 / 装备 / 花费 0（筛选 id 1）
+        val weapon = action(321002).toDeckCard()!!.copy(cardType = 5, primaryTag = "3", cost = 0)
+        val pool = listOf(talent, weapon)
+
+        assertEquals(listOf(321001), filterActionPool(pool, typeId = 2, tagId = 3, costId = 4).map { it.id })
+        assertEquals(listOf(321002), filterActionPool(pool, typeId = 5, tagId = 1, costId = 1).map { it.id })
+        assertEquals(2, filterActionPool(pool, typeId = null, tagId = null, costId = null).size)
+        assertTrue(
+            "三条件 AND：类型对上但标签对不上 ⇒ 空",
+            filterActionPool(pool, typeId = 2, tagId = 1, costId = null).isEmpty(),
+        )
     }
 
     @Test

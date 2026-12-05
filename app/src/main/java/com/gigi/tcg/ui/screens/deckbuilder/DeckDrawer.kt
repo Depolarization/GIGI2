@@ -72,6 +72,9 @@ internal fun DeckDrawer(
     onClear: () -> Unit,
     onRetryResolve: () -> Unit,
     onOpenCard: (DeckCard) -> Unit,
+    onRemoveRole: (Int) -> Unit,
+    onRemoveOne: (Int) -> Unit,
+    onRemoveAll: (Int) -> Unit,
 ) {
     val draft = state.draft
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -94,7 +97,12 @@ internal fun DeckDrawer(
                     .verticalScroll(rememberScrollState()),
             ) {
                 MySectionTitle(stringResource(R.string.card_type_character))
-                RoleSlots(draft = draft, cards = state.cards, onOpenCard = onOpenCard)
+                RoleSlots(
+                    draft = draft,
+                    cards = state.cards,
+                    onOpenCard = onOpenCard,
+                    onRemoveRole = onRemoveRole,
+                )
                 MySectionTitle(stringResource(R.string.card_type_action))
                 val stacks = actionStacks(draft)
                 if (stacks.isEmpty()) {
@@ -105,7 +113,13 @@ internal fun DeckDrawer(
                         modifier = Modifier.padding(horizontal = MyRowHorizontalPadding, vertical = 4.dp),
                     )
                 } else {
-                    ActionStackGrid(stacks = stacks, cards = state.cards, onOpenCard = onOpenCard)
+                    ActionStackGrid(
+                        stacks = stacks,
+                        cards = state.cards,
+                        onOpenCard = onOpenCard,
+                        onRemoveOne = onRemoveOne,
+                        onRemoveAll = onRemoveAll,
+                    )
                 }
                 if (state.resolveFailed) {
                     ResolveFailedRow(onRetry = onRetryResolve)
@@ -178,7 +192,12 @@ private fun CountChip(text: String, done: Boolean) {
 
 /** 角色槽：恒三格（真三等分），不足三张补虚线空位 */
 @Composable
-private fun RoleSlots(draft: DeckDraft, cards: Map<Int, DeckCard>, onOpenCard: (DeckCard) -> Unit) {
+private fun RoleSlots(
+    draft: DeckDraft,
+    cards: Map<Int, DeckCard>,
+    onOpenCard: (DeckCard) -> Unit,
+    onRemoveRole: (Int) -> Unit,
+) {
     val emptyLabel = stringResource(R.string.cd_deckbuilder_empty_slot)
     Row(
         modifier = Modifier
@@ -191,6 +210,7 @@ private fun RoleSlots(draft: DeckDraft, cards: Map<Int, DeckCard>, onOpenCard: (
                 id = id,
                 cards = cards,
                 onOpenCard = onOpenCard,
+                onRemoveOne = onRemoveRole,
                 modifier = Modifier
                     .weight(1f)
                     .cardFaceAspectRatio(),
@@ -214,6 +234,8 @@ private fun ActionStackGrid(
     stacks: List<ActionStack>,
     cards: Map<Int, DeckCard>,
     onOpenCard: (DeckCard) -> Unit,
+    onRemoveOne: (Int) -> Unit,
+    onRemoveAll: (Int) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -231,6 +253,8 @@ private fun ActionStackGrid(
                         count = stack.count,
                         cards = cards,
                         onOpenCard = onOpenCard,
+                        onRemoveOne = onRemoveOne,
+                        onRemoveAll = onRemoveAll,
                         modifier = Modifier
                             .weight(1f)
                             .cardFaceAspectRatio(),
@@ -244,7 +268,10 @@ private fun ActionStackGrid(
     }
 }
 
-/** 一格：有资料画卡面（有详情入口才可点），没资料按「未知卡牌」占位——格子必须存在，否则整行 weight 失衡 */
+/**
+ * 一格：有资料画卡面（有详情入口才可点），没资料按「未知卡牌」占位——格子必须存在，否则整行 weight 失衡。
+ * V58 起长按移除一张（角色 = 取消该角色；行动牌 = 只减 1）；行动牌的张数角标可点，清空这一叠。
+ */
 @Composable
 private fun SlotCell(
     id: Int,
@@ -252,6 +279,8 @@ private fun SlotCell(
     onOpenCard: (DeckCard) -> Unit,
     modifier: Modifier = Modifier,
     count: Int? = null,
+    onRemoveOne: ((Int) -> Unit)? = null,
+    onRemoveAll: ((Int) -> Unit)? = null,
 ) {
     val card = cards[id] ?: unknownDeckCard(id)
     DeckCardFace(
@@ -263,6 +292,8 @@ private fun SlotCell(
         } else {
             null
         },
+        onLongClick = onRemoveOne?.let { remove -> { remove(id) } },
+        onCountClick = onRemoveAll?.let { removeAll -> { removeAll(id) } },
     )
 }
 

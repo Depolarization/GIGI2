@@ -9,12 +9,16 @@ import com.gigi.tcg.data.model.CardsquareActionCard
 import com.gigi.tcg.data.model.CardsquareDecodeData
 import com.gigi.tcg.data.model.CardsquareRole
 import com.gigi.tcg.data.repo.CardsquareRepository
-import com.gigi.tcg.domain.deck.DECK_DEFAULT_MAX_COPIES
 import com.gigi.tcg.domain.deck.DeckDraft
+import com.gigi.tcg.domain.deck.ActionCardRef
 import com.gigi.tcg.domain.deck.DeckImportResult
 import com.gigi.tcg.domain.deck.ImportCard
+import com.gigi.tcg.domain.deck.RoleRef
 import com.gigi.tcg.domain.deck.cardThumbUrl
+import com.gigi.tcg.domain.deck.filterActionCards
+import com.gigi.tcg.domain.deck.filterRoles
 import com.gigi.tcg.domain.deck.importDeck
+import com.gigi.tcg.domain.deck.maxCopiesOf
 import com.gigi.tcg.domain.deck.wikiContentId
 
 /** 官方分享码定长 68 字符（33 个 12bit id + 盐字节 = 51 字节的 Base64）；首尾空白不计 */
@@ -45,8 +49,8 @@ internal data class DeckCard(
     val cost: Int? = null,
 )
 
-/** 张数上限兜底：接口缺失 / 非正数按常规的 2 张 */
-internal fun normalizedMaxCount(maxCnt: Int?): Int = maxCnt?.takeIf { it > 0 } ?: DECK_DEFAULT_MAX_COPIES
+/** 张数上限直接走 domain 的唯一口径（缺失 / 非正按默认 2，见 `maxCopiesOf`） */
+internal fun normalizedMaxCount(maxCnt: Int?): Int = maxCopiesOf(maxCnt)
 
 internal fun CardsquareRole.toDeckCard(): DeckCard? {
     val basic = basic ?: return null
@@ -80,9 +84,28 @@ internal fun CardsquareActionCard.toDeckCard(): DeckCard? {
 
 /** 资料缺失的卡（目录还没拿到、或该 id 已下线）：只有 id，界面画「未知卡牌」占位 */
 internal fun unknownDeckCard(id: Int): DeckCard =
-    DeckCard(id = id, name = null, thumbUrl = null, wikiContentId = null, maxCount = DECK_DEFAULT_MAX_COPIES, isRole = false)
+    DeckCard(id = id, name = null, thumbUrl = null, wikiContentId = null, maxCount = maxCopiesOf(null), isRole = false)
 
 internal fun hasCards(draft: DeckDraft): Boolean = draft.roleIds.isNotEmpty() || draft.actionIds.isNotEmpty()
+
+// ---- V58 卡池筛选：把 DeckCard 映到 domain 的最小字段，再复用同一套筛选规则（单一真值） ----
+
+internal fun DeckCard.toRoleRef(): RoleRef = RoleRef(id = id, element = element)
+
+internal fun DeckCard.toActionCardRef(): ActionCardRef =
+    ActionCardRef(id = id, cardType = cardType, primaryTag = primaryTag, cost = cost)
+
+/** 角色池按元素筛选（null = 不限），保持入参顺序 */
+internal fun filterRolePool(pool: List<DeckCard>, elementId: Int?): List<DeckCard> {
+    val ids = filterRoles(pool.map { it.toRoleRef() }, elementId).mapTo(HashSet()) { it.id }
+    return pool.filter { it.id in ids }
+}
+
+/** 行动牌池按类型 / 标签 / 花费筛选（null = 该维度不限，三条件 AND），保持入参顺序 */
+internal fun filterActionPool(pool: List<DeckCard>, typeId: Int?, tagId: Int?, costId: Int?): List<DeckCard> {
+    val ids = filterActionCards(pool.map { it.toActionCardRef() }, typeId, tagId, costId).mapTo(HashSet()) { it.id }
+    return pool.filter { it.id in ids }
+}
 
 /** 去掉空白后恰好 68 字符才算可提交的分享码；否则返回 null */
 internal fun normalizeShareCode(raw: String): String? =

@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * 组牌规则（V57）。覆盖面：边界（0 / 3 个角色、0 / 30 张牌）、重复牌、顺序保持（角色不排序、行动牌追加在末尾）、
- * 入参不被修改、maxCount <= 0、isDeckComplete 的四类不满足与满足。
+ * 入参不被修改、maxCount 缺失 / 非正按默认 2（V58 统一口径 maxCopiesOf）、isDeckComplete 的四类不满足与满足。
  */
 class DeckRulesTest {
 
@@ -88,11 +88,12 @@ class DeckRulesTest {
     }
 
     @Test
-    fun `toggleAction treats a non-positive maxCount as one`() {
+    fun `toggleAction treats a non-positive maxCount as the default two`() {
+        // V58 统一口径（maxCopiesOf）：缺失 / 非正一律按常规 2 张，与导入校验、isDeckComplete 一致
         assertEquals(DeckDraft(actionIds = listOf(5)), toggleAction(DeckDraft(), 5, 0))
-        assertEquals(DeckDraft(), toggleAction(DeckDraft(actionIds = listOf(5)), 5, 0))
-        assertEquals(DeckDraft(actionIds = listOf(5)), toggleAction(DeckDraft(), 5, -7))
-        assertEquals(DeckDraft(), toggleAction(DeckDraft(actionIds = listOf(5)), 5, -7))
+        assertEquals(DeckDraft(actionIds = listOf(5, 5)), toggleAction(DeckDraft(actionIds = listOf(5)), 5, 0))
+        assertEquals(DeckDraft(), toggleAction(DeckDraft(actionIds = listOf(5, 5)), 5, 0))
+        assertEquals(DeckDraft(actionIds = listOf(5, 5)), toggleAction(DeckDraft(actionIds = listOf(5)), 5, -7))
     }
 
     @Test
@@ -217,6 +218,13 @@ class DeckRulesTest {
     fun `isDeckComplete rejects a stack above the default limit`() {
         // cards(29) 里 1000 已有 2 张，再补 1 张 → 3 张；总数仍是 30
         assertFalse(isDeckComplete(DeckDraft(roleIds = fullRoles, actionIds = cards(29) + 1000), defaultLimit))
+    }
+
+    @Test
+    fun `isDeckComplete treats a non-positive limit as the default two`() {
+        // 与点击加牌 / 导入校验同一口径（maxCopiesOf）：未知卡牌给的 0 按常规 2 处理，不得把整个牌组误判为超限
+        assertTrue(isDeckComplete(DeckDraft(roleIds = fullRoles, actionIds = cards(30)), { 0 }))
+        assertFalse(isDeckComplete(DeckDraft(roleIds = fullRoles, actionIds = cards(29) + 1000), { 0 }))
     }
 
     @Test

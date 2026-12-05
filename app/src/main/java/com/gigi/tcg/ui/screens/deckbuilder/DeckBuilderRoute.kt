@@ -1,4 +1,4 @@
-// 组牌器页面骨架（V57）：主体（V58 接卡池，目前是占位空态）+ 常驻底部抽屉「当前牌组」。
+// 组牌器页面骨架（V58）：主体 = 卡池（角色 / 行动牌 + 筛选），底部常驻抽屉「当前牌组」。
 // 结构照胜冠之试页的 BottomSheetScaffold dock：主体拿 scaffold 给的 padding(bottom = peek)，
 // 外框尺寸不随抽屉展开变化；抽屉 skipHiddenState（拖到底只收起、不会被拖没——它是本页的牌组面板，必须常驻）。
 // 二级页不包 Scaffold：标题与返回箭头由主壳顶栏给（route 已登记进 MY_SUBPAGE_TITLES）。
@@ -7,20 +7,11 @@ package com.gigi.tcg.ui.screens.deckbuilder
 
 import android.app.Application
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,13 +24,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gigi.tcg.R
@@ -72,6 +60,9 @@ fun DeckBuilderRoute(
     val importNotRecognizedText = stringResource(R.string.deckbuilder_import_not_recognized)
     val importInvalidText = stringResource(R.string.deckbuilder_import_invalid)
     val clearedText = stringResource(R.string.deckbuilder_cleared)
+    val roleLimitText = stringResource(R.string.deckbuilder_role_limit_hint)
+    val actionLimitText = stringResource(R.string.deckbuilder_action_limit_hint)
+    val context = LocalContext.current
     LaunchedEffect(
         importDoneText,
         importRemovedInvalidText,
@@ -79,6 +70,8 @@ fun DeckBuilderRoute(
         importNotRecognizedText,
         importInvalidText,
         clearedText,
+        roleLimitText,
+        actionLimitText,
     ) {
         viewModel.notices.collect { notice ->
             showToast(
@@ -91,6 +84,11 @@ fun DeckBuilderRoute(
                     is DeckNotice.ImportRejected -> if (notice.invalid) importInvalidText else importNotRecognizedText
                     is DeckNotice.Failed -> apiErrorText(notice.throwable)
                     DeckNotice.Cleared -> clearedText
+                    DeckNotice.RoleLimitReached -> roleLimitText
+                    DeckNotice.ActionLimitReached -> actionLimitText
+                    // 带数量的提示只能走 context.getString（组合期拿不到参数化的 stringResource）
+                    is DeckNotice.RemovedAfterRoleChange ->
+                        context.getString(R.string.deckbuilder_removed_after_role, notice.count)
                 },
             )
         }
@@ -123,12 +121,23 @@ fun DeckBuilderRoute(
                 onOpenCard = { card ->
                     card.wikiContentId?.let(onOpenCard)
                 },
+                onRemoveRole = viewModel::toggleRoleCard,
+                onRemoveOne = viewModel::removeOneActionCard,
+                onRemoveAll = viewModel::removeAllActionCards,
             )
         },
         content = { bodyPadding ->
-            DeckPoolPlaceholder(
-                busy = state.busy,
-                onImport = { importOpen = true },
+            DeckPool(
+                state = state,
+                onSelectTab = viewModel::selectTab,
+                onElementFilter = viewModel::setElementFilter,
+                onTypeFilter = viewModel::setTypeFilter,
+                onTagFilter = viewModel::setTagFilter,
+                onCostFilter = viewModel::setCostFilter,
+                onToggleRole = viewModel::toggleRoleCard,
+                onToggleAction = viewModel::toggleActionCard,
+                onOpenCard = { card -> card.wikiContentId?.let(onOpenCard) },
+                onRetry = viewModel::retryResolveCards,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bodyPadding),
@@ -165,52 +174,5 @@ fun DeckBuilderRoute(
                 }
             },
         )
-    }
-}
-
-/**
- * 主体占位（V57）：卡池在 V58 接入，这里给出唯一的入口动作「导入」，
- * 解码在途时顶部一条线性进度（按钮已禁点，进度让等待可见）。
- */
-@Composable
-private fun DeckPoolPlaceholder(busy: Boolean, onImport: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        if (busy) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                modifier = Modifier.padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // 空态样式沿用 StateViews.EmptyState 的口径（图标 + 标题 + 描述）；它会把 fillMaxWidth 写在
-                // 入参 modifier 之后盖掉调用方的约束，且这里还要放一个按钮，所以就地排、不去改公开组件
-                Icon(
-                    imageVector = Icons.Outlined.Style,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-                Text(
-                    text = stringResource(R.string.deckbuilder_pool_placeholder_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = stringResource(R.string.deckbuilder_pool_placeholder_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
-                )
-                OutlinedButton(onClick = onImport, enabled = !busy) {
-                    Text(stringResource(R.string.deckbuilder_import))
-                }
-            }
-        }
     }
 }

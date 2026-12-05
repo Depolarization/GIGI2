@@ -118,14 +118,17 @@ class DeckImportTest {
     }
 
     @Test
-    fun `a non-positive maxCount is treated as one`() {
+    fun `a non-positive maxCount falls back to the default of two`() {
+        // V58 统一口径（maxCopiesOf）：缺失 / 非正一律按常规 2 张
         assertOk(importDeck(roleIds = roles, actionCards = listOf(card(5, 0))))
         val twoWithZero = listOf(card(5, 0), card(5, 0))
-        assertEquals(DeckImportInvalid.TOO_MANY_COPIES, assertInvalid(importDeck(roleIds = roles, actionCards = twoWithZero)))
+        assertOk(importDeck(roleIds = roles, actionCards = twoWithZero))
+        val threeWithZero = (1..3).map { card(5, 0) }
+        assertEquals(DeckImportInvalid.TOO_MANY_COPIES, assertInvalid(importDeck(roleIds = roles, actionCards = threeWithZero)))
 
-        assertOk(importDeck(roleIds = roles, actionCards = listOf(card(5, -3))))
-        val twoWithNegative = listOf(card(5, -3), card(5, -3))
-        assertEquals(DeckImportInvalid.TOO_MANY_COPIES, assertInvalid(importDeck(roleIds = roles, actionCards = twoWithNegative)))
+        assertOk(importDeck(roleIds = roles, actionCards = listOf(card(5, -3), card(5, -3))))
+        val threeWithNegative = (1..3).map { card(5, -3) }
+        assertEquals(DeckImportInvalid.TOO_MANY_COPIES, assertInvalid(importDeck(roleIds = roles, actionCards = threeWithNegative)))
     }
 
     @Test

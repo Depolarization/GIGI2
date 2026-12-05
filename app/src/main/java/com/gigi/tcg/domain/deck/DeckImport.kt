@@ -23,7 +23,7 @@ internal sealed class DeckImportResult {
  * 1. 角色去重后为空 → [DeckImportResult.NotRecognized]（官方对无法识别的码返回空牌组且 retcode = 0）；
  * 2. 去重后角色数 > [DECK_ROLE_LIMIT] → TOO_MANY_ROLES；
  * 3. 行动牌张数 > [DECK_ACTION_LIMIT] → TOO_MANY_ACTIONS；
- * 4. 任一种牌的张数 > maxCount（null 按 [DECK_DEFAULT_MAX_COPIES]，<= 0 按 1）→ TOO_MANY_COPIES；
+ * 4. 任一种牌的张数 > maxCount（缺失 / 非正按 [DECK_DEFAULT_MAX_COPIES]，见 [maxCopiesOf]）→ TOO_MANY_COPIES；
  * 5. 否则 Ok —— 允许不满编（官方剔除后可能不足 3 + 30，由玩家补牌）。
  * ⚠ 同一 id 在 [actionCards] 里出现多次时，上限取首条的 maxCount。入参不被修改。
  */
@@ -38,7 +38,7 @@ internal fun importDeck(roleIds: List<Int>, actionCards: List<ImportCard>): Deck
     }
     val maxCountsById = actionCards.groupBy({ it.id }, { it.maxCount })
     val overLimit = maxCountsById.values.any { maxCounts ->
-        maxCounts.size > effectiveMaxCopies(maxCounts.first() ?: DECK_DEFAULT_MAX_COPIES)
+        maxCounts.size > maxCopiesOf(maxCounts.first())
     }
     if (overLimit) return DeckImportResult.Invalid(DeckImportInvalid.TOO_MANY_COPIES)
     return DeckImportResult.Ok(DeckDraft(roleIds = distinctRoles, actionIds = actionCards.map { it.id }))

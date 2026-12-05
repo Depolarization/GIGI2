@@ -12,15 +12,26 @@ import org.junit.Test
 
 class DeckBuilderSourceGateTest {
 
-    // 🔴 钉死的三语键（V57 期）。V58 / V59 新增文案时同步往这里加——漏了任何一个语言目录都会在这里红
+    // 🔴 钉死的三语键（V57 期 21 键 + V58 期 30 键）。后续期次新增文案时同步往这里加——漏了任何一个语言目录都会在这里红
     private val stringKeys = listOf(
+        // V57
         "deckbuilder_entry", "deckbuilder_current_deck", "deckbuilder_role_count", "deckbuilder_action_count",
         "deckbuilder_import", "deckbuilder_import_title", "deckbuilder_import_hint", "deckbuilder_import_paste",
         "deckbuilder_import_done", "deckbuilder_import_done_removed_invalid", "deckbuilder_import_done_removed_mismatch",
         "deckbuilder_import_not_recognized", "deckbuilder_import_invalid", "deckbuilder_clipboard_empty",
         "deckbuilder_clear", "deckbuilder_clear_confirm", "deckbuilder_cleared", "deckbuilder_empty_deck",
-        "deckbuilder_unknown_card", "deckbuilder_cards_unavailable",
-        "deckbuilder_pool_placeholder_title", "deckbuilder_pool_placeholder_body", "cd_deckbuilder_empty_slot",
+        "deckbuilder_unknown_card", "deckbuilder_cards_unavailable", "cd_deckbuilder_empty_slot",
+        // V58 卡池
+        "deckbuilder_filter_element", "deckbuilder_filter_type", "deckbuilder_filter_tag", "deckbuilder_filter_cost",
+        "deckbuilder_filter_all", "deckbuilder_cost_value", "deckbuilder_cost_other",
+        "deckbuilder_element_ice", "deckbuilder_element_water", "deckbuilder_element_fire",
+        "deckbuilder_element_electric", "deckbuilder_element_grass", "deckbuilder_element_wind",
+        "deckbuilder_element_rock",
+        "deckbuilder_tag_weapon", "deckbuilder_tag_artifact", "deckbuilder_tag_talent", "deckbuilder_tag_food",
+        "deckbuilder_tag_item", "deckbuilder_tag_companion", "deckbuilder_tag_location",
+        "deckbuilder_tag_resonance", "deckbuilder_tag_legend", "deckbuilder_tag_other",
+        "deckbuilder_pool_empty", "deckbuilder_pool_failed", "deckbuilder_pool_stale",
+        "deckbuilder_role_limit_hint", "deckbuilder_action_limit_hint", "deckbuilder_removed_after_role",
     )
     private val locales = listOf("values", "values-en", "values-zh-rTW")
 
@@ -76,11 +87,34 @@ class DeckBuilderSourceGateTest {
 
     @Test
     fun `deck builder screens never hardcode colors or ask the system dark theme`() {
-        listOf("DeckBuilderRoute.kt", "DeckDrawer.kt", "DeckBuilderTiles.kt", "DeckImportDialog.kt").forEach { name ->
+        listOf("DeckBuilderRoute.kt", "DeckDrawer.kt", "DeckBuilderTiles.kt", "DeckImportDialog.kt", "DeckPool.kt").forEach { name ->
             val src = code(name)
             assertFalse("$name 不得就地写死颜色", src.contains("Color(0x"))
             assertFalse("$name 判深浅走 colorScheme，不用 isSystemInDarkTheme", src.contains("isSystemInDarkTheme("))
         }
+    }
+
+    @Test
+    fun `card pool grid keys come from stableItemKey`() {
+        val pool = code("DeckPool.kt")
+        assertTrue("卡池网格的 Lazy key 必须走 stableItemKey（工程规则）", pool.contains("key = { index, card -> stableItemKey(card.id, index) }"))
+        assertTrue("卡池筛选必须复用 domain 的纯函数，不得就地重写规则", pool.contains("filterRolePool(") && pool.contains("filterActionPool("))
+    }
+
+    @Test
+    fun `drawer wires long press removal all the way down to action stacks`() {
+        // V58 静态验收 R1：onRemoveOne 曾在 ActionStackGrid 断链（长按减 1 对行动牌失效）。JVM 测试摸不到 UI，
+        // 用源码闸门钉住这条接线。⚠ 断言要挑「只有正确实现才满足」的：DeckDrawer 自己的签名也含
+        // `onRemoveOne: (Int) -> Unit`，所以必须**限定在 ActionStackGrid 的签名块内**检查。
+        val drawer = code("DeckDrawer.kt")
+        val gridStart = drawer.indexOf("private fun ActionStackGrid(")
+        assertTrue("找不到 ActionStackGrid 的定义", gridStart >= 0)
+        val gridSignature = drawer.substring(gridStart, drawer.indexOf(") {", gridStart))
+        assertTrue("ActionStackGrid 的签名必须含 onRemoveOne", gridSignature.contains("onRemoveOne: (Int) -> Unit"))
+        // 调用处（DeckDrawer → ActionStackGrid）与槽位（ActionStackGrid → SlotCell）各要传一次 ⇒ 至少 2 处
+        val passThroughCount = Regex("onRemoveOne = onRemoveOne,").findAll(drawer).count()
+        assertTrue("onRemoveOne 必须从调用处与槽位各传一次（实际 $passThroughCount 处）", passThroughCount >= 2)
+        assertTrue("槽位必须把 onRemoveOne 挂到 onLongClick", drawer.contains("onLongClick = onRemoveOne?.let"))
     }
 
     @Test

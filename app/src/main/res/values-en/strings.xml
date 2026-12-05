@@ -403,7 +403,37 @@
     <string name="deckbuilder_empty_deck">No cards yet. Tap Import to add a deck with a share code</string>
     <string name="deckbuilder_unknown_card">Unknown card</string>
     <string name="deckbuilder_cards_unavailable">Card details failed to load; some card images may be missing</string>
-    <string name="deckbuilder_pool_placeholder_title">Card picker coming soon</string>
-    <string name="deckbuilder_pool_placeholder_body">For now, open Current deck at the bottom to import a deck with a share code.</string>
     <string name="cd_deckbuilder_empty_slot">Empty slot</string>
+
+    <!-- V58: deck builder card pool (filter and element / tag names are GIGI's own by official id; card names stay server-provided) -->
+    <string name="deckbuilder_filter_element">Element</string>
+    <string name="deckbuilder_filter_type">Type</string>
+    <string name="deckbuilder_filter_tag">Tag</string>
+    <string name="deckbuilder_filter_cost">Cost</string>
+    <string name="deckbuilder_filter_all">All</string>
+    <string name="deckbuilder_cost_value">Cost %1$d</string>
+    <string name="deckbuilder_cost_other">Other cost</string>
+    <string name="deckbuilder_element_ice">Cryo</string>
+    <string name="deckbuilder_element_water">Hydro</string>
+    <string name="deckbuilder_element_fire">Pyro</string>
+    <string name="deckbuilder_element_electric">Electro</string>
+    <string name="deckbuilder_element_grass">Dendro</string>
+    <string name="deckbuilder_element_wind">Anemo</string>
+    <string name="deckbuilder_element_rock">Geo</string>
+    <string name="deckbuilder_tag_weapon">Weapon</string>
+    <string name="deckbuilder_tag_artifact">Artifact</string>
+    <string name="deckbuilder_tag_talent">Talent</string>
+    <string name="deckbuilder_tag_food">Food</string>
+    <string name="deckbuilder_tag_item">Item</string>
+    <string name="deckbuilder_tag_companion">Companion</string>
+    <string name="deckbuilder_tag_location">Location</string>
+    <string name="deckbuilder_tag_resonance">Elemental Resonance</string>
+    <string name="deckbuilder_tag_legend">Arcane Legend</string>
+    <string name="deckbuilder_tag_other">Other tags</string>
+    <string name="deckbuilder_pool_empty">No cards match the filters</string>
+    <string name="deckbuilder_pool_failed">Failed to load the card pool</string>
+    <string name="deckbuilder_pool_stale">The catalog may be out of date</string>
+    <string name="deckbuilder_role_limit_hint">All three character slots are filled</string>
+    <string name="deckbuilder_action_limit_hint">The deck already holds 30 action cards</string>
+    <string name="deckbuilder_removed_after_role">Removed cards that no longer fit the characters: %1$d</string>
 </resources>

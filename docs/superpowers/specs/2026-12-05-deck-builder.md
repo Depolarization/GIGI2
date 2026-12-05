@@ -302,7 +302,28 @@ fun wikiContentId(wikiUrl: String?): Long?       // /content/(\d+)/
 - 已知卡牌资料（名称 / 缩略图 / `wiki_url` / `max_cnt`）取自 `roles`、当前组合的 `actionCards` 与 `decode` 结果的并集；
   草稿里查不到资料的 id 以「未知卡牌」占位显示。
 - 草稿每次变化即落盘；重进页面恢复。草稿不随账号切换清空（不含账户数据）。
-- 一次性提示用 `SharedFlow<DeckNotice>`，UI 层用 `stringResource` 转成文案。
+  **V58 起写盘串行化**（`persistMutex` + `NonCancellable`）：选牌高频触发，并发写同一份 SharedPreferences 会乱序。
+- 一次性提示用 `SharedFlow<DeckNotice>`，UI 层用 `stringResource` 转成文案
+  （带数量的提示走 `context.getString(res, count)`，组合期拿不到参数化的 `stringResource`）。
+
+### 6.7 V58 实现补充（卡池与选牌，2026-12-05 落地）
+
+- **布局**：卡池占主体（`LazyVerticalGrid`），角色池 **3 列**、行动牌池 **4 列**（1080px 宽下每张约 250px）；
+  网格 key 走 `stableItemKey(card.id, index)`。筛选项与网格之间不插 `verticalArrangement` 之外的 Spacer。
+- **筛选**：角色池只有元素；行动牌池有类型 / 标签 / 花费，三条件 AND。选项 id 全部来自 `common_conf` 实测，
+  文案由 GIGI 三语自带。🔴 元素 id 的实际映射：**301 冰 / 302 水 / 303 火 / 304 雷 / 305 岩 / 306 草 / 307 风**
+  （不要按元素习惯顺序猜）。筛选规则复用 `filterRoles` / `filterActionCards`，`DeckPool.kt` 不重写规则。
+- **点按语义**：角色 = 选中 / 取消，满 3 个时未选中的格子变淡但**仍可点**（ViewModel 给「角色已满 3 个」提示）；
+  行动牌 = +1，达 `max_cnt` 再点清空，满 30 张时未选中的格子变淡但仍可点（给「已满 30 张」提示）。
+  变淡只是视觉，不做 `enabled=false`——静默无反应会被当成卡死。
+- **长按**：行动牌 → 卡牌详情（`wiki_url` 的 content id）；角色牌暂无详情入口（`wiki_url` 恒空，名称索引兜底留后续）。
+- **抽屉**：长按一张牌 = 减 1（角色 = 取消该角色）；点 `×N` 角标 = 清空这一叠；点卡面 = 详情（V57 行为不变）。
+- **角色变化**：重取该组合的 `actionCards` → 用返回集合 `reconcileActions` 剔除草稿里不再可用的牌（天赋 / 共鸣），
+  有剔除时提示「已移除 N 张…」；请求期间角色又变了则丢弃旧结果。选满第 3 个角色自动切到行动牌 Tab。
+- **目录**：`loadCatalog` 一次取 roles + 当前组合的 actions，同时喂卡池与草稿卡面；失败给卡池错误态 + 重试，
+  过期缓存回落时挂一行「目录数据可能不是最新」。
+- **上限口径**：全工程唯一函数 `maxCopiesOf`（缺失 / 非正按 2）——点击加牌、导入校验、生成分享码前的把关三处共用。
+- 三语键：V57 的 21 键 + V58 的 30 键 = **51 键**（`DeckBuilderSourceGateTest` 钉死）。
 
 ## 7. 分期与完成标准
 
