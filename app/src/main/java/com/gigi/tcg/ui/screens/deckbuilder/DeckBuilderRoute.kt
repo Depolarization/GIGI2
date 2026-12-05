@@ -1,4 +1,4 @@
-// 组牌器页面骨架（V58）：主体 = 卡池（角色 / 行动牌 + 筛选），底部常驻抽屉「当前牌组」。
+// 组牌器页面骨架（V59）：主体 = 卡池（角色 / 行动牌 + 筛选），底部常驻抽屉「当前牌组」+ 产出动作。
 // 结构照胜冠之试页的 BottomSheetScaffold dock：主体拿 scaffold 给的 padding(bottom = peek)，
 // 外框尺寸不随抽屉展开变化；抽屉 skipHiddenState（拖到底只收起、不会被拖没——它是本页的牌组面板，必须常驻）。
 // 二级页不包 Scaffold：标题与返回箭头由主壳顶栏给（route 已登记进 MY_SUBPAGE_TITLES）。
@@ -6,6 +6,8 @@
 package com.gigi.tcg.ui.screens.deckbuilder
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,6 +15,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetScaffoldState
@@ -26,29 +29,38 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gigi.tcg.R
 import com.gigi.tcg.i18n.apiErrorText
 import com.gigi.tcg.ui.components.LocalToast
+import com.gigi.tcg.ui.components.LocalToastAction
 import com.gigi.tcg.ui.screens.my.dockPeekHeightDp
 import kotlinx.coroutines.launch
 
 /**
  * 组牌器入口。[onOpenCard] 上抛图鉴 contentId，由宿主 push 到卡牌详情（组牌器留在返回栈，草稿不丢）。
+ * [onShowExportResult] 是主壳的导出结果出口（Snackbar + 「查看」→ 相册），与「我的卡组」同一条链路。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeckBuilderRoute(
     onOpenCard: (Long) -> Unit,
+    onShowExportResult: (String, List<Uri>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val app = LocalContext.current.applicationContext as Application
     val viewModel: DeckBuilderViewModel = viewModel(factory = DeckBuilderViewModel.factory(app))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val showToast = LocalToast.current
+    val showToastAction = LocalToastAction.current
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var importOpen by rememberSaveable { mutableStateOf(false) }
     var clearOpen by rememberSaveable { mutableStateOf(false) }
@@ -62,7 +74,8 @@ fun DeckBuilderRoute(
     val clearedText = stringResource(R.string.deckbuilder_cleared)
     val roleLimitText = stringResource(R.string.deckbuilder_role_limit_hint)
     val actionLimitText = stringResource(R.string.deckbuilder_action_limit_hint)
-    val context = LocalContext.current
+    val codeCopiedText = stringResource(R.string.deckbuilder_code_copied)
+    val shareLabel = stringResource(R.string.action_share)
     LaunchedEffect(
         importDoneText,
         importRemovedInvalidText,
@@ -72,25 +85,43 @@ fun DeckBuilderRoute(
         clearedText,
         roleLimitText,
         actionLimitText,
+        codeCopiedText,
+        shareLabel,
     ) {
         viewModel.notices.collect { notice ->
-            showToast(
-                when (notice) {
-                    is DeckNotice.Imported -> when (importMessageKind(notice.filterType)) {
-                        IMPORT_MESSAGE_REMOVED_INVALID -> importRemovedInvalidText
-                        IMPORT_MESSAGE_REMOVED_MISMATCH -> importRemovedMismatchText
-                        else -> importDoneText
+            when (notice) {
+                // V59：分享码生成成功 → 写剪贴板 + 带「分享」action 的 Snackbar（与「我的卡组」同款）
+                is DeckNotice.CodeReady -> {
+                    @Suppress("DEPRECATION")
+                    clipboard.setText(AnnotatedString(notice.code))
+                    showToastAction(codeCopiedText, shareLabel, SnackbarDuration.Short) {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, notice.code)
+                        }
+                        context.startActivity(Intent.createChooser(send, shareLabel))
                     }
-                    is DeckNotice.ImportRejected -> if (notice.invalid) importInvalidText else importNotRecognizedText
-                    is DeckNotice.Failed -> apiErrorText(notice.throwable)
-                    DeckNotice.Cleared -> clearedText
-                    DeckNotice.RoleLimitReached -> roleLimitText
-                    DeckNotice.ActionLimitReached -> actionLimitText
-                    // 带数量的提示只能走 context.getString（组合期拿不到参数化的 stringResource）
-                    is DeckNotice.RemovedAfterRoleChange ->
-                        context.getString(R.string.deckbuilder_removed_after_role, notice.count)
-                },
-            )
+                }
+                else -> showToast(
+                    when (notice) {
+                        is DeckNotice.Imported -> when (importMessageKind(notice.filterType)) {
+                            IMPORT_MESSAGE_REMOVED_INVALID -> importRemovedInvalidText
+                            IMPORT_MESSAGE_REMOVED_MISMATCH -> importRemovedMismatchText
+                            else -> importDoneText
+                        }
+                        is DeckNotice.ImportRejected -> if (notice.invalid) importInvalidText else importNotRecognizedText
+                        is DeckNotice.Failed -> apiErrorText(notice.throwable)
+                        DeckNotice.Cleared -> clearedText
+                        DeckNotice.RoleLimitReached -> roleLimitText
+                        DeckNotice.ActionLimitReached -> actionLimitText
+                        // 带数量的提示只能走 context.getString（组合期拿不到参数化的 stringResource）
+                        is DeckNotice.RemovedAfterRoleChange ->
+                            context.getString(R.string.deckbuilder_removed_after_role, notice.count)
+                        // CodeReady 已在上面的分支处理；这里不会到达，补全只为 when 穷尽
+                        is DeckNotice.CodeReady -> codeCopiedText
+                    },
+                )
+            }
         }
     }
 
@@ -103,6 +134,20 @@ fun DeckBuilderRoute(
         scope.launch { sheetState.partialExpand() }
     }
 
+    // V59 产出：导出图标题 = 三名角色名（**三个都拿到才用**，否则回落「组牌器」，见 deckTitleFor）
+    val entryLabel = stringResource(R.string.deckbuilder_entry)
+    val deckTitle = deckTitleFor(state.draft.roleIds, state.cards, entryLabel)
+    val exporter = rememberDeckExportAction(
+        draft = state.draft,
+        cards = state.cards,
+        nickname = viewModel.sessionNickname(),
+        uid = viewModel.sessionUid(),
+        enabled = state.canProduce && !state.busy,
+        deckTitle = deckTitle,
+        deckLabel = entryLabel,
+        onResult = onShowExportResult,
+    )
+
     BottomSheetScaffold(
         modifier = modifier,
         scaffoldState = scaffoldState,
@@ -112,11 +157,14 @@ fun DeckBuilderRoute(
         sheetContent = {
             DeckDrawer(
                 state = state,
+                exporting = exporter.exporting,
                 onExpand = {
                     scope.launch { sheetState.expand() }
                 },
                 onImport = { importOpen = true },
                 onClear = { clearOpen = true },
+                onGenerateCode = viewModel::generateShareCode,
+                onExportImage = exporter.run,
                 onRetryResolve = viewModel::retryResolveCards,
                 onOpenCard = { card ->
                     card.wikiContentId?.let(onOpenCard)

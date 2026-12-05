@@ -31,6 +31,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.text.style.TextAlign
 import com.gigi.tcg.R
 import com.gigi.tcg.domain.deck.ActionStack
 import com.gigi.tcg.domain.deck.DECK_ACTION_LIMIT
@@ -67,9 +70,12 @@ internal fun drawerContentHeightDp(containerHeightDp: Float): Dp =
 @Composable
 internal fun DeckDrawer(
     state: DeckBuilderUiState,
+    exporting: Boolean,
     onExpand: () -> Unit,
     onImport: () -> Unit,
     onClear: () -> Unit,
+    onGenerateCode: () -> Unit,
+    onExportImage: () -> Unit,
     onRetryResolve: () -> Unit,
     onOpenCard: (DeckCard) -> Unit,
     onRemoveRole: (Int) -> Unit,
@@ -128,8 +134,12 @@ internal fun DeckDrawer(
             DrawerActionBar(
                 canClear = !state.isBlank,
                 busy = state.busy,
+                canProduce = state.canProduce,
+                exporting = exporting,
                 onImport = onImport,
                 onClear = onClear,
+                onGenerateCode = onGenerateCode,
+                onExportImage = onExportImage,
             )
         }
     }
@@ -297,25 +307,72 @@ private fun SlotCell(
     )
 }
 
-/** 操作栏：恒在抽屉底部（不随中间区域滚动）。「清空」只在有牌时可点；解码在途时整体禁点防重复提交 */
+/**
+ * 操作栏：恒在抽屉底部（不随中间区域滚动）。
+ * 第一行 导入 / 清空（清空只在有牌时可点、解码在途时整体禁点防重复提交）；
+ * 第二行 生成分享码 / 导出卡组图（V59）：未满编（3 角色 + 30 张）时禁用并给一行提示。
+ */
 @Composable
 private fun DrawerActionBar(
     canClear: Boolean,
     busy: Boolean,
+    canProduce: Boolean,
+    exporting: Boolean,
     onImport: () -> Unit,
     onClear: () -> Unit,
+    onGenerateCode: () -> Unit,
+    onExportImage: () -> Unit,
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = MyRowHorizontalPadding, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedButton(onClick = onImport, enabled = !busy) {
-            Text(stringResource(R.string.deckbuilder_import))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(onClick = onImport, enabled = !busy, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.deckbuilder_import))
+            }
+            TextButton(onClick = onClear, enabled = canClear && !busy, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.deckbuilder_clear))
+            }
         }
-        TextButton(onClick = onClear, enabled = canClear && !busy) {
-            Text(stringResource(R.string.deckbuilder_clear))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                onClick = onGenerateCode,
+                enabled = canProduce && !busy && !exporting,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.deckbuilder_generate_code), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            OutlinedButton(
+                onClick = onExportImage,
+                enabled = canProduce && !busy && !exporting,
+                modifier = Modifier.weight(1f),
+            ) {
+                if (exporting) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(stringResource(R.string.deckbuilder_export_image), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (!canProduce) {
+            Text(
+                text = stringResource(R.string.deckbuilder_incomplete_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            )
         }
     }
 }

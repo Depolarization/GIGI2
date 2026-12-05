@@ -105,6 +105,7 @@ GIGI 目前没有组牌器：不能选牌、不能解析分享码、也不能生
 | `ui/screens/deckbuilder/DeckBuilderModel.kt` | 卡牌资料归一（`DeckCard`）、decode → 草稿映射、提示形态；纯函数，JVM 单测直调 | V57 |
 | `ui/screens/deckbuilder/DeckBuilderTiles.kt` | 卡面 / 角色空位 / 张数角标小件（卡池与抽屉共用） | V57 |
 | `ui/screens/deckbuilder/DeckPool.kt` | 卡池：分段 Tab + 筛选下拉 + 网格 + 卡池 tile | V58 |
+| `ui/screens/deckbuilder/DeckExport.kt` | 导出卡组图的动作与在途状态（复用 `buildDeckImageSpec` / `exportDeckImage`） | V59 |
 
 既有文件的最小改动：
 
@@ -288,13 +289,21 @@ fun wikiContentId(wikiUrl: String?): Long?       // /content/(\d+)/
 | `Invalid` | 草稿不变，提示「分享码内容不是一副合法牌组」 |
 | `retcode -501111` / 其它 `ApiError` | 草稿不变，前者同「无法识别」，其余走现有 `apiErrorText` 三语文案 |
 
-### 6.5 产出（V59）
+### 6.5 产出（V59，已落地）
 
-- 「生成分享码」：先 `isDeckComplete` 把关（服务端不校验），行动牌按 id 升序后 `encodeCode`，
-  再走「我的卡组」同款的「复制成功 Snackbar + 分享 action」。
-- 「导出卡组图」：草稿 → `GcgDeck`（角色 3 + 行动牌按种类聚合、`num` 为张数）→ `buildDeckImageSpec` →
-  `exportDeckImage` → 现有 `showExportResult`（落相册 + 查看）。标题取三个角色名，文件名前缀「组牌器」。
-- 「清空」的确认对话框**已在 V57 实现**（防误清；见 §6.2 操作栏），V59 不再涉及。
+- 「生成分享码」：先 `canProduceDeck`（内部 `isDeckComplete`，上限走 `maxCopiesOf`；服务端 encode 不校验）→
+  行动牌 `sortActionIdsForShare` 升序 → `encodeCode` → 写剪贴板 + 「我的卡组」同款的 Snackbar（带「分享」action）；
+  失败走 `apiErrorText`。ViewModel 里**再判一次** `canProduce`（按钮禁用只是第一道，防状态竞态）。
+- 「导出卡组图」：`draftToGcgDeck`（角色保持阵容顺序；行动牌按种类聚合、`num` = 张数）→ `buildDeckImageSpec` →
+  `exportDeckImage` → 主壳 `showExportResult`（落相册 + 「查看」）。标题取三个角色名（资料未到时回落「组牌器」），
+  文件名前缀「组牌器」。页脚取当前会话：`UID:<uid>` + **昵称**（昵称来自本地账户索引 `StoredAccount.nickname`，
+  不发请求、不读凭据值；账户无昵称时模板回落 uid —— 极窄边界下页脚会重复 uid，已知并接受）。
+  ⚠ 导出模板的版式是 V38 定稿：顶部「出战阵容 / 出战牌组」是分区标题，三名角色名在页脚右下，
+  日期只进**文件名**、图上不画。
+- 两个产出按钮在抽屉**第二行**，未满编（3 角色 + 30 张）时禁用并给一行 `deckbuilder_incomplete_hint`；
+  导出在途时按钮位置显示环形进度。
+- 「清空」的确认对话框**已在 V57 实现**（防误清；见 §6.2 操作栏），V59 不涉及。
+- 三语键：V57 21 + V58 30 + V59 4 = **55 键**（V59 新增：生成分享码 / 导出卡组图 / 分享码已复制 / 未满编提示）。
 
 ### 6.6 状态与草稿
 

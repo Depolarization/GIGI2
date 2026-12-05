@@ -32,6 +32,9 @@ class DeckBuilderSourceGateTest {
         "deckbuilder_tag_resonance", "deckbuilder_tag_legend", "deckbuilder_tag_other",
         "deckbuilder_pool_empty", "deckbuilder_pool_failed", "deckbuilder_pool_stale",
         "deckbuilder_role_limit_hint", "deckbuilder_action_limit_hint", "deckbuilder_removed_after_role",
+        // V59 产出
+        "deckbuilder_generate_code", "deckbuilder_export_image", "deckbuilder_code_copied",
+        "deckbuilder_incomplete_hint",
     )
     private val locales = listOf("values", "values-en", "values-zh-rTW")
 
@@ -99,6 +102,28 @@ class DeckBuilderSourceGateTest {
         val pool = code("DeckPool.kt")
         assertTrue("卡池网格的 Lazy key 必须走 stableItemKey（工程规则）", pool.contains("key = { index, card -> stableItemKey(card.id, index) }"))
         assertTrue("卡池筛选必须复用 domain 的纯函数，不得就地重写规则", pool.contains("filterRolePool(") && pool.contains("filterActionPool("))
+    }
+
+    @Test
+    fun `drawer exposes output actions gated by completeness and reuses the shell export result`() {
+        val drawer = code("DeckDrawer.kt")
+        assertTrue("抽屉必须有生成分享码按钮", drawer.contains("R.string.deckbuilder_generate_code"))
+        assertTrue("抽屉必须有导出卡组图按钮", drawer.contains("R.string.deckbuilder_export_image"))
+        // 两个按钮各一处 ⇒ 计数必须 ≥ 2（只删一个按钮的把关时，闸门要红）
+        val gatedCount = Regex("enabled = canProduce && !busy && !exporting").findAll(drawer).count()
+        assertTrue("两个产出按钮都必须由 canProduce 把关（实际 $gatedCount 处）", gatedCount >= 2)
+        val route = code("DeckBuilderRoute.kt")
+        // 不能用 `contains("onShowExportResult")`：Route 的 KDoc 里也有这个词，会被误满足
+        assertTrue("导出结果必须真正接到主壳出口上", route.contains("onResult = onShowExportResult,"))
+        // 两个按钮必须各自挂到真实回调（只放文案不算接上）
+        val drawerCall = route.substring(route.indexOf("DeckDrawer("), route.indexOf("content = { bodyPadding"))
+        assertTrue("生成按钮必须挂 generateShareCode", drawerCall.contains("onGenerateCode = viewModel::generateShareCode,"))
+        assertTrue("导出按钮必须挂 exporter.run", drawerCall.contains("onExportImage = exporter.run,"))
+        // 生成成功后必须写剪贴板（否则「已复制」提示是假的）
+        assertTrue("生成分享码后要写剪贴板", route.contains("clipboard.setText(AnnotatedString(notice.code))"))
+        // 导出动作必须真的把结果回抛给 Route（只传回调、exporter 内部自造提示也能让上面三条绿）
+        val exporter = code("DeckExport.kt")
+        assertTrue("导出结果必须回抛 onResult(deckExportFeedback(...))", exporter.contains("onResult(deckExportFeedback("))
     }
 
     @Test

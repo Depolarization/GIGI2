@@ -434,4 +434,10 @@
     <string name="deckbuilder_role_limit_hint">角色已滿 3 個</string>
     <string name="deckbuilder_action_limit_hint">行動牌已滿 30 張</string>
     <string name="deckbuilder_removed_after_role">已移除 %1$d 張不符合目前角色的牌</string>
+
+    <!-- V59: 組牌器產出（產生分享碼 / 匯出牌組圖） -->
+    <string name="deckbuilder_generate_code">產生分享碼</string>
+    <string name="deckbuilder_export_image">匯出牌組圖</string>
+    <string name="deckbuilder_code_copied">分享碼已複製</string>
+    <string name="deckbuilder_incomplete_hint">湊滿 3 名角色與 30 張行動牌後可產出</string>
 </resources>

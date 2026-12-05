@@ -8,16 +8,20 @@ import com.gigi.tcg.data.api.ApiError
 import com.gigi.tcg.data.model.CardsquareActionCard
 import com.gigi.tcg.data.model.CardsquareDecodeData
 import com.gigi.tcg.data.model.CardsquareRole
+import com.gigi.tcg.data.model.GcgDeck
+import com.gigi.tcg.data.model.GcgDeckCard
 import com.gigi.tcg.data.repo.CardsquareRepository
-import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.domain.deck.ActionCardRef
+import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.domain.deck.DeckImportResult
 import com.gigi.tcg.domain.deck.ImportCard
 import com.gigi.tcg.domain.deck.RoleRef
+import com.gigi.tcg.domain.deck.actionStacks
 import com.gigi.tcg.domain.deck.cardThumbUrl
 import com.gigi.tcg.domain.deck.filterActionCards
 import com.gigi.tcg.domain.deck.filterRoles
 import com.gigi.tcg.domain.deck.importDeck
+import com.gigi.tcg.domain.deck.isDeckComplete
 import com.gigi.tcg.domain.deck.maxCopiesOf
 import com.gigi.tcg.domain.deck.wikiContentId
 
@@ -158,4 +162,38 @@ internal fun importMessageKind(filterType: String?): Int = when (filterType) {
     CardsquareRepository.FILTER_TYPE_INVALID_ITEM -> IMPORT_MESSAGE_REMOVED_INVALID
     CardsquareRepository.FILTER_TYPE_INVALID_GROUP -> IMPORT_MESSAGE_REMOVED_MISMATCH
     else -> IMPORT_MESSAGE_PLAIN
+}
+
+// ---- V59 产出：能否产出、草稿 → 导出图数据 ----
+
+/**
+ * 是否可以产出（生成分享码 / 导出卡组图）：3 名不同角色 + 恰好 30 张 + 每种不超过上限。
+ * 上限一律走 [maxCopiesOf]（未知卡牌按默认 2），与点击加牌 / 导入校验同一口径。
+ */
+internal fun canProduceDeck(draft: DeckDraft, cards: Map<Int, DeckCard>): Boolean =
+    isDeckComplete(draft) { id -> maxCopiesOf(cards[id]?.maxCount) }
+
+/**
+ * 导出图标题：**三个角色名都可用**才用「A / B / C」，否则回落 [fallback]。
+ * ⚠ 不能只用 `joinToString().ifBlank{}` 兜底：部分名字缺失会得到残缺标题，空名还会拼出 `" / "` 这类非空串。
+ */
+internal fun deckTitleFor(roleIds: List<Int>, cards: Map<Int, DeckCard>, fallback: String): String {
+    val names = roleIds.map { cards[it]?.name?.takeIf(String::isNotBlank) }
+    return if (names.isNotEmpty() && names.all { it != null }) names.joinToString(" / ") else fallback
+}
+
+/**
+ * 草稿 → [GcgDeck]（V59 导出图用）：角色保持阵容顺序；行动牌按种类聚合、`num` = 张数
+ * （导出图按 `num` 铺格，与「我的卡组」的导出完全同源，不另写一套版式）。
+ * 名称 / 图取已知资料；查不到资料的牌名称为 null（导出前已通过 [canProduceDeck]，正常流程资料齐全）。
+ */
+internal fun draftToGcgDeck(draft: DeckDraft, cards: Map<Int, DeckCard>): GcgDeck {
+    fun entry(id: Int, num: Int? = null): GcgDeckCard {
+        val card = cards[id]
+        return GcgDeckCard(id = id, name = card?.name, image = card?.thumbUrl, num = num)
+    }
+    return GcgDeck(
+        avatarCards = draft.roleIds.map { entry(it) },
+        actionCards = actionStacks(draft).map { entry(it.id, it.count) },
+    )
 }

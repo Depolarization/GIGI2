@@ -22,6 +22,7 @@ import com.gigi.tcg.domain.deck.maxCopiesOf
 import com.gigi.tcg.domain.deck.reconcileActions
 import com.gigi.tcg.domain.deck.removeAllOfAction
 import com.gigi.tcg.domain.deck.removeOneAction
+import com.gigi.tcg.domain.deck.sortActionIdsForShare
 import com.gigi.tcg.domain.deck.toggleAction
 import com.gigi.tcg.domain.deck.toggleRole
 import kotlinx.coroutines.CancellationException
@@ -71,6 +72,9 @@ internal data class DeckBuilderUiState(
     val costFilter: Int? = null,
 ) {
     val isBlank: Boolean get() = !hasCards(draft)
+
+    /** V59：能否产出（生成分享码 / 导出卡组图）——3 角色 + 30 张 + 每种不超上限 */
+    val canProduce: Boolean get() = canProduceDeck(draft, cards)
 }
 
 /** 一次性提示：只带语义，文案由 UI 层按当前语言取 */
@@ -93,6 +97,9 @@ internal sealed interface DeckNotice {
 
     /** 角色组合变化后按服务端可选项剔除了 [count] 张（天赋 / 共鸣不再适用） */
     data class RemovedAfterRoleChange(val count: Int) : DeckNotice
+
+    /** V59：分享码生成成功（UI 复制到剪贴板并给「分享」action） */
+    data class CodeReady(val code: String) : DeckNotice
 }
 
 internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
@@ -215,6 +222,47 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
     fun removeOneActionCard(actionId: Int) {
         val after = removeOneAction(_uiState.value.draft, actionId)
         if (after != _uiState.value.draft) setDraft(after)
+    }
+
+    /** 导出图页脚用的当前会话 UID（读容器镜像；未登录时为 null，导出仍可用但页脚不画 UID） */
+    fun sessionUid(): String? = container.sessionUid.value
+
+    /**
+     * 导出图页脚的昵称（V59）：取本地账户索引里当前 uid 的 nickname。
+     * 模板的兜底链是 昵称→UID；没有昵称时页脚会出现「UID:xxx」下一行又是 xxx（重复）。
+     * 纯本地读取（SharedPreferences 内存镜像），不发请求、不碰凭据值。
+     */
+    fun sessionNickname(): String? {
+        val uid = container.sessionUid.value ?: return null
+        return container.credentialStore.accounts()
+            .firstOrNull { it.uid == uid }
+            ?.nickname
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * V59：生成分享码。🔴 服务端 encode 不校验，先本地 isDeckComplete 把关（按钮禁用只是第一道，
+     * 这里再判一次防止状态竞态）。行动牌按 id 升序后编码 —— 官方分享码内就是升序（设计 §2.4）。
+     */
+    fun generateShareCode() {
+        val state = _uiState.value
+        if (!state.canProduce || state.busy) return
+        _uiState.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            try {
+                val code = container.cardsquareRepository.encodeCode(
+                    roleIds = state.draft.roleIds,
+                    actionIds = sortActionIdsForShare(state.draft.actionIds),
+                )
+                _notices.tryEmit(DeckNotice.CodeReady(code))
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                _notices.tryEmit(DeckNotice.Failed(e))
+            } finally {
+                _uiState.update { it.copy(busy = false) }
+            }
+        }
     }
 
     /** 抽屉里张数角标点掉整叠（G7） */

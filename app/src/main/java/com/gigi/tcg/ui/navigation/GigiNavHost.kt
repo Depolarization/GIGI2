@@ -517,11 +517,13 @@ fun GigiNavHost() {
                             composable(ROUTE_MY_CHALLENGE) { MyChallengePage() }
                             // 组牌器（V57）：点卡面详情上抛图鉴 contentId ⇒ 普通 push 到卡牌详情，
                             // 组牌器连同草稿留在返回栈（草稿在 ViewModel + 本地草稿存储里，返回不丢）。
+                            // V59：导出卡组图复用主壳的 showExportResult（Snackbar + 「查看」→ 相册）。
                             composable(ROUTE_MY_DECK_BUILDER) {
                                 DeckBuilderRoute(
                                     onOpenCard = { contentId ->
                                         navController.navigate(cardDetailRoute(contentId))
                                     },
+                                    onShowExportResult = showExportResult,
                                 )
                             }
                         }

@@ -157,6 +157,51 @@ class DeckBuilderModelTest {
         assertEquals(listOf<Int?>(null, 1, 2, 3, 4, 5, 6, 7, 8), COST_FILTER_IDS)
     }
 
+    // ---- V59 产出 ----
+
+    @Test
+    fun `can produce only with three roles thirty cards and per-kind limits`() {
+        val roles = listOf(role(1101), role(1102), role(1103)).mapNotNull { it.toDeckCard() }
+        val actions = (1..30).map { action(321000 + it).toDeckCard()!! }
+        val cards = (roles + actions).associateBy { it.id }
+        val full = DeckDraft(roleIds = listOf(1101, 1102, 1103), actionIds = (1..30).map { 321000 + it })
+
+        assertTrue("3 角色 + 30 张（每种 1 张 ≤ 2）可以产出", canProduceDeck(full, cards))
+        assertFalse("少一张不行", canProduceDeck(full.copy(actionIds = full.actionIds.drop(1)), cards))
+        assertFalse("少一个角色不行", canProduceDeck(full.copy(roleIds = listOf(1101, 1102)), cards))
+        // 同一种 3 张：超过 maxCount=2 ⇒ 不可产出（服务端 encode 不校验，必须本地拦）
+        val triple = DeckDraft(roleIds = full.roleIds, actionIds = List(30) { 321001 })
+        assertFalse(canProduceDeck(triple, cards))
+    }
+
+    @Test
+    fun `draft maps to a gcg deck with roles in order and actions aggregated`() {
+        val roles = listOf(role(1101), role(1103)).mapNotNull { it.toDeckCard() }
+        val actions = listOf(action(321001), action(321002)).mapNotNull { it.toDeckCard() }
+        val cards = (roles + actions).associateBy { it.id }
+        val deck = draftToGcgDeck(
+            DeckDraft(roleIds = listOf(1103, 1101), actionIds = listOf(321002, 321001, 321001)),
+            cards,
+        )
+
+        assertEquals("角色保持阵容顺序", listOf(1103, 1101), deck.avatarCards?.map { it.id })
+        assertEquals("行动牌按 id 升序聚合", listOf(321001, 321002), deck.actionCards?.map { it.id })
+        assertEquals("num = 张数", listOf(2, 1), deck.actionCards?.map { it.num })
+        assertEquals("role1103", deck.avatarCards?.first()?.name)
+        assertTrue("导出用缩略图（带 OSS 参数）", deck.actionCards!!.first().image!!.contains("x-oss-process"))
+    }
+
+    @Test
+    fun `deck title falls back unless all three role names are usable`() {
+        fun named(id: Int, name: String) = role(id).toDeckCard()!!.copy(name = name)
+        val cards = mapOf(1 to named(1, "甲"), 2 to named(2, "乙"), 3 to named(3, "丙"))
+
+        assertEquals("三个都可用才拼接", "甲 / 乙 / 丙", deckTitleFor(listOf(1, 2, 3), cards, "组牌器"))
+        assertEquals("缺资料回落", "组牌器", deckTitleFor(listOf(1, 2, 99), cards, "组牌器"))
+        val blank = mapOf(1 to named(1, "甲"), 2 to named(2, "  "), 3 to named(3, "丙"))
+        assertEquals("空名也算不可用（不许拼出「甲 /  / 丙」）", "组牌器", deckTitleFor(listOf(1, 2, 3), blank, "组牌器"))
+    }
+
     @Test
     fun `role pool filters by element and keeps the pool order`() {
         val ice = role(1101).toDeckCard()!! // element 301

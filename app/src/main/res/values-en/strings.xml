@@ -436,4 +436,10 @@
     <string name="deckbuilder_role_limit_hint">All three character slots are filled</string>
     <string name="deckbuilder_action_limit_hint">The deck already holds 30 action cards</string>
     <string name="deckbuilder_removed_after_role">Removed cards that no longer fit the characters: %1$d</string>
+
+    <!-- V59: deck builder output (share code / deck image) -->
+    <string name="deckbuilder_generate_code">Generate share code</string>
+    <string name="deckbuilder_export_image">Export deck image</string>
+    <string name="deckbuilder_code_copied">Share code copied</string>
+    <string name="deckbuilder_incomplete_hint">Complete 3 characters and 30 action cards to unlock these actions</string>
 </resources>
