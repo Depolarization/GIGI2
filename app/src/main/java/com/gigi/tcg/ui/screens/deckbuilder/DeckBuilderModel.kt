@@ -1,0 +1,138 @@
+// 组牌器的卡牌资料与纯映射（V57）：把卡牌广场三处响应（roles / actions / decode）里的卡牌对象
+// 归一成界面用的 DeckCard，并给出「decode 响应 → 草稿 + 卡牌资料」的归一入口。
+// 本文件不碰 Compose 与 android.*，纯函数在 JVM 单测里直接调（工程无 Robolectric）。
+
+package com.gigi.tcg.ui.screens.deckbuilder
+
+import com.gigi.tcg.data.api.ApiError
+import com.gigi.tcg.data.model.CardsquareActionCard
+import com.gigi.tcg.data.model.CardsquareDecodeData
+import com.gigi.tcg.data.model.CardsquareRole
+import com.gigi.tcg.data.repo.CardsquareRepository
+import com.gigi.tcg.domain.deck.DECK_DEFAULT_MAX_COPIES
+import com.gigi.tcg.domain.deck.DeckDraft
+import com.gigi.tcg.domain.deck.DeckImportResult
+import com.gigi.tcg.domain.deck.ImportCard
+import com.gigi.tcg.domain.deck.cardThumbUrl
+import com.gigi.tcg.domain.deck.importDeck
+import com.gigi.tcg.domain.deck.wikiContentId
+
+/** 官方分享码定长 68 字符（33 个 12bit id + 盐字节 = 51 字节的 Base64）；首尾空白不计 */
+internal const val SHARE_CODE_LENGTH = 68
+
+/**
+ * 官方 decode 对「无法识别的码」返回的业务码。
+ * 🔴 实测（2026-12-05）：合法码截短一位 → `retcode=-501111`「无法识别，请重新输入」且 data 为 null；
+ * 但 68 个相同字符的「假码」会返回 retcode=0 + 空牌组 ⇒ 无法识别有两种形态，见 [isUnrecognizedCodeError]
+ * 与 domain 的 `importDeck`（空角色即 NotRecognized）。
+ */
+internal const val UNRECOGNIZED_CODE_RETCODE = -501111
+
+/**
+ * 组牌器用到的卡牌资料：名称 / 缩略图 / 详情入口 / 张数上限。
+ * 来源是 roles、actions 与 decode 响应的并集；草稿里查不到资料的 id 由 [unknownDeckCard] 占位。
+ */
+internal data class DeckCard(
+    val id: Int,
+    val name: String?,
+    val thumbUrl: String?,
+    val wikiContentId: Long?,
+    val maxCount: Int,
+    val isRole: Boolean,
+    val element: Int? = null,
+    val cardType: Int? = null,
+    val primaryTag: String? = null,
+    val cost: Int? = null,
+)
+
+/** 张数上限兜底：接口缺失 / 非正数按常规的 2 张 */
+internal fun normalizedMaxCount(maxCnt: Int?): Int = maxCnt?.takeIf { it > 0 } ?: DECK_DEFAULT_MAX_COPIES
+
+internal fun CardsquareRole.toDeckCard(): DeckCard? {
+    val basic = basic ?: return null
+    val id = basic.itemId ?: return null
+    return DeckCard(
+        id = id,
+        name = basic.name,
+        thumbUrl = cardThumbUrl(basic.icon),
+        wikiContentId = wikiContentId(basic.wikiUrl),
+        maxCount = normalizedMaxCount(basic.maxCnt),
+        isRole = true,
+        element = element,
+    )
+}
+
+internal fun CardsquareActionCard.toDeckCard(): DeckCard? {
+    val basic = basic ?: return null
+    val id = basic.itemId ?: return null
+    return DeckCard(
+        id = id,
+        name = basic.name,
+        thumbUrl = cardThumbUrl(basic.icon),
+        wikiContentId = wikiContentId(basic.wikiUrl),
+        maxCount = normalizedMaxCount(basic.maxCnt),
+        isRole = false,
+        cardType = cardType,
+        primaryTag = cardTag?.firstOrNull(),
+        cost = skillValue,
+    )
+}
+
+/** 资料缺失的卡（目录还没拿到、或该 id 已下线）：只有 id，界面画「未知卡牌」占位 */
+internal fun unknownDeckCard(id: Int): DeckCard =
+    DeckCard(id = id, name = null, thumbUrl = null, wikiContentId = null, maxCount = DECK_DEFAULT_MAX_COPIES, isRole = false)
+
+internal fun hasCards(draft: DeckDraft): Boolean = draft.roleIds.isNotEmpty() || draft.actionIds.isNotEmpty()
+
+/** 去掉空白后恰好 68 字符才算可提交的分享码；否则返回 null */
+internal fun normalizeShareCode(raw: String): String? =
+    raw.filterNot(Char::isWhitespace).takeIf { it.length == SHARE_CODE_LENGTH }
+
+internal fun isUnrecognizedCodeError(t: Throwable): Boolean =
+    t is ApiError && t.retcode == UNRECOGNIZED_CODE_RETCODE
+
+/** 一帧 decode 响应的归一结果：草稿判定 + **有效的** filter_type（见 [toImportOutcome]）+ 这次响应里出现的全部卡牌资料 */
+internal data class ImportOutcome(
+    val result: DeckImportResult,
+    val filterType: String?,
+    val cards: List<DeckCard>,
+)
+
+/**
+ * decode 响应 → 草稿。🔴 官方 decode **不做合法性校验**（乱码也能解出一堆牌、同名牌 30 张原样返回），
+ * 所以判定必须在这里做，顺序见 domain `importDeck`。
+ * `filter_type` 只在「服务端确实剔除过牌」时带出——口径照官方牌组工具：先看 has_filter，再看取值是否为默认：
+ * `has_filter != true` 或取值为 FT_DEFAULT / 缺失 一律归一成 null（实测正常码是 `has_filter=false + FT_DEFAULT`；
+ * 万一服务端在未剔除时也回了个非默认取值，同样不能误报「已剔除」）。
+ */
+internal fun toImportOutcome(decoded: CardsquareDecodeData): ImportOutcome {
+    val roles = decoded.roleCards.orEmpty()
+    val actions = decoded.actionCards.orEmpty()
+    val result = importDeck(
+        roleIds = roles.mapNotNull { it.basic?.itemId },
+        actionCards = actions.mapNotNull { card ->
+            val id = card.basic?.itemId ?: return@mapNotNull null
+            ImportCard(id = id, maxCount = card.basic?.maxCnt)
+        },
+    )
+    val removedFilterType = decoded.filterType
+        ?.takeIf { decoded.hasFilter == true && it != CardsquareRepository.FILTER_TYPE_DEFAULT }
+    return ImportOutcome(
+        result = result,
+        filterType = removedFilterType,
+        cards = roles.mapNotNull { it.toDeckCard() } + actions.mapNotNull { it.toDeckCard() },
+    )
+}
+
+// ---- 导入提示的三种形态（UI 按它取三语文案） ----
+
+internal const val IMPORT_MESSAGE_PLAIN = 0
+internal const val IMPORT_MESSAGE_REMOVED_INVALID = 1
+internal const val IMPORT_MESSAGE_REMOVED_MISMATCH = 2
+
+/** 服务端剔除过卡牌时 `filter_type` 非 FT_DEFAULT：失效牌 / 不符合角色要求的牌各一条文案（照官方牌组工具） */
+internal fun importMessageKind(filterType: String?): Int = when (filterType) {
+    CardsquareRepository.FILTER_TYPE_INVALID_ITEM -> IMPORT_MESSAGE_REMOVED_INVALID
+    CardsquareRepository.FILTER_TYPE_INVALID_GROUP -> IMPORT_MESSAGE_REMOVED_MISMATCH
+    else -> IMPORT_MESSAGE_PLAIN
+}

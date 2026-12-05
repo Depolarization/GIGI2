@@ -12,12 +12,16 @@ import com.gigi.tcg.data.auth.AuthFinalizeResult
 import com.gigi.tcg.data.auth.AuthManager
 import com.gigi.tcg.data.auth.CredentialStore
 import com.gigi.tcg.data.auth.StoredAccount
+import com.gigi.tcg.data.cache.CardsquareDiskCache
+import com.gigi.tcg.data.cache.DeckDraftStore
 import com.gigi.tcg.data.cache.WikiDiskCache
 import com.gigi.tcg.data.github.BugReporter
 import com.gigi.tcg.data.github.GitHubApi
 import com.gigi.tcg.data.github.UpdateChecker
+import com.gigi.tcg.data.repo.CardsquareRepository
 import com.gigi.tcg.data.repo.GigiApiTransport
 import com.gigi.tcg.data.repo.GigiRepository
+import com.gigi.tcg.data.repo.MihoyoCardsquareTransport
 import com.gigi.tcg.data.repo.MihoyoClientEnvelopeTransport
 import com.gigi.tcg.data.repo.SessionRefresher
 import com.gigi.tcg.domain.CardDetailCache
@@ -187,6 +191,24 @@ class AppContainer(private val appContext: Context) {
             wikiDiskCache = wikiDiskCache,
             json = json,
             sessionRefresher = sessionRefresher,
+        )
+    }
+
+    // ===== 组牌器（V57）：卡牌广场公开数据 + 组牌草稿 =====
+    // 三者全部 by lazy：进组牌器才实例化，其余页面不多一条启动路径（口径同下方 GitHub 基础设施）。
+    // 🔴 卡牌广场是**公开数据**：请求走 MihoyoClient 的公开通道（PublicDataTag，不带 Cookie），
+    // 与上面带凭据的 GigiRepository 通道分开——公开目录不该把账户 Cookie 带出去。
+
+    val cardsquareDiskCache: CardsquareDiskCache by lazy { CardsquareDiskCache(appContext) }
+
+    /** 组牌草稿：只存卡牌 id，不含账户数据，因此不随退出登录清除 */
+    val deckDraftStore: DeckDraftStore by lazy { DeckDraftStore(appContext) }
+
+    val cardsquareRepository: CardsquareRepository by lazy {
+        CardsquareRepository(
+            transport = MihoyoCardsquareTransport(mihoyoClient),
+            diskCache = cardsquareDiskCache,
+            json = json,
         )
     }
 

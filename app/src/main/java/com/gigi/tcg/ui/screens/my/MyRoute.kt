@@ -65,6 +65,8 @@ fun MyRoute(
     onOpenCardBack: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenChallenge: () -> Unit,
+    // V57：组牌器入口（与「我的卡组」同属资产分区：分享码 / 卡组图导出都复用那一套）
+    onOpenDeckBuilder: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val app = LocalContext.current.applicationContext as Application
@@ -137,6 +139,11 @@ fun MyRoute(
                         label = stringResource(R.string.my_deck_entry),
                         trailing = deckSummary,
                         onClick = onOpenDeck,
+                    )
+                    // V57：组牌器。无摘要可显示（草稿是本地数据，不在这里读）
+                    EntryRow(
+                        label = stringResource(R.string.deckbuilder_entry),
+                        onClick = onOpenDeckBuilder,
                     )
                     EntryRow(
                         label = stringResource(R.string.my_cardback_entry),

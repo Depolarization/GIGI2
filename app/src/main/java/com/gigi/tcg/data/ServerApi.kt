@@ -44,6 +44,9 @@ object ServerApi {
     /** 兜底：米游社静态内容主机（卡牌图鉴列表/详情共用）。 */
     const val CONTENT_ORIGIN: String = "https://act-api-takumi-static.mihoyo.com"
 
+    /** 兜底：卡牌广场（组牌器）公开接口基址，含尾部斜杠（V57；BuildConfig.CARDSQUARE_BASE_URL 的回落值）。运行时请用 [cardsquareBaseUrl]。 */
+    const val CARDSQUARE_BASE_URL: String = "https://api-takumi.mihoyo.com/event/cardsquare/"
+
     /** 默认头像的静态资源路径（主机随 [loginPageUrl] 的 origin 收敛，两者同属 webstatic 静态资源域）。 */
     private const val DEFAULT_AVATAR_PATH: String =
         "/upload/event/2023-05-16/7c0b9ec9dac9c3b75204bdebef3cb794_9053060040416908582.png"
@@ -81,6 +84,9 @@ object ServerApi {
     /** 默认头像：主机随 [loginPageUrl]（BuildConfig 优先）收敛，路径为静态资源相对路径；解析异常回落 [DEFAULT_AVATAR_URL]。 */
     val defaultAvatarUrl: String
         get() = runCatching { originOf(loginPageUrl) + DEFAULT_AVATAR_PATH }.getOrDefault(DEFAULT_AVATAR_URL)
+
+    /** 卡牌广场（组牌器）公开接口基址（V57）：BuildConfig 优先，缺失/为空时回落 [CARDSQUARE_BASE_URL] */
+    val cardsquareBaseUrl: String get() = configured(BuildConfig.CARDSQUARE_BASE_URL, CARDSQUARE_BASE_URL)
 
     /** 登录态校验接口（完整 URL，lang 随界面语言）。默认简中仅为兼容旧调用点。 */
     fun loginInfoUrl(lang: AppLanguage = AppLanguage.SimplifiedChinese): String =

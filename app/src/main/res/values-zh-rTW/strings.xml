@@ -379,4 +379,29 @@
     <string name="about_announcement_hint">點擊檢視詳細內容</string>
     <string name="about_announcement_ok">知道了</string>
     <string name="about_announcement_link">檢視連結</string>
+
+    <!-- V57：組牌器（卡牌廣場官方介面版）。入口行文案同時是二級頁頂欄標題 -->
+    <string name="deckbuilder_entry">組牌器</string>
+    <string name="deckbuilder_current_deck">目前牌組</string>
+    <string name="deckbuilder_role_count">角色 %1$d/%2$d</string>
+    <string name="deckbuilder_action_count">行動牌 %1$d/%2$d</string>
+    <string name="deckbuilder_import">匯入</string>
+    <string name="deckbuilder_import_title">使用分享碼匯入牌組</string>
+    <string name="deckbuilder_import_hint">請輸入或貼上分享碼</string>
+    <string name="deckbuilder_import_paste">貼上</string>
+    <string name="deckbuilder_import_done">匯入成功</string>
+    <string name="deckbuilder_import_done_removed_invalid">匯入成功！（已剔除失效的牌）</string>
+    <string name="deckbuilder_import_done_removed_mismatch">匯入成功！（已剔除不符合要求的牌）</string>
+    <string name="deckbuilder_import_not_recognized">無法辨識該分享碼，請檢查後重試</string>
+    <string name="deckbuilder_import_invalid">分享碼內容不是一副合法牌組</string>
+    <string name="deckbuilder_clipboard_empty">剪貼簿裡沒有分享碼</string>
+    <string name="deckbuilder_clear">清空</string>
+    <string name="deckbuilder_clear_confirm">是否清空所有已選牌？</string>
+    <string name="deckbuilder_cleared">已清空</string>
+    <string name="deckbuilder_empty_deck">還沒有牌，點「匯入」用分享碼加入</string>
+    <string name="deckbuilder_unknown_card">未知卡牌</string>
+    <string name="deckbuilder_cards_unavailable">卡牌資料載入失敗，部分牌面可能缺失</string>
+    <string name="deckbuilder_pool_placeholder_title">選牌功能即將推出</string>
+    <string name="deckbuilder_pool_placeholder_body">現在可以先展開底部「目前牌組」，用分享碼匯入一副牌組。</string>
+    <string name="cd_deckbuilder_empty_slot">空位</string>
 </resources>

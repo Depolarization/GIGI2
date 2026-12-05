@@ -381,4 +381,29 @@
     <string name="about_announcement_hint">Tap to view details</string>
     <string name="about_announcement_ok">Got it</string>
     <string name="about_announcement_link">Open link</string>
+
+    <!-- V57: deck builder (official Card Square API). The entry label doubles as the subpage top bar title -->
+    <string name="deckbuilder_entry">Deck Builder</string>
+    <string name="deckbuilder_current_deck">Current deck</string>
+    <string name="deckbuilder_role_count">Characters %1$d/%2$d</string>
+    <string name="deckbuilder_action_count">Actions %1$d/%2$d</string>
+    <string name="deckbuilder_import">Import</string>
+    <string name="deckbuilder_import_title">Import a deck with a share code</string>
+    <string name="deckbuilder_import_hint">Enter or paste a share code</string>
+    <string name="deckbuilder_import_paste">Paste</string>
+    <string name="deckbuilder_import_done">Deck imported</string>
+    <string name="deckbuilder_import_done_removed_invalid">Deck imported! (Unavailable cards were removed)</string>
+    <string name="deckbuilder_import_done_removed_mismatch">Deck imported! (Cards your characters cannot use were removed)</string>
+    <string name="deckbuilder_import_not_recognized">Share code not recognized. Check it and try again</string>
+    <string name="deckbuilder_import_invalid">This share code does not contain a valid deck</string>
+    <string name="deckbuilder_clipboard_empty">No share code on the clipboard</string>
+    <string name="deckbuilder_clear">Clear</string>
+    <string name="deckbuilder_clear_confirm">Clear all selected cards?</string>
+    <string name="deckbuilder_cleared">Cleared</string>
+    <string name="deckbuilder_empty_deck">No cards yet. Tap Import to add a deck with a share code</string>
+    <string name="deckbuilder_unknown_card">Unknown card</string>
+    <string name="deckbuilder_cards_unavailable">Card details failed to load; some card images may be missing</string>
+    <string name="deckbuilder_pool_placeholder_title">Card picker coming soon</string>
+    <string name="deckbuilder_pool_placeholder_body">For now, open Current deck at the bottom to import a deck with a share code.</string>
+    <string name="cd_deckbuilder_empty_slot">Empty slot</string>
 </resources>

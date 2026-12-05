@@ -18,6 +18,7 @@
 
 package com.gigi.tcg.data.github
 
+import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -147,6 +148,11 @@ object UpdateDownloader {
         }
     }
 
+    // V57：基线遗留的 lint 误报在此压制（零行为改动）。UnspecifiedRegisterReceiverFlag 把下面的 else 分支也标成 Error：
+    //   Android 13 以下没有带导出标记的重载（RECEIVER_EXPORTED 常量 API 33 才有），三参重载就是唯一选择，
+    //   且该分支已被 SDK 判断排除在 33+ 之外；lint 认不出这种「if 带 flag / else 不带」的配对。
+    //   本函数里 33+ 分支照样带 flag，压制范围只覆盖这一处误报。
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private fun ensureReceiver(context: Context) {
         if (receiverRegistered) return
         synchronized(this) {

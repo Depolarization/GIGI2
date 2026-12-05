@@ -56,6 +56,8 @@ android {
         buildConfigField("String", "WIKI_ENTRY_URL_TEMPLATE", "\"https://act-api-takumi-static.mihoyo.com/hoyowiki/genshin/wapi/entry_page?app_sn=ys_obc&entry_page_id=ENTRY_PAGE_ID&lang=zh-cn\"")
         buildConfigField("String", "LOGIN_URL", "\"https://webstatic.mihoyo.com/ys/event/tcgmatch/index.html#/homePage\"")
         buildConfigField("String", "GITHUB_REPO", "\"Depolarization/GIGI2\"")
+        // V57: 卡牌广场（组牌器）公开接口基址；ServerApi.CARDSQUARE_BASE_URL 是它的 const 兜底（BuildConfig 字段缺失 / 为空时回落，口径同其它域名）
+        buildConfigField("String", "CARDSQUARE_BASE_URL", "\"https://api-takumi.mihoyo.com/event/cardsquare/\"")
     }
 
     signingConfigs {

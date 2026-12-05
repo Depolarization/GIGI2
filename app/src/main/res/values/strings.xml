@@ -381,4 +381,30 @@
     <string name="about_announcement_hint">点击查看详细内容</string>
     <string name="about_announcement_ok">知道了</string>
     <string name="about_announcement_link">查看链接</string>
+
+    <!-- V57：组牌器（卡牌广场官方接口版）。入口行文案同时是二级页顶栏标题（MY_SUBPAGE_TITLES） -->
+    <string name="deckbuilder_entry">组牌器</string>
+    <string name="deckbuilder_current_deck">当前牌组</string>
+    <string name="deckbuilder_role_count">角色 %1$d/%2$d</string>
+    <string name="deckbuilder_action_count">行动牌 %1$d/%2$d</string>
+    <string name="deckbuilder_import">导入</string>
+    <string name="deckbuilder_import_title">使用分享码导入牌组</string>
+    <string name="deckbuilder_import_hint">请输入或粘贴分享码</string>
+    <string name="deckbuilder_import_paste">粘贴</string>
+    <string name="deckbuilder_import_done">导入成功</string>
+    <!-- 两条剔除提示照官方牌组工具文案：服务端 decode 的 filter_type 为 FT_INVALID_ITEM / FT_INVALID_GROUP -->
+    <string name="deckbuilder_import_done_removed_invalid">导入成功！（已剔除失效的卡牌）</string>
+    <string name="deckbuilder_import_done_removed_mismatch">导入成功！（已剔除不符合要求的卡牌）</string>
+    <string name="deckbuilder_import_not_recognized">无法识别该分享码，请检查后重试</string>
+    <string name="deckbuilder_import_invalid">分享码内容不是一副合法牌组</string>
+    <string name="deckbuilder_clipboard_empty">剪贴板里没有分享码</string>
+    <string name="deckbuilder_clear">清空</string>
+    <string name="deckbuilder_clear_confirm">是否清空所有已选卡牌？</string>
+    <string name="deckbuilder_cleared">已清空</string>
+    <string name="deckbuilder_empty_deck">还没有牌，点「导入」用分享码添加</string>
+    <string name="deckbuilder_unknown_card">未知卡牌</string>
+    <string name="deckbuilder_cards_unavailable">卡牌资料加载失败，部分卡面可能缺失</string>
+    <string name="deckbuilder_pool_placeholder_title">选牌功能即将推出</string>
+    <string name="deckbuilder_pool_placeholder_body">现在可以先展开底部「当前牌组」，用分享码导入一副牌组。</string>
+    <string name="cd_deckbuilder_empty_slot">空位</string>
 </resources>

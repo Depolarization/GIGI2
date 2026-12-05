@@ -98,6 +98,7 @@ import com.gigi.tcg.ui.dialogs.playerdetail.PlayerQueryDialog
 import com.gigi.tcg.ui.screens.cardstats.CardStatsRoute
 import com.gigi.tcg.ui.screens.carddetail.CardDetailScreen
 import com.gigi.tcg.ui.screens.cardwiki.CardWikiRoute
+import com.gigi.tcg.ui.screens.deckbuilder.DeckBuilderRoute
 import com.gigi.tcg.ui.screens.home.HomeRoute
 import com.gigi.tcg.ui.screens.my.MyCardBacksPage
 import com.gigi.tcg.ui.screens.my.MyChallengePage
@@ -120,6 +121,10 @@ private const val ROUTE_MY_DECK = "my/deck"
 private const val ROUTE_MY_CARDBACK = "my/cardback"
 private const val ROUTE_MY_FAVORITES = "my/favorites"
 private const val ROUTE_MY_CHALLENGE = "my/challenge"
+
+// 组牌器（V57）：「我的」的第五个二级页。挂在 my/ 下 ⇒ 底部导航归属「我的」；
+// 顶栏标题与返回箭头由下方 MY_SUBPAGE_TITLES 给出，页面自身不画标题行。
+private const val ROUTE_MY_DECK_BUILDER = "my/deckbuilder"
 
 // 牌组详情（V37-F）：卡组列表点进去的三级页。deck_index 是**列表下标**而不是牌组 id
 // （实测 id 可重复，见 my/stableItemKey 的服务端事实），deck_name 只喂顶栏动态标题、不参与取数。
@@ -176,6 +181,7 @@ private val MY_SUBPAGE_TITLES = mapOf(
     ROUTE_MY_CARDBACK to R.string.my_cardback_entry,
     ROUTE_MY_FAVORITES to R.string.my_favorites_entry,
     ROUTE_MY_CHALLENGE to R.string.my_challenge_entry,
+    ROUTE_MY_DECK_BUILDER to R.string.deckbuilder_entry,
     ROUTE_CARD_DETAIL to R.string.card_detail_title,
 )
 
@@ -472,6 +478,7 @@ fun GigiNavHost() {
                                     onOpenCardBack = { navController.navigate(ROUTE_MY_CARDBACK) },
                                     onOpenFavorites = { navController.navigate(ROUTE_MY_FAVORITES) },
                                     onOpenChallenge = { navController.navigate(ROUTE_MY_CHALLENGE) },
+                                    onOpenDeckBuilder = { navController.navigate(ROUTE_MY_DECK_BUILDER) },
                                 )
                             }
                             composable(ROUTE_MY_DECK) {
@@ -508,6 +515,15 @@ fun GigiNavHost() {
                             composable(ROUTE_MY_CARDBACK) { MyCardBacksPage() }
                             composable(ROUTE_MY_FAVORITES) { MyFavoritesPage() }
                             composable(ROUTE_MY_CHALLENGE) { MyChallengePage() }
+                            // 组牌器（V57）：点卡面详情上抛图鉴 contentId ⇒ 普通 push 到卡牌详情，
+                            // 组牌器连同草稿留在返回栈（草稿在 ViewModel + 本地草稿存储里，返回不丢）。
+                            composable(ROUTE_MY_DECK_BUILDER) {
+                                DeckBuilderRoute(
+                                    onOpenCard = { contentId ->
+                                        navController.navigate(cardDetailRoute(contentId))
+                                    },
+                                )
+                            }
                         }
                     }
                 }

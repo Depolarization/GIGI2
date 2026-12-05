@@ -28,8 +28,11 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
 /**
@@ -110,6 +113,18 @@ internal val THROTTLED_FALLBACK_RETCODES: Set<Int> = RETRYABLE_RETCODES - PARAM_
  */
 internal class CookieUidTag(val uid: String)
 
+/**
+ * 公开数据请求标记（V57，卡牌广场 `event/cardsquare` 路径下的各端点）：带此 tag 的请求由 Cookie 注入拦截器放行——
+ * **不读凭据、不写 Cookie**。与 [CookieUidTag] 同样走 Request.tag，不扩公开签名，凭据解析仍集中在拦截器一处。
+ * 为什么公开数据不带 Cookie：
+ * ① 隐私最小化——目录 / 牌池 / 分享码编解码是与账户无关的公开数据，匿名即可访问（2026-12-05 实测：
+ *    不带 Cookie、不需要 DS 与任何 x-rpc-* 头），没有理由把登录凭据发给它；
+ * ② 避免鉴权码 / 1034 干扰——带 Cookie 的请求会被服务端按登录态纳入风控判定（1034 人机验证、
+ *    10001 未登录），公开数据走匿名通道可以避开这类与数据本身无关的失败；
+ * ③ 未登录的用户也要能用组牌器。
+ */
+internal class PublicDataTag
+
 class MihoyoClient(
     http: OkHttpClient,
     private val json: Json,
@@ -121,13 +136,20 @@ class MihoyoClient(
         .addInterceptor(cookieInterceptor())
         .build()
 
-    /** 抽成 internal（V37-I）：JVM 单测可用假 Chain 直接驱动「按 tag 里的 uid 取 cookie」这条判据 */
+    /** 抽成 internal（V37-I）：JVM 单测可用假 Chain 直接驱动「按 tag 里的 uid 取 cookie」这条判据。
+     *  V57：带 [PublicDataTag] 的请求走公开通道——🔴 既不调用 credentials.cookieHeader，也不写 Cookie 头；
+     *  诊断日志照旧打出（cookieLen 记 0），排障时一眼能认出是匿名请求。 */
     internal fun cookieInterceptor(): Interceptor = Interceptor { chain ->
-        val builder = chain.request().newBuilder()
-        val uid = chain.request().tag(CookieUidTag::class.java)?.uid
-        val header = credentials.cookieHeader(uid)
-        diagLog("→ ${chain.request().url.encodedPath} uid=${uid ?: "-"} cookieLen=${header?.length ?: 0}")
-        if (!header.isNullOrEmpty()) {
+        val request = chain.request()
+        val builder = request.newBuilder()
+        val publicData = request.tag(PublicDataTag::class.java) != null
+        val uid = if (publicData) null else request.tag(CookieUidTag::class.java)?.uid
+        val header = if (publicData) null else credentials.cookieHeader(uid)
+        diagLog("→ ${request.url.encodedPath} uid=${uid ?: "-"} cookieLen=${header?.length ?: 0}")
+        if (publicData) {
+            // 防御：即使上游（调用方自带的拦截器）已经写了 Cookie，也在这里剥掉——公开请求永不外发凭据
+            builder.removeHeader("Cookie")
+        } else if (!header.isNullOrEmpty()) {
             builder.header("Cookie", header)
         }
         chain.proceed(builder.build())
@@ -174,6 +196,76 @@ class MihoyoClient(
     }
 
     /**
+     * GET 公开数据接口（V57，卡牌广场 `common_conf` / `roles`）。
+     * 🔴 永不带 Cookie（理由见 [PublicDataTag]）；信封解析与退避重试复用 [get] 那一套
+     * （[requestWithBackoff]），错误口径与 [get] 完全一致（见 [publicDataOrThrow]）。
+     * [get] 的签名与行为不动：公开通道是并列的新入口，不改任何既有调用方。
+     */
+    suspend inline fun <reified T> getPublic(
+        url: String,
+        serializer: KSerializer<T> = serializer(),
+    ): T = getPublicData(url, serializer)
+
+    /**
+     * POST 公开数据接口（V57，卡牌广场 `actions` / `decode_card_code` / `encode_card_code`）。
+     * 请求体为 JSON、永不带 Cookie；重试与错误口径同 [getPublic]。
+     */
+    suspend inline fun <reified T> postPublic(
+        url: String,
+        body: JsonObject,
+        serializer: KSerializer<T> = serializer(),
+    ): T = postPublicData(url, body, serializer)
+
+    /**
+     * 公开数据 GET / POST 的真身（V57，非 inline）。
+     * 🔴 逻辑必须放在普通泛型函数里：传输适配器（`MihoyoCardsquareTransport`）的接口方法类型参数不是 reified，
+     * 调不了上面的 inline 入口（`Cannot use 'T' as reified type parameter`）。inline 入口只做转发。
+     */
+    suspend fun <T> getPublicData(url: String, serializer: KSerializer<T>): T {
+        val (retcode, message, data) = requestWithBackoff(url, serializer, null, null, true)
+        return publicDataOrThrow(retcode, message, data)
+    }
+
+    suspend fun <T> postPublicData(url: String, body: JsonObject, serializer: KSerializer<T>): T {
+        val (retcode, message, data) = requestWithBackoff(url, serializer, null, publicJsonBody(body), true)
+        return publicDataOrThrow(retcode, message, data)
+    }
+
+    /**
+     * 公开数据请求体（V57）。请求体由仓库按接口契约逐字段拼成 [JsonObject]（含显式 null 与字段顺序），
+     * 这里直接 [JsonObject.toString]，不经过注入的 [Json] 实例：JsonElement 树本身就是最终形态
+     * （`encodeDefaults / explicitNulls` 那类配置只作用于 @Serializable 类的属性，对它没有意义），
+     * 走实例只会多一层无关配置（如 prettyPrint）的干扰。媒体类型为 `application/json`（不带 charset）。
+     */
+    internal fun publicJsonBody(body: JsonObject): RequestBody =
+        body.toString().toByteArray(Charsets.UTF_8).toRequestBody(PUBLIC_JSON_MEDIA_TYPE)
+
+    /**
+     * 公开数据信封判定（V57）：口径照抄 [get] —— `retcode != 0 || data == null` 即抛
+     * kind=retcode 的 [ApiError]，message 为空时按 retcode 兜底（1034 用专属文案）。
+     * ⚠ 与 [get] 的唯一有意差异：`retcode == 0` 但 data 缺失时，服务端 message 是**成功文案**
+     * （实测 `"OK"`），透传出去用户看到的就是「导入失败：OK」⇒ 这种情况不认 message，按 retcode 兜底
+     * （`get()` 本体不动，由 MihoyoClientPublicTest 钉死本分支）。
+     * 单独抽成 internal 助手而不再抄一遍到两个入口里：公开 GET / POST 共用同一段文字，
+     * 日后改口径只改一处。[get] 本体保持不动。
+     */
+    internal fun <T> publicDataOrThrow(retcode: Int, message: String?, data: T?): T {
+        if (retcode != 0 || data == null) {
+            throw ApiError(
+                API_ERROR_KIND_RETCODE,
+                message?.takeIf { it.isNotEmpty() && retcode != 0 }
+                    ?: if (CAPTCHA_REQUIRED_RETCODES.contains(retcode)) {
+                        CAPTCHA_REQUIRED_MESSAGE
+                    } else {
+                        "接口返回 retcode=$retcode"
+                    },
+                retcode,
+            )
+        }
+        return data
+    }
+
+    /**
      * 退避重试循环：首次请求 + 最多 [MAX_RETRY_ATTEMPTS] 次重试（共 [MAX_RETRY_ATTEMPTS] + 1 发）。
      * 三种「再试」的入口都归一到 [isRetryableError]：
      * ① 响应信封的可重试 retcode；② 传输/解析抛出的 kind=network；③ 本地节流 kind=throttled。
@@ -187,6 +279,8 @@ class MihoyoClient(
         url: String,
         serializer: KSerializer<T>,
         uid: String? = null,
+        body: RequestBody? = null,
+        publicData: Boolean = false,
     ): Triple<Int, String?, T?> {
         var lastPair: Triple<Int, String?, T?>? = null
         var lastTransientError: ApiError? = null
@@ -194,7 +288,8 @@ class MihoyoClient(
         while (index <= MAX_RETRY_ATTEMPTS) {
             val outcome: Result<Triple<Int, String?, T?>> =
                 try {
-                    Result.success(requestEnvelope(url, serializer, uid))
+                    // V57：请求体与公开标记原样透传；既有调用方不传 ⇒ 仍是 GET + 带 Cookie 的旧路径
+                    Result.success(requestEnvelope(url, serializer, uid, body, publicData))
                 } catch (e: ApiError) {
                     Result.failure(e)
                 }
@@ -238,10 +333,13 @@ class MihoyoClient(
         url: String,
         serializer: KSerializer<T>,
         uid: String? = null,
+        body: RequestBody? = null,
+        publicData: Boolean = false,
     ): Triple<Int, String?, T?> {
-        val body = execute(url, uid)
+        // V57：响应正文局部变量改名为 raw——参数 body 现在专指请求体（RequestBody）
+        val raw = execute(url, uid, body, publicData)
         val root = try {
-            json.parseToJsonElement(body)
+            json.parseToJsonElement(raw)
         } catch (e: SerializationException) {
             throw ApiError(API_ERROR_KIND_NETWORK, "响应不是有效的 JSON", cause = e)
         }
@@ -269,8 +367,15 @@ class MihoyoClient(
     /**
      * OkHttp 异步调用挂起化（Dispatchers.IO）。
      * HTTP 非 2xx 与 IO 失败均归 network（米哈游业务失败以 retcode 表达，HTTP 通常仍为 200）。
+     * V57：[body] / [publicData] 两个默认参数只服务于公开数据 POST 与免 Cookie 通道（[postPublic]）；
+     * 既有调用方都不传 ⇒ 发出的请求与改动前完全相同（GET、无公开标记）。
      */
-    private suspend fun execute(url: String, uid: String?): String =
+    private suspend fun execute(
+        url: String,
+        uid: String?,
+        body: RequestBody? = null,
+        publicData: Boolean = false,
+    ): String =
         withContext(Dispatchers.IO) {
             val parsed = url.toHttpUrl()
             // 🔍 临时诊断：解析结果决定 OkHttp 会依次尝试哪些 IP（连不上时是首要嫌疑）
@@ -283,9 +388,19 @@ class MihoyoClient(
             }
             val builder = Request.Builder()
                 .url(parsed)
-                .get()
+            // V57：有请求体走 POST，否则 GET（既有调用方都不传 body ⇒ 仍是 GET，行为不变）。
+            // Content-Type 显式写进请求头：请求体的媒体类型本来要等 OkHttp 发包前（BridgeInterceptor）
+            // 才落到头上，提前写明后应用层拦截器 / 诊断能直接看到请求体类型（取值与 body.contentType() 相同）。
+            if (body != null) {
+                builder.post(body)
+                body.contentType()?.let { builder.header("Content-Type", it.toString()) }
+            } else {
+                builder.get()
+            }
             // uid 只以 tag 形态随请求走，Cookie 由拦截器按 tag 解析（明文本方法不可见）
             if (uid != null) builder.tag(CookieUidTag::class.java, CookieUidTag(uid))
+            // V57：公开数据打 PublicDataTag ⇒ Cookie 拦截器据此跳过凭据读取与 Cookie 注入
+            if (publicData) builder.tag(PublicDataTag::class.java, PublicDataTag())
             val response = suspendingCall(builder.build())
             response.use { resp ->
                 if (!resp.isSuccessful) {
@@ -352,5 +467,8 @@ class MihoyoClient(
 
         /** 1034 兜底文案（服务端 message 为空串时用，语义对齐 i18n error_captcha_required） */
         const val CAPTCHA_REQUIRED_MESSAGE: String = "米游社要求完成人机验证，请在米游社 App 中验证后重试"
+
+        /** 公开数据 POST 的请求体媒体类型（V57）：`application/json`，不带 charset 参数 */
+        private val PUBLIC_JSON_MEDIA_TYPE = "application/json".toMediaType()
     }
 }
