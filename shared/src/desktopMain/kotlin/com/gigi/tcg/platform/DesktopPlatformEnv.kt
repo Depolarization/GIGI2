@@ -91,7 +91,7 @@ fun installDesktopPlatform(): PlatformEnv {
             }
         }
     }
-    GigiLog.i(TAG, "桌面平台层就绪：dataDir=$env.dataDir version=${env.versionName}(${env.versionCode})")
+    GigiLog.i(TAG, "桌面平台层就绪：dataDir=${env.dataDir} version=${env.versionName}(${env.versionCode})")
     return env
 }
 
