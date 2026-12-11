@@ -79,7 +79,7 @@ internal fun planAccountRefresh(
     )
 }
 
-class AppContainer(private val appContext: Context) {
+class AppContainer(private val appContext: Context) : GigiContainer {
     /** 应用级作用域：导出等「离开页面也要跑完」的动作挂这里，不随 Composable 销毁取消 */
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val json: Json = Json {
@@ -89,7 +89,7 @@ class AppContainer(private val appContext: Context) {
         encodeDefaults = false
     }
 
-    val credentialStore: CredentialStore by lazy { CredentialStore(appContext) }
+    override val credentialStore: CredentialStore by lazy { CredentialStore(appContext) }
 
     val credentialSource: CredentialSource get() = credentialStore
 
@@ -100,7 +100,7 @@ class AppContainer(private val appContext: Context) {
      * 缓存必须挂在容器上，退出再进同一张卡才不会重新请求。
      * key = "<lang>:<entryId>"（见 CardDetailViewModel），LRU 容量 200。
      */
-    val cardDetailCache: CardDetailCache by lazy { CardDetailCache() }
+    override val cardDetailCache: CardDetailCache by lazy { CardDetailCache() }
 
     /** 全局共享 OkHttpClient：MihoyoClient 与 AuthManager 复用同一实例 */
     private val okHttp: OkHttpClient by lazy {
@@ -112,7 +112,7 @@ class AppContainer(private val appContext: Context) {
             .build()
     }
 
-    val authManager: AuthManager by lazy { AuthManager(okHttp, credentialStore, json) }
+    override val authManager: AuthManager by lazy { AuthManager(okHttp, credentialStore, json) }
 
     private val mihoyoClient: MihoyoClient by lazy {
         MihoyoClient(okHttp, json, credentialStore)
@@ -122,22 +122,22 @@ class AppContainer(private val appContext: Context) {
     // 对齐差异见探针——web 用 serverStorage 持久化服务器选择，此处刻意不做） =====
 
     private val _currentServer = MutableStateFlow<ServerId>(ServerId.DEFAULT)
-    val currentServer: StateFlow<ServerId> = _currentServer.asStateFlow()
+    override val currentServer: StateFlow<ServerId> = _currentServer.asStateFlow()
 
-    fun selectServer(server: ServerId) {
+    override fun selectServer(server: ServerId) {
         _currentServer.value = server
     }
 
     private val _sessionUid = MutableStateFlow<String?>(null)
 
     /** 会话内已登录标记（内存级，对齐 auth.tsx sessionUidRef 语义的容器侧镜像） */
-    val sessionUid: StateFlow<String?> = _sessionUid.asStateFlow()
+    override val sessionUid: StateFlow<String?> = _sessionUid.asStateFlow()
 
     private val _accounts = MutableStateFlow<List<StoredAccount>>(emptyList())
-    val accounts: StateFlow<List<StoredAccount>> = _accounts.asStateFlow()
+    override val accounts: StateFlow<List<StoredAccount>> = _accounts.asStateFlow()
 
     private val _activeAccountUid = MutableStateFlow<String?>(null)
-    val activeAccountUid: StateFlow<String?> = _activeAccountUid.asStateFlow()
+    override val activeAccountUid: StateFlow<String?> = _activeAccountUid.asStateFlow()
 
     init {
         // 文案桥接线自检：数据层/ViewModel 取三语文案的通道必须随容器就绪
@@ -150,7 +150,7 @@ class AppContainer(private val appContext: Context) {
      * 从凭据区刷新账户内存态（🔴 只读不落盘）。决策本体在纯函数 [planAccountRefresh]
      * （含脏 activeUid 的兜底，AppContainerTest 锁死），这里只做「读盘 → 写内存态 → 必要的回写」。
      */
-    fun refreshAccounts() {
+    override fun refreshAccounts() {
         val storedAccounts = credentialStore.accounts()
         _accounts.value = storedAccounts
         val plan = planAccountRefresh(storedAccounts, credentialStore.activeUid())
@@ -159,7 +159,7 @@ class AppContainer(private val appContext: Context) {
         _currentServer.value = plan.server
     }
 
-    fun activateAccount(uid: String): Boolean {
+    override fun activateAccount(uid: String): Boolean {
         val account = credentialStore.accounts().firstOrNull { it.uid == uid } ?: return false
         if (!CredentialStore.isSafeUid(uid)) return false
         if (credentialStore.cookieHeaderFor(uid) == null) return false
@@ -170,7 +170,7 @@ class AppContainer(private val appContext: Context) {
         return true
     }
 
-    fun updateSession(uid: String?) {
+    override fun updateSession(uid: String?) {
         _sessionUid.value = uid
     }
 
@@ -200,6 +200,58 @@ class AppContainer(private val appContext: Context) {
         )
     }
 
+    /**
+     * P1-3：给已迁到 :shared 的 ViewModel 用的纯委托端口。
+     * 不改 GigiRepository 本体的签名（它的 `force = false` 默认参数被全 app 的调用点依赖，
+     * 一旦改成「接口 override」就丢失默认值），因此用一层转发对象把 VM 可见子集暴露给 GigiContainer。
+     */
+    override val repo: GigiRepositoryPort by lazy {
+        object : GigiRepositoryPort {
+            override suspend fun fetchLoginInfo(server: ServerId) = repository.fetchLoginInfo(server)
+
+            override suspend fun fetchOtherHomePage(code: String, myUid: String, server: ServerId) =
+                repository.fetchOtherHomePage(code, myUid, server)
+
+            override suspend fun fetchCardDetail(entryPageId: Int) = repository.fetchCardDetail(entryPageId)
+
+            override suspend fun fetchCardWikiListCached(force: Boolean) =
+                repository.fetchCardWikiListCached(force)
+
+            override suspend fun fetchGcgCardListCached(uid: String, server: ServerId, force: Boolean) =
+                repository.fetchGcgCardListCached(uid, server, force)
+
+            override suspend fun fetchGcgBasicInfo(uid: String, server: ServerId, force: Boolean) =
+                repository.fetchGcgBasicInfo(uid, server, force)
+
+            override suspend fun fetchMyHomePageCached(uid: String, server: ServerId, force: Boolean) =
+                repository.fetchMyHomePageCached(uid, server, force)
+
+            override suspend fun fetchGameRecordsCached(uid: String, server: ServerId, force: Boolean) =
+                repository.fetchGameRecordsCached(uid, server, force)
+
+            override suspend fun fetchGcgDeckListCached(uid: String, server: ServerId, force: Boolean) =
+                repository.fetchGcgDeckListCached(uid, server, force)
+
+            override suspend fun fetchGcgCardBackListCached(uid: String, server: ServerId, force: Boolean) =
+                repository.fetchGcgCardBackListCached(uid, server, force)
+
+            override suspend fun fetchGcgMatchListCached(uid: String, server: ServerId, force: Boolean) =
+                repository.fetchGcgMatchListCached(uid, server, force)
+
+            override suspend fun fetchGcgChallengeScheduleCached(uid: String, server: ServerId, force: Boolean) =
+                repository.fetchGcgChallengeScheduleCached(uid, server, force)
+
+            override suspend fun fetchGcgChallengeRecordCached(
+                uid: String,
+                server: ServerId,
+                scheduleId: Int,
+                force: Boolean,
+            ) = repository.fetchGcgChallengeRecordCached(uid, server, scheduleId, force)
+
+            override fun clearPrivateCache() = repository.clearPrivateCache()
+        }
+    }
+
     // ===== 组牌器（V57）：卡牌广场公开数据 + 组牌草稿 =====
     // 三者全部 by lazy：进组牌器才实例化，其余页面不多一条启动路径（口径同下方 GitHub 基础设施）。
     // 🔴 卡牌广场是**公开数据**：请求走 MihoyoClient 的公开通道（PublicDataTag，不带 Cookie），
@@ -221,7 +273,6 @@ class AppContainer(private val appContext: Context) {
     /** 接线自检：单测经容器真实构造路径断言续命端口确已注入 repository（防"机制写了没接线"回归） */
     @VisibleForTesting
     internal fun isSessionRefreshWired(): Boolean = repository.isSessionRefreshWired()
-
     /** 接线自检：暴露注入 repository 的同一实例，供单测验证真身链（AuthManager）可达 */
     @VisibleForTesting
     internal val sessionRefresherForTest: SessionRefresher get() = sessionRefresher

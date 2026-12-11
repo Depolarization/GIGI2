@@ -6,17 +6,13 @@
 
 package com.gigi.tcg.ui.dialogs.playerdetail
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.gigi.tcg.GigiApp
 import com.gigi.tcg.data.api.API_ERROR_KIND_RETCODE
 import com.gigi.tcg.data.api.ApiError
-import com.gigi.tcg.i18n.apiErrorText
+import com.gigi.tcg.i18n.apiErrorTextLocalized
 import com.gigi.tcg.data.model.OtherHomePageData
-import com.gigi.tcg.di.AppContainer
+import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.domain.Throttle
 import com.gigi.tcg.domain.buildWikiCardNameIndex
 import com.gigi.tcg.domain.generateCode
@@ -38,9 +34,7 @@ sealed interface DetailUiState {
     data class Error(val message: String, val canRetry: Boolean) : DetailUiState
 }
 
-class PlayerDetailViewModel(app: Application) : AndroidViewModel(app) {
-
-    private val container: AppContainer = (app as GigiApp).container
+class PlayerDetailViewModel(private val container: GigiContainer) : ViewModel() {
 
     private val _uiState = MutableStateFlow<DetailUiState>(DetailUiState.Loading)
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
@@ -66,7 +60,7 @@ class PlayerDetailViewModel(app: Application) : AndroidViewModel(app) {
         if (cardNameIndexJob?.isActive == true) return
         cardNameIndexJob = viewModelScope.launch {
             val index = try {
-                buildWikiCardNameIndex(container.repository.fetchCardWikiListCached())
+                buildWikiCardNameIndex(container.repo.fetchCardWikiListCached())
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -116,14 +110,14 @@ class PlayerDetailViewModel(app: Application) : AndroidViewModel(app) {
             val myUid = container.sessionUid.value.orEmpty()
             val server = container.currentServer.value
             try {
-                val data = container.repository.fetchOtherHomePage(code, myUid, server)
+                val data = container.repo.fetchOtherHomePage(code, myUid, server)
                 val content = DetailUiState.Content(uid, code, data)
                 cache[uid] = CacheEntry(content, System.currentTimeMillis())
                 if (lastUid == uid) _uiState.value = content
             } catch (e: Exception) {
                 if (lastUid == uid) {
                     _uiState.value = DetailUiState.Error(
-                        message = apiErrorText(e),
+                        message = apiErrorTextLocalized(e),
                         canRetry = e !is ApiError || e.kind != API_ERROR_KIND_RETCODE,
                     )
                 }
@@ -143,11 +137,5 @@ class PlayerDetailViewModel(app: Application) : AndroidViewModel(app) {
 
         private fun clearPlayerDetailCache() = cache.clear()
 
-        fun factory(app: Application): ViewModelProvider.Factory =
-            object : ViewModelProvider.AndroidViewModelFactory(app) {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    PlayerDetailViewModel(app) as T
-            }
     }
 }

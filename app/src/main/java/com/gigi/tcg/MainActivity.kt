@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
                         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-                            GateViewModel(app) as T
+                            GateViewModel(app.container) as T
                     },
                 )
                 AppGate(gateViewModel)

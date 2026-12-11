@@ -1,0 +1,82 @@
+// P1-3：ViewModel 层（非 Compose 作用域）的**文案键**。
+//
+// 为什么需要它：VM 原来直接引用 `com.gigi.tcg.R.string.*`（Android 资源 id），搬进 :shared 后
+// R 不存在。这里用一组**负数合成 id** 走既有的 `LocaleStrings` Int 通道（接口一字未改）：
+// - Android 侧：`LocaleStrings.attach` 的解析器先查 [com.gigi.tcg.i18n.TextKeyResolver] 的映射表
+//   （负 id → R.string），命中即返回真资源 ⇒ 三语文案完全保持原样；
+// - 桌面侧：解析器还没接，`getOrDefault` 直接回落 [defaults] 里的简中原文；
+// - 负 id 不会与任何真实 Android 资源 id 冲突（资源 id 恒为正）。
+//
+// 🔴 新增键必须同时补 [defaults]（简中原文，与 app 的 values/strings.xml 逐字一致）与
+//    Android 侧映射表，否则会退化成 "[missing:-xxxx]" 哨兵。
+
+package com.gigi.tcg.i18n
+
+object TextKeys {
+
+    // ===== API 错误分类（apiErrorText 用；判据与 app 的 apiErrorMessageRes 完全同源） =====
+    const val API_ERROR_NETWORK = -1001
+    const val API_ERROR_THROTTLED = -1002
+    const val API_ERROR_CAPTCHA = -1003
+    const val API_ERROR_GENERIC = -1004
+
+    // ===== 登录页 =====
+    const val LOGIN_QR_TITLE = -1101
+    const val LOGIN_NO_ROLE_NOTICE = -1102
+    const val LOGIN_CHOOSE_ROLE_PARTIAL = -1103
+    const val ERROR_QR_FAILED = -1104
+    const val ERROR_NETWORK_UNSTABLE = -1105
+    const val ERROR_LOGIN_RETRY = -1106
+
+    // ===== 通用 =====
+    const val TOAST_SAVE_FAILED = -1201
+    const val TOAST_SAVED_TO_ALBUM = -1202
+    const val COVER_TITLE_FALLBACK = -1203
+    const val ERROR_COVER_PARSE_FAILED = -1204
+
+    // ===== 卡牌统计 =====
+    const val STAT_USE_COUNT = -1301
+    const val STAT_WIN_RATE = -1302
+    const val STAT_WINS = -1303
+    const val COMMON_ALL = -1304
+    const val CARD_TYPE_MODIFY = -1305
+    const val CARD_TYPE_ASSIST = -1306
+    const val CARD_TYPE_EVENT = -1307
+    const val ERROR_CARD_FETCH_FAILED = -1308
+
+    /**
+     * 简中原文（与 app `values/strings.xml` 逐字一致）。
+     * 平台解析器缺席或未映射时由 [LocaleStrings.getOrDefault] 回落，保证桌面侧不出现空串/哨兵。
+     */
+    val defaults: Map<Int, String> = mapOf(
+        API_ERROR_NETWORK to "请检查网络重试",
+        API_ERROR_THROTTLED to "请求过于频繁，请稍后重试",
+        API_ERROR_CAPTCHA to "米游社要求完成人机验证，请打开米游社 App →「我的」→「我的角色」按提示验证后重试",
+        API_ERROR_GENERIC to "接口返回异常，请稍后重试",
+        LOGIN_QR_TITLE to "扫码登录",
+        LOGIN_NO_ROLE_NOTICE to "该米游社账号未绑定任何原神角色，请先在米游社「我的角色」中绑定后再试",
+        LOGIN_CHOOSE_ROLE_PARTIAL to "已保存 %1\$d 个账户，%2\$d 个失败：%3\$s",
+        ERROR_QR_FAILED to "二维码生成失败",
+        ERROR_NETWORK_UNSTABLE to "网络不稳定，请重试",
+        ERROR_LOGIN_RETRY to "登录失败，请重试",
+        TOAST_SAVE_FAILED to "保存失败，请重试",
+        TOAST_SAVED_TO_ALBUM to "已保存到相册",
+        COVER_TITLE_FALLBACK to "卡面",
+        ERROR_COVER_PARSE_FAILED to "获取数据失败",
+        STAT_USE_COUNT to "出场次数",
+        STAT_WIN_RATE to "胜率",
+        STAT_WINS to "胜场",
+        COMMON_ALL to "全部",
+        CARD_TYPE_MODIFY to "装备牌",
+        CARD_TYPE_ASSIST to "支援牌",
+        CARD_TYPE_EVENT to "事件牌",
+        ERROR_CARD_FETCH_FAILED to "卡牌信息获取失败: %1\$s",
+    )
+
+    /** 取文案：平台解析器优先，取不到回落简中原文（键漏登记时返回空串并保持不崩） */
+    fun text(key: Int): String = LocaleStrings.getOrDefault(key, defaults[key].orEmpty())
+
+    /** 带参数版本（模板默认值同样来自 [defaults]） */
+    fun text(key: Int, vararg args: Any): String =
+        LocaleStrings.getOrDefault(key, defaults[key].orEmpty(), *args)
+}

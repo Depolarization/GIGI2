@@ -105,7 +105,7 @@ class StatsLoadingGateTest {
     // ---- 源文件级不变量（旧写法不得复活） ----
 
     private val vmSrc: String by lazy {
-        val file = File("src/main/java/com/gigi/tcg/ui/screens/cardstats/CardStatsViewModel.kt")
+        val file = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/cardstats/CardStatsViewModel.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         file.readText()
     }
@@ -140,7 +140,7 @@ class StatsLoadingGateTest {
     // ---- V37-G 任务 D：换账号必须有页面侧触发器（V37-C residual 6-1 / V37-AD residual 7） ----
 
     private val routeCode: String by lazy {
-        val file = File("src/main/java/com/gigi/tcg/ui/screens/cardstats/CardStatsRoute.kt")
+        val file = File("../app/src/main/java/com/gigi/tcg/ui/screens/cardstats/CardStatsRoute.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         stripComments(file.readText())
     }

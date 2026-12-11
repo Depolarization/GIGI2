@@ -69,6 +69,9 @@ kotlin {
             // ViewModel：P1 迁 UI 的 9 个 AndroidViewModel 会用 viewModel()/collectAsStateWithLifecycle()。
             // 2.9.0 = :app 经 compose-bom 2025.09.00 实际解析到的 lifecycle 版本，共享侧同值 ⇒ 不产生第二套 lifecycle。
             implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
+            // P1-3：ViewModel / viewModelScope 本体（compose 包只保证「能取到 VM」，不导出 VM 基类）。
+            // 同版本轴 2.9.0，与 :app 经 compose-bom 解析到的 lifecycle 完全一致。
+            implementation("androidx.lifecycle:lifecycle-viewmodel:2.9.0")
             implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
         }
         jvmSharedTest.dependencies {

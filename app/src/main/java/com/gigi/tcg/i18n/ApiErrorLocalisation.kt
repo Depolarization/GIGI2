@@ -1,14 +1,7 @@
 package com.gigi.tcg.i18n
 
 import androidx.annotation.StringRes
-import com.gigi.tcg.R
-import com.gigi.tcg.data.api.API_ERROR_KIND_NETWORK
-import com.gigi.tcg.data.api.API_ERROR_KIND_RETCODE
-import com.gigi.tcg.data.api.API_ERROR_KIND_THROTTLED
 import com.gigi.tcg.data.api.ApiError
-import com.gigi.tcg.data.api.CAPTCHA_REQUIRED_RETCODES
-import com.gigi.tcg.data.api.THROTTLED_FALLBACK_RETCODES
-import com.gigi.tcg.data.api.describeApiError
 
 /**
  * API 错误的三语通道：错误 → @StringRes → 当前系统语言文案。
@@ -32,26 +25,16 @@ import com.gigi.tcg.data.api.describeApiError
  * **勿改回 RETRYABLE_RETCODES**（单测「-1 参数错误不得显示限流文案」钉死此约束）。
  */
 @StringRes
-fun apiErrorMessageRes(t: Throwable): Int? = when {
-    t !is ApiError -> R.string.error_check_network
-    t.kind == API_ERROR_KIND_THROTTLED || THROTTLED_FALLBACK_RETCODES.contains(t.retcode ?: 0) ->
-        R.string.error_throttled
-    // 1034 必须在 message.isNullOrBlank() 之前判：风控时服务端 message 为空串，但 MihoyoClient
-    // 兜底成「接口返回 retcode=1034」⇒ 非空，放到后面永远命中不到（FINDINGS §8.2）
-    CAPTCHA_REQUIRED_RETCODES.contains(t.retcode ?: 0) -> R.string.error_captcha_required
-    t.kind == API_ERROR_KIND_NETWORK -> R.string.error_check_network
-    t.message.isNullOrBlank() -> R.string.error_api_generic
-    else -> null // 服务端原样消息，无本地化资源
-}
+fun apiErrorMessageRes(t: Throwable): Int? = apiErrorTextKey(t)?.let { TextKeyAndroid.resIdOf(it) }
 
-/** 错误 → 三语文案；服务端消息透传；桥未注册时回落简中（与 describeApiError 同结果） */
+/**
+ * 非 Compose 层的错误文案入口（Compose 层用 [apiErrorMessageRes] + stringResource）。
+ *
+ * P1-3：分类判据已下沉到 :shared 的 [apiErrorTextKey]，本函数只做「负合成 id → R.string」的
+ * Android 翻译，再走 [LocaleStrings]；resolver 未注册时回落 [TextKeys.defaults] 的简中原文。
+ */
 fun apiErrorText(t: Throwable): String {
-    val res = apiErrorMessageRes(t)
-        ?: return (t as ApiError).message.orEmpty()
-    return if (LocaleStrings.resolved) {
-        LocaleStrings.get(res)
-    } else {
-        @Suppress("DEPRECATION")
-        describeApiError(t)
-    }
+    val key = apiErrorTextKey(t) ?: return (t as? ApiError)?.message.orEmpty()
+    val resId = TextKeyAndroid.resIdOf(key) ?: return TextKeys.text(key)
+    return LocaleStrings.getOrDefault(resId, TextKeys.defaults[key].orEmpty())
 }

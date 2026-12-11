@@ -278,7 +278,7 @@ class MyChallengeDockTest {
 
     @Test
     fun `viewmodel coalesces period switches before hitting the api`() {
-        val src = codeOnly(File("src/main/java/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText())
+        val src = codeOnly(File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText())
         val body = src.substringAfter("fun loadChallengeRecord(").substringBefore("fun loadChallengeWinCounts(")
         assertTrue("读在途标记", body.contains("jobs[_challengeRecord]?.isActive == true"))
         assertTrue("在途时才延迟取数", body.contains("if (fetchDelayMs > 0) delay(fetchDelayMs)"))
@@ -288,7 +288,7 @@ class MyChallengeDockTest {
 
     @Test
     fun `sheet prefetch is capped and writes an independent map`() {
-        val src = codeOnly(File("src/main/java/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText())
+        val src = codeOnly(File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText())
         val body = src.substringAfter("fun loadChallengeWinCounts(").substringBefore("companion object")
         assertTrue("并发上限 2", src.contains("challengeWinSemaphore = Semaphore(2)"))
         assertTrue("只写独立摘要 map", body.contains("_challengeWinCounts.update"))
@@ -299,7 +299,7 @@ class MyChallengeDockTest {
     fun `avatar segment of the viewmodel stays untouched`() {
         // V37-E 只碰 challenge 段：V36-2b 的头像回填链必须原样在位（探针里另贴 diff 证明）
         // （V37-I 起「已有头像早退」从单行 return 改为带诊断日志的块——判据不变，只订正断言串）
-        val src = File("src/main/java/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText()
+        val src = File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText()
         assertTrue(src.contains("{ backfillAllAvatars() }"))
         assertTrue(src.contains("avatarJob?.cancel()"))
         assertTrue(src.contains("if (!account.avatar.isNullOrBlank()) {"))

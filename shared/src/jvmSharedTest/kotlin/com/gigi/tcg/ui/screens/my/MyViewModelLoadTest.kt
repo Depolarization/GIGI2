@@ -170,7 +170,7 @@ class MyViewModelLoadTest {
 
     /** 源码回归锁：无条件清空（闪动根因）不得改回来 */    @Test
     fun `load no longer clears unconditionally`() {
-        val src = File("src/main/java/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText()
+        val src = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText()
         val loadBody = src.substringAfter("private fun <T : Any> load(").substringBefore("fun loadProfile")
         assertFalse("load() 里不得出现裸的 target.value = null", loadBody.contains("target.value = null"))
         assertTrue("清空必须走账户守卫", loadBody.contains("accountGuard.onLoadedFrom(uid)) clearAccountScoped()"))
@@ -179,7 +179,7 @@ class MyViewModelLoadTest {
     /** 源码回归锁：一级页不得再并发打 5 个接口 */
     @Test
     fun `my page loads through the staggered entry point`() {
-        val src = File("src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt").readText()
+        val src = File("../app/src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt").readText()
         assertTrue("进页只调 loadAllStaggered()", src.contains("viewModel.loadAllStaggered()"))
         assertFalse("不得再逐组并发 load", Regex("viewModel\\.load(DeckList|CardBackList|MatchList|ChallengeSchedule)\\(\\)").containsMatchIn(src))
     }
@@ -191,7 +191,7 @@ class MyViewModelLoadTest {
      */
     @Test
     fun `avatar backfill rides the load chain and refreshes accounts`() {
-        val src = File("src/main/java/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText()
+        val src = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText()
         assertTrue("回填必须排在装载链里（错峰，不与摘要组并发）", src.contains("{ backfillAllAvatars() }"))
         assertTrue("头像只取 my_home_page 资料卡", src.contains("fetchMyHomePageCached"))
         assertTrue("落盘走 CredentialStore 更新入口", src.contains("updateAccountAvatar"))
@@ -206,7 +206,7 @@ class MyViewModelLoadTest {
      */
     @Test
     fun `avatar backfill walks every pending account serially in one chain`() {
-        val body = codeOnly(File("src/main/java/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText())
+        val body = codeOnly(File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText())
             .substringAfter("fun backfillAllAvatars(")
             .substringBefore("fun loadDeckList")
 
@@ -232,14 +232,14 @@ class MyViewModelLoadTest {
      */
     @Test
     fun `account row avatar is 48dp and placeholder fallback stays`() {
-        val src = codeOnly(File("src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt").readText())
+        val src = codeOnly(File("../app/src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt").readText())
 
         assertTrue("尺寸抽成具名常量且值为 48dp", Regex("internal val MyAccountAvatarSize = 48\\.dp").containsMatchIn(src))
         assertTrue("账户行走常量，不留字面量", src.contains("size = MyAccountAvatarSize"))
         assertFalse("旧值 56dp 不得复活", src.contains("size = 56.dp"))
         assertTrue("头像仍取 StoredAccount.avatar（缺值由 Avatar 画圆形 Person 占位）", src.contains("url = account.avatar"))
 
-        val statsSrc = File("src/main/java/com/gigi/tcg/ui/screens/cardstats/CardStatsRoute.kt").readText()
+        val statsSrc = File("../app/src/main/java/com/gigi/tcg/ui/screens/cardstats/CardStatsRoute.kt").readText()
         assertTrue(
             "首页/统计页资料卡的 64dp 头像不在本棒范围，必须原样保留",
             statsSrc.contains("internal const val PLAYER_INFO_AVATAR_DP = 64"),
@@ -258,7 +258,7 @@ class MyViewModelLoadTest {
      */
     @Test
     fun `avatar backfill logs hit skip and failure per account`() {
-        val body = codeOnly(File("src/main/java/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText())
+        val body = codeOnly(File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText())
             .substringAfter("private suspend fun backfillOneAvatar(")
             .substringBefore("fun loadDeckList")
 
@@ -277,7 +277,7 @@ class MyViewModelLoadTest {
     /** 源码闸门（V37-I）：log tag 是具名常量且值稳定，主代理收装机后 `adb logcat -s GigiAvatar` 可 grep */
     @Test
     fun `avatar backfill log tag is a stable constant`() {
-        val src = File("src/main/java/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText()
+        val src = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText()
         assertTrue(
             "tag 常量必须存在且值为 GigiAvatar",
             src.contains("private const val AVATAR_BACKFILL_LOG_TAG = \"GigiAvatar\""),

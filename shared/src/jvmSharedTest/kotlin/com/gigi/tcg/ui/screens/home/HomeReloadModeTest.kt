@@ -12,7 +12,13 @@ import org.junit.Test
 class HomeReloadModeTest {
 
     private fun readSource(name: String): String {
-        val file = File("src/main/java/com/gigi/tcg/ui/screens/home/$name")
+        // P1-3：HomeViewModel.kt 已迁到本模块的 jvmSharedMain，HomeRoute/HomeScreen 仍在 :app。
+        // 两个根都试一次（断言一字未改，只是换了找文件的位置）。
+        val file = listOf(
+            File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/home/$name"),
+            File("../app/src/main/java/com/gigi/tcg/ui/screens/home/$name"),
+        ).firstOrNull { it.exists() }
+            ?: File("../app/src/main/java/com/gigi/tcg/ui/screens/home/$name")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         return file.readText()
     }

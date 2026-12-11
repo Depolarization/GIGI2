@@ -9,14 +9,14 @@ import com.gigi.tcg.data.model.GcgChallengeRecordData
 import com.gigi.tcg.data.model.GcgDeck
 
 /** 某旬参与情况：有胜场 / 有卡组但 0 胜 / 未参赛。 */
-internal sealed interface ChallengeOutcome {
+sealed interface ChallengeOutcome {
     data class Wins(val count: Int) : ChallengeOutcome
     data object ZeroWins : ChallengeOutcome
     data object NotJoined : ChallengeOutcome
 }
 
 /** Sheet 预取与主面板共用的一份轻量摘要，不携带 deck/honor 大对象。 */
-internal data class ChallengeWinSummary(
+data class ChallengeWinSummary(
     val winCount: Int,
     val participated: Boolean,
 ) {
@@ -34,7 +34,7 @@ internal data class ChallengeWinSummary(
  * - 有 deck 但 `win_cnt == 0` ⇒ 0 胜；
  * - `win_cnt` 缺失时用 `max(deck_list[].win_cnt)` 兜底，样本中 basic 与最佳卡组一致。
  */
-internal fun challengeWinSummaryOf(record: GcgChallengeRecordData?): ChallengeWinSummary {
+fun challengeWinSummaryOf(record: GcgChallengeRecordData?): ChallengeWinSummary {
     val basic = record?.basic
     val decks = record?.deckList.orEmpty()
     val declared = basic?.winCnt
@@ -45,10 +45,10 @@ internal fun challengeWinSummaryOf(record: GcgChallengeRecordData?): ChallengeWi
 }
 
 /** 副卡组在本次挑战里的胜场；缺失按 0 处理，不把 null 显示成「—」。 */
-internal fun challengeDeckWinCount(entry: GcgChallengeDeck): Int = (entry.winCnt ?: 0).coerceAtLeast(0)
+fun challengeDeckWinCount(entry: GcgChallengeDeck): Int = (entry.winCnt ?: 0).coerceAtLeast(0)
 
 /** 卡组标题：接口名优先，其次三张角色名（` · ` 分隔），都缺才回落。 */
-internal fun challengeDeckName(deck: GcgDeck?, fallback: String): String {
+fun challengeDeckName(deck: GcgDeck?, fallback: String): String {
     val named = deck?.name?.takeIf { it.isNotBlank() }
     if (named != null) return named
     val avatars = deck?.avatarCards.orEmpty().mapNotNull { it.name?.takeIf(String::isNotBlank) }
@@ -56,8 +56,8 @@ internal fun challengeDeckName(deck: GcgDeck?, fallback: String): String {
 }
 
 /** 行动牌张数：`num` 缺失 / ≤0 按 1 张计，与导出图展开口径一致。 */
-internal fun challengeDeckActionCount(deck: GcgDeck?): Int =
+fun challengeDeckActionCount(deck: GcgDeck?): Int =
     deck?.actionCards.orEmpty().sumOf { (it.num ?: 1).coerceAtLeast(1) }
 
 /** 行动牌种类数（合并同名）。 */
-internal fun challengeDeckActionKinds(deck: GcgDeck?): Int = deck?.actionCards.orEmpty().size
+fun challengeDeckActionKinds(deck: GcgDeck?): Int = deck?.actionCards.orEmpty().size

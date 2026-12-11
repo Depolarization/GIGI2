@@ -12,21 +12,15 @@
 
 package com.gigi.tcg.ui.screens.cardstats
 
-import android.app.Application
-import androidx.annotation.StringRes
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.gigi.tcg.GigiApp
-import com.gigi.tcg.R
 import com.gigi.tcg.data.ServerId
 import com.gigi.tcg.data.api.API_ERROR_KIND_RETCODE
 import com.gigi.tcg.data.api.ApiError
 import com.gigi.tcg.data.model.GcgCard as ApiGcgCard
 import com.gigi.tcg.data.model.GcgStats as ApiGcgStats
-import com.gigi.tcg.di.AppContainer
-import com.gigi.tcg.i18n.LocaleStrings
+import com.gigi.tcg.di.GigiContainer
+import com.gigi.tcg.i18n.TextKeys
 import com.gigi.tcg.domain.CARD_TYPE_ASSIST
 import com.gigi.tcg.domain.CARD_TYPE_EVENT
 import com.gigi.tcg.domain.CARD_TYPE_MODIFY
@@ -56,18 +50,18 @@ import kotlinx.coroutines.launch
  * labelRes 存 @StringRes id 而非成品文案：枚举在 VM 层（非组合作用域），
  * 展示由 CardStatsRoute 用 stringResource 解析，语言切换才会即时重绘。
  */
-enum class CharSortKey(@StringRes val labelRes: Int) {
-    Use(R.string.stat_use_count),
-    WinRate(R.string.stat_win_rate),
-    Wins(R.string.stat_wins),
+enum class CharSortKey(val labelKey: Int) {
+    Use(TextKeys.STAT_USE_COUNT),
+    WinRate(TextKeys.STAT_WIN_RATE),
+    Wins(TextKeys.STAT_WINS),
 }
 
 /** 行动牌类型筛选（对齐 ACTION_TYPES）；typeValue 为 null 表示"全部" */
-enum class ActionTypeFilter(@StringRes val labelRes: Int, val typeValue: String?) {
-    All(R.string.common_all, null),
-    Modify(R.string.card_type_modify, CARD_TYPE_MODIFY),
-    Assist(R.string.card_type_assist, CARD_TYPE_ASSIST),
-    Event(R.string.card_type_event, CARD_TYPE_EVENT),
+enum class ActionTypeFilter(val labelKey: Int, val typeValue: String?) {
+    All(TextKeys.COMMON_ALL, null),
+    Modify(TextKeys.CARD_TYPE_MODIFY, CARD_TYPE_MODIFY),
+    Assist(TextKeys.CARD_TYPE_ASSIST, CARD_TYPE_ASSIST),
+    Event(TextKeys.CARD_TYPE_EVENT, CARD_TYPE_EVENT),
 }
 
 data class StatsUiState(
@@ -152,9 +146,7 @@ data class StatsUiState(
 internal fun shouldShowBlockingLoading(hasContent: Boolean, isError: Boolean): Boolean =
     isError || !hasContent
 
-class CardStatsViewModel(app: Application) : AndroidViewModel(app) {
-
-    private val container: AppContainer = (app as GigiApp).container
+class CardStatsViewModel(private val container: GigiContainer) : ViewModel() {
 
     private val _uiState = MutableStateFlow(StatsUiState())
     val uiState: StateFlow<StatsUiState> = _uiState.asStateFlow()
@@ -188,7 +180,7 @@ class CardStatsViewModel(app: Application) : AndroidViewModel(app) {
         if (cardNameIndexJob?.isActive == true) return
         cardNameIndexJob = viewModelScope.launch {
             val index = try {
-                buildWikiCardNameIndex(container.repository.fetchCardWikiListCached())
+                buildWikiCardNameIndex(container.repo.fetchCardWikiListCached())
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -268,7 +260,7 @@ class CardStatsViewModel(app: Application) : AndroidViewModel(app) {
             val officialTotalsDeferred = async { fetchOfficialCardTotals(uid, server, force) }
             val totalsDeferred = async { fetchWikiCardTotals() }
             try {
-                val data = container.repository.fetchGcgCardListCached(uid, server, force)
+                val data = container.repo.fetchGcgCardListCached(uid, server, force)
                 if (gen != generation) return@launch
                 val cardList = data.cardList.orEmpty().map { it.toDomainCard() }
                 if (cardList.isEmpty()) {
@@ -311,9 +303,9 @@ class CardStatsViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         loading = false,
                         error = if (isRetcode) {
-                            LocaleStrings.get(R.string.error_card_fetch_failed, e.message.orEmpty())
+                            TextKeys.text(TextKeys.ERROR_CARD_FETCH_FAILED, e.message.orEmpty())
                         } else {
-                            LocaleStrings.get(R.string.error_check_network)
+                            TextKeys.text(TextKeys.API_ERROR_NETWORK)
                         },
                         errorCanRetry = !isRetcode,
                     )
@@ -340,7 +332,7 @@ class CardStatsViewModel(app: Application) : AndroidViewModel(app) {
         server: ServerId,
         force: Boolean,
     ): WikiCardTotals = try {
-        officialCardTotals(container.repository.fetchGcgBasicInfo(uid, server, force))
+        officialCardTotals(container.repo.fetchGcgBasicInfo(uid, server, force))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -353,7 +345,7 @@ class CardStatsViewModel(app: Application) : AndroidViewModel(app) {
      * 绝不拖垮统计主流程。不随下拉 force 刷新：图鉴按日更新，1h TTL 已够新，换取一次 580KB 重下载不值得。
      */
     private suspend fun fetchWikiCardTotals(): WikiCardTotals = try {
-        wikiCardTotals(container.repository.fetchCardWikiListCached().list)
+        wikiCardTotals(container.repo.fetchCardWikiListCached().list)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -367,7 +359,7 @@ class CardStatsViewModel(app: Application) : AndroidViewModel(app) {
     private fun fetchAvatar(uid: String, server: ServerId, gen: Int) {
         viewModelScope.launch {
             try {
-                val home = container.repository.fetchMyHomePageCached(uid, server)
+                val home = container.repo.fetchMyHomePageCached(uid, server)
                 if (gen != generation) return@launch
                 val info = home.pageInfo
                 // V29：段位（天梯积分 → TierStars）与头像同源，一次请求一起带出来给信息卡用。
@@ -404,11 +396,5 @@ class CardStatsViewModel(app: Application) : AndroidViewModel(app) {
         }
 
     companion object {
-        fun factory(app: Application): ViewModelProvider.Factory =
-            object : ViewModelProvider.AndroidViewModelFactory(app) {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    CardStatsViewModel(app) as T
-            }
     }
 }

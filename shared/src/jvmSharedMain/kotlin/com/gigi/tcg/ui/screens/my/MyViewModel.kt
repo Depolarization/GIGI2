@@ -16,13 +16,8 @@
 
 package com.gigi.tcg.ui.screens.my
 
-import android.app.Application
-import android.util.Log
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.gigi.tcg.GigiApp
 import com.gigi.tcg.data.ServerId
 import com.gigi.tcg.data.auth.StoredAccount
 import com.gigi.tcg.data.model.GcgBasicInfoData
@@ -32,8 +27,9 @@ import com.gigi.tcg.data.model.GcgCardBackListData
 import com.gigi.tcg.data.model.GcgDeckListData
 import com.gigi.tcg.data.model.GcgMatchListData
 import com.gigi.tcg.data.repo.WikiListData
-import com.gigi.tcg.di.AppContainer
+import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.domain.buildWikiCardNameIndex
+import com.gigi.tcg.platform.GigiLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -83,10 +79,12 @@ internal suspend fun runStaggeredSteps(staggerMs: Long, steps: List<suspend () -
  * 私有接口有 -500004 保流窗口（同 [MyViewModel.MY_LOAD_STAGGER_MS] 的错峰理由），
  * dock 化之后「切旬」从低频动作变成了高频动作，这里是配套的收口。
  */
-internal const val CHALLENGE_RECORD_COALESCE_MS: Long = 300L
+// P1-3：由 internal 提升为 public——:app 侧 MyChallengeDockTest 仍在原模块断言这个值。
+const val CHALLENGE_RECORD_COALESCE_MS: Long = 300L
 
 /** 纯函数（JVM 单测钉死）：上一次单旬请求仍在途 ⇒ 合并连点、延迟取；否则立即取 */
-internal fun challengeRecordFetchDelayMs(previousFetchInFlight: Boolean): Long =
+// P1-3：由 internal 提升为 public——:app 侧 MyChallengeDockTest 仍在原模块断言这个函数。
+fun challengeRecordFetchDelayMs(previousFetchInFlight: Boolean): Long =
     if (previousFetchInFlight) CHALLENGE_RECORD_COALESCE_MS else 0L
 
 /**
@@ -100,9 +98,7 @@ internal fun challengeRecordFetchDelayMs(previousFetchInFlight: Boolean): Long =
 internal fun shouldLoadMyPage(uid: String?, loadedUid: String?, force: Boolean): Boolean =
     force || uid != loadedUid
 
-class MyViewModel(app: Application) : AndroidViewModel(app) {
-
-    private val container: AppContainer = (app as GigiApp).container
+class MyViewModel(private val container: GigiContainer) : ViewModel() {
 
     /** 账号列表与激活账户：容器级状态的只读投影（切账号/登出/添加后容器刷新，此处自动跟随） */
     val accounts: StateFlow<List<StoredAccount>> = container.accounts
@@ -159,7 +155,7 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
      * key = scheduleId；缺失 = 尚未回包或请求失败，行尾显示「—」。
      */
     private val _challengeWinCounts = MutableStateFlow<Map<Int, ChallengeWinSummary>>(emptyMap())
-    internal val challengeWinCounts: StateFlow<Map<Int, ChallengeWinSummary>> = _challengeWinCounts.asStateFlow()
+    val challengeWinCounts: StateFlow<Map<Int, ChallengeWinSummary>> = _challengeWinCounts.asStateFlow()
 
     /**
      * 下拉刷新指示器（V39-D）：🔴 **只由用户主动下拉置位**，绝不从「是否在装载」派生。
@@ -312,7 +308,7 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun loadProfile(force: Boolean = false) {
         load(_profile, force) { uid, server, f ->
-            container.repository.fetchGcgBasicInfo(uid, server, f)
+            container.repo.fetchGcgBasicInfo(uid, server, f)
         }
     }
 
@@ -354,16 +350,16 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
             ?: run {
                 // 诊断通道（V37-I 任务 B）：回填失败曾长期静默（链上看不到任何错误），
                 // 逐账户记一行结果；🔴 只进 logcat，不弹 UI、不写 account_index
-                Log.i(AVATAR_BACKFILL_LOG_TAG, "skip uid=$uid reason=loggedOut")
+                GigiLog.i(AVATAR_BACKFILL_LOG_TAG, "skip uid=$uid reason=loggedOut")
                 return
             }
         if (!account.avatar.isNullOrBlank()) {
-            Log.i(AVATAR_BACKFILL_LOG_TAG, "skip uid=$uid nickname=${account.nickname} reason=alreadyFilled")
+            GigiLog.i(AVATAR_BACKFILL_LOG_TAG, "skip uid=$uid nickname=${account.nickname} reason=alreadyFilled")
             return
         }
         var failure: String? = null
         val avatar = try {
-            container.repository.fetchMyHomePageCached(uid, server).pageInfo?.avatarUrl
+            container.repo.fetchMyHomePageCached(uid, server).pageInfo?.avatarUrl
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (e: Exception) {
@@ -372,9 +368,9 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (avatar.isNullOrBlank()) {
             if (failure != null) {
-                Log.w(AVATAR_BACKFILL_LOG_TAG, "fail uid=$uid nickname=${account.nickname} error=$failure")
+                GigiLog.w(AVATAR_BACKFILL_LOG_TAG, "fail uid=$uid nickname=${account.nickname} error=$failure")
             } else {
-                Log.w(AVATAR_BACKFILL_LOG_TAG, "fail uid=$uid nickname=${account.nickname} reason=noAvatarUrl")
+                GigiLog.w(AVATAR_BACKFILL_LOG_TAG, "fail uid=$uid nickname=${account.nickname} reason=noAvatarUrl")
             }
             return
         }
@@ -382,15 +378,15 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
         // 返回 false 就不落盘也不刷列表（避免每次进本页都惊动账户行）
         if (container.credentialStore.updateAccountAvatar(uid, avatar)) {
             container.refreshAccounts()
-            Log.i(AVATAR_BACKFILL_LOG_TAG, "ok uid=$uid nickname=${account.nickname} result=backfilled")
+            GigiLog.i(AVATAR_BACKFILL_LOG_TAG, "ok uid=$uid nickname=${account.nickname} result=backfilled")
         } else {
-            Log.i(AVATAR_BACKFILL_LOG_TAG, "skip uid=$uid nickname=${account.nickname} reason=replaceNoop")
+            GigiLog.i(AVATAR_BACKFILL_LOG_TAG, "skip uid=$uid nickname=${account.nickname} reason=replaceNoop")
         }
     }
 
     /** 我的卡组（「我的资产」摘要 + 卡组页） */
     fun loadDeckList(force: Boolean = false) {
-        load(_deckList, force) { uid, server, f -> container.repository.fetchGcgDeckListCached(uid, server, f) }
+        load(_deckList, force) { uid, server, f -> container.repo.fetchGcgDeckListCached(uid, server, f) }
     }
 
     /**
@@ -402,7 +398,7 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
         wikiCardIndexJob = viewModelScope.launch {
             try {
                 _wikiCardIndex.value = buildWikiCardIndex(
-                    container.repository.fetchCardWikiListCached(),
+                    container.repo.fetchCardWikiListCached(),
                 )
                 wikiCardIndexLoaded = true
                 // 索引就绪前用户已经点过卡面 ⇒ 补发跳转意图
@@ -440,18 +436,18 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 卡背图鉴（「我的资产」摘要 + 卡背页） */
     fun loadCardBackList(force: Boolean = false) {
-        load(_cardBackList, force) { uid, server, f -> container.repository.fetchGcgCardBackListCached(uid, server, f) }
+        load(_cardBackList, force) { uid, server, f -> container.repo.fetchGcgCardBackListCached(uid, server, f) }
     }
 
     /** 收藏对局（「最近对局」摘要 + 收藏页） */
     fun loadMatchList(force: Boolean = false) {
-        load(_matchList, force) { uid, server, f -> container.repository.fetchGcgMatchListCached(uid, server, f) }
+        load(_matchList, force) { uid, server, f -> container.repo.fetchGcgMatchListCached(uid, server, f) }
     }
 
     /** 胜冠之试旬列表（「最近对局」摘要 + 胜冠页的旬列表） */
     fun loadChallengeSchedule(force: Boolean = false) {
         load(_challengeSchedule, force) { uid, server, f ->
-            container.repository.fetchGcgChallengeScheduleCached(uid, server, f)
+            container.repo.fetchGcgChallengeScheduleCached(uid, server, f)
         }
     }
 
@@ -490,7 +486,7 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
         load(_challengeRecord, force) { fetchUid, server, f ->
             // 连点时只有最后一次真正打到接口：前面的在途 Job 已被 cancel，delay 直接被中断
             if (fetchDelayMs > 0) delay(fetchDelayMs)
-            container.repository.fetchGcgChallengeRecordCached(fetchUid, server, scheduleId, f).also {
+            container.repo.fetchGcgChallengeRecordCached(fetchUid, server, scheduleId, f).also {
                 // 只有仍属当前账户才入表：切账户期间在途请求已被 cancel，不会走到这里
                 if (container.activeAccountUid.value == fetchUid) challengeRecordCache[scheduleId] = it
             }
@@ -521,7 +517,7 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
             challengeWinJobs[scheduleId] = viewModelScope.launch {
                 challengeWinSemaphore.withPermit {
                     val record = try {
-                        container.repository.fetchGcgChallengeRecordCached(
+                        container.repo.fetchGcgChallengeRecordCached(
                             uid = uid,
                             server = container.currentServer.value,
                             scheduleId = scheduleId,
@@ -545,13 +541,6 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         /** 摘要串行装载的错峰间隔，取值钉住首页 `HomeViewModel.FIRST_LOAD_STAGGER_MS`（home/ 归 V36-3，不跨包引符号） */
         const val MY_LOAD_STAGGER_MS: Long = 400L
-
-        fun factory(app: Application): ViewModelProvider.Factory =
-            object : ViewModelProvider.AndroidViewModelFactory(app) {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    MyViewModel(app) as T
-            }
     }
 }
 

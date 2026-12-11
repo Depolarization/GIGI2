@@ -15,6 +15,10 @@ fun LocaleStrings.attach(context: Context?) {
         return
     }
     val app = context.applicationContext
-    installResolver { id -> runCatching { app.resources.getString(id) }.getOrNull() }
+    // P1-3：先查 TextKeys 合成 id 的映射（VM 层文案），命中就用对应真资源；否则按原逻辑当资源 id 解析
+    installResolver { id ->
+        val resId = TextKeyAndroid.resIdOf(id) ?: id
+        runCatching { app.resources.getString(resId) }.getOrNull()
+    }
     installLanguage(runCatching { currentAppLanguage(app) }.getOrDefault(AppLanguage.SimplifiedChinese))
 }

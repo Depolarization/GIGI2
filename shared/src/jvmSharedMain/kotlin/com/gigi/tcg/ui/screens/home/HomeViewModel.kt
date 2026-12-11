@@ -6,17 +6,13 @@
 
 package com.gigi.tcg.ui.screens.home
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.gigi.tcg.GigiApp
 import com.gigi.tcg.data.ServerId
-import com.gigi.tcg.i18n.apiErrorText
+import com.gigi.tcg.i18n.apiErrorTextLocalized
 import com.gigi.tcg.data.model.GameRecord
 import com.gigi.tcg.data.model.PageInfo
-import com.gigi.tcg.di.AppContainer
+import com.gigi.tcg.di.GigiContainer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,9 +52,8 @@ data class HomeUiState(
     val records: Async<List<GameRecord>> = Async.Loading,
 )
 
-class HomeViewModel(app: Application) : AndroidViewModel(app) {
-
-    private val container: AppContainer = (app as GigiApp).container
+/** P1-3：依赖改为平台无关的 [GigiContainer]（原 `(app as GigiApp).container`）；Android 工厂在 app 侧 */
+class HomeViewModel(private val container: GigiContainer) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -122,10 +117,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             // 页面不得自行判定重发）。原先的 fetchWithSilentRetry 与退避重试叠加，
             // 会把最坏等待翻倍，V36 起删除。
             val next: Async<PageInfo> = try {
-                val pageInfo = container.repository.fetchMyHomePageCached(uid, server, force).pageInfo
+                val pageInfo = container.repo.fetchMyHomePageCached(uid, server, force).pageInfo
                 if (pageInfo != null) Async.Content(pageInfo) else Async.Error()
             } catch (e: Exception) {
-                Async.Error(apiErrorText(e))
+                Async.Error(apiErrorTextLocalized(e))
             }
             if (gen == profileGeneration) {
                 _uiState.value = _uiState.value.copy(profile = next)
@@ -145,10 +140,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val next: Async<List<GameRecord>> = try {
                 Async.Content(
-                    container.repository.fetchGameRecordsCached(uid, server, force).gameRecords.orEmpty(),
+                    container.repo.fetchGameRecordsCached(uid, server, force).gameRecords.orEmpty(),
                 )
             } catch (e: Exception) {
-                Async.Error(apiErrorText(e))
+                Async.Error(apiErrorTextLocalized(e))
             }
             if (gen == recordsGeneration) {
                 _uiState.value = _uiState.value.copy(records = next)
@@ -175,12 +170,5 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         /** 首刷 profile 与 records 的错峰间隔（毫秒）：落在米游社保流窗口之外 */
         const val FIRST_LOAD_STAGGER_MS: Long = 400L
-
-        fun factory(app: Application): ViewModelProvider.Factory =
-            object : ViewModelProvider.AndroidViewModelFactory(app) {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    HomeViewModel(app) as T
-            }
     }
 }
