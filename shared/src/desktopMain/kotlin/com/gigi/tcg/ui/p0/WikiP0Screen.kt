@@ -1,5 +1,5 @@
-// 图鉴页（P0-D / 风险①：桌面 GIF 逐帧）：格子自适应 160dp，静态图走 Coil3，动图走 Skia。
-// 🔴 GIF 判定只看 URL 后缀：卡面动图在米游社图床就是 .gif 直链；非 .gif 一律按静态图交给 Coil。
+// 图鉴页（P0-D / P1-2 文案接入 / 风险①：桌面 GIF 逐帧）：格子自适应 160dp，
+// 静态图走 Coil3，动图走 Skia。🔴 GIF 判定只看 URL 后缀：卡面动图在米游社图床就是 .gif 直链。
 
 package com.gigi.tcg.ui.p0
 
@@ -29,13 +29,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.gigi.tcg.data.model.WikiCardEntry
 import com.gigi.tcg.desktop.DesktopAppContainer
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.p0_wiki_empty
+import com.gigi.tcg.shared.generated.p0_wiki_failed
+import com.gigi.tcg.shared.generated.p0_wiki_no_image
+import com.gigi.tcg.shared.generated.p0_wiki_reload
+import com.gigi.tcg.shared.generated.p0_wiki_summary
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun WikiP0Screen(container: DesktopAppContainer) {
@@ -49,7 +55,7 @@ fun WikiP0Screen(container: DesktopAppContainer) {
         error = null
         runCatching { container.fetchWikiCards() }
             .onSuccess { cards = it }
-            .onFailure { error = it.message ?: "加载失败" }
+            .onFailure { error = it.message ?: it::class.simpleName ?: "?" }
         loading = false
     }
 
@@ -61,9 +67,9 @@ fun WikiP0Screen(container: DesktopAppContainer) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("图鉴加载失败：$error", color = MaterialTheme.colorScheme.error)
+            Text(stringResource(Res.string.p0_wiki_failed, error.orEmpty()), color = MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { reloadKey++ }) { Text("重试") }
+            Button(onClick = { reloadKey++ }) { Text(stringResource(RetryLabel)) }
         }
 
         cards.isEmpty() -> Column(
@@ -71,14 +77,14 @@ fun WikiP0Screen(container: DesktopAppContainer) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("图鉴为空（接口返回 0 条）", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(Res.string.p0_wiki_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { reloadKey++ }) { Text("重新加载") }
+            Button(onClick = { reloadKey++ }) { Text(stringResource(Res.string.p0_wiki_reload)) }
         }
 
         else -> Column(modifier = Modifier.fillMaxSize()) {
             Text(
-                "共 ${cards.size} 条 · 动图走 Skia 逐帧（coil-gif 无桌面实现）",
+                stringResource(Res.string.p0_wiki_summary, cards.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp),
@@ -109,7 +115,11 @@ private fun WikiCardTile(card: WikiCardEntry, container: DesktopAppContainer) {
             contentAlignment = Alignment.Center,
         ) {
             when {
-                url == null -> Text("无图", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                url == null -> Text(
+                    stringResource(Res.string.p0_wiki_no_image),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 url.endsWith(".gif", ignoreCase = true) -> SkiaAnimatedGif(
                     url = url,
                     http = container.http,

@@ -1,5 +1,7 @@
-// 登录页（P0-D）：扫码 → 轮询 → 交换 → 落盘。状态机全部复用 shared 的 AuthManager，
-// 本页只做「把 QrSession/AuthFinalizeResult 翻成界面」，不复制任何登录逻辑。
+// 登录页（P0-D / P1-2 文案接入）：扫码 → 轮询 → 交换 → 落盘。
+// 状态机全部复用 shared 的 AuthManager，本页只做「把 QrSession/AuthFinalizeResult 翻成界面」。
+// 🔴 P1-2：状态文案改成持有 StringResource（LaunchedEffect 里只赋值资源，不做组合期调用），
+//   动态正文（服务端/异常 message）单独放 errorText，渲染时才拼。
 
 package com.gigi.tcg.ui.p0
 
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +40,31 @@ import com.gigi.tcg.data.auth.AuthFinalizeResult
 import com.gigi.tcg.data.auth.QrSession
 import com.gigi.tcg.desktop.DesktopAppContainer
 import com.gigi.tcg.platform.QrEncoder
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.error_qr_failed
+import com.gigi.tcg.shared.generated.login_choose_role_title
+import com.gigi.tcg.shared.generated.login_qr_image_desc
+import com.gigi.tcg.shared.generated.login_status_choose_role
+import com.gigi.tcg.shared.generated.login_status_generating
+import com.gigi.tcg.shared.generated.p0_app_subtitle
+import com.gigi.tcg.shared.generated.p0_credential_local_only
+import com.gigi.tcg.shared.generated.p0_exchange_failed
+import com.gigi.tcg.shared.generated.p0_login_cancelled
+import com.gigi.tcg.shared.generated.p0_login_expired
+import com.gigi.tcg.shared.generated.p0_login_finalizing
+import com.gigi.tcg.shared.generated.p0_login_failed_title
+import com.gigi.tcg.shared.generated.p0_login_no_role
+import com.gigi.tcg.shared.generated.p0_login_scanned
+import com.gigi.tcg.shared.generated.p0_login_subtitle
+import com.gigi.tcg.shared.generated.p0_login_waiting
+import com.gigi.tcg.shared.generated.p0_qr_loading
+import com.gigi.tcg.shared.generated.p0_qr_refresh
+import com.gigi.tcg.shared.generated.p0_region_unsupported
+import com.gigi.tcg.shared.generated.p0_role_candidate
+import com.gigi.tcg.shared.generated.p0_role_candidate_level
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
 private const val QR_PIXELS = 420
 
@@ -48,58 +73,64 @@ fun LoginP0Screen(container: DesktopAppContainer, onLoggedIn: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     var qrUrl by remember { mutableStateOf<String?>(null) }
-    var status by remember { mutableStateOf("正在生成二维码…") }
+    var statusRes by remember { mutableStateOf(Res.string.login_status_generating) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var noRoleNotice by remember { mutableStateOf(false) }
     var candidates by remember { mutableStateOf<List<AuthFinalizeResult.BoundRole>>(emptyList()) }
     var confirmedCookies by remember { mutableStateOf<List<String>>(emptyList()) }
     var reloadKey by remember { mutableStateOf(0) }
 
+    val exchangeFailedText = stringResource(Res.string.p0_exchange_failed)
+    val scanHint = stringResource(Res.string.p0_login_subtitle)
+
     LaunchedEffect(reloadKey) {
         errorText = null
+        noRoleNotice = false
         candidates = emptyList()
         qrUrl = null
+        statusRes = Res.string.login_status_generating
 
         val created = try {
             container.auth.createQrLogin()
         } catch (e: Exception) {
-            status = "二维码生成失败"
-            errorText = e.message ?: "网络请求失败"
+            statusRes = Res.string.error_qr_failed
+            errorText = e.message ?: exchangeFailedText
             return@LaunchedEffect
         }
         qrUrl = created.url
-        status = "等待扫码"
+        statusRes = Res.string.p0_login_waiting
 
         container.auth.pollQrStatus(created).collect { session ->
             when (session) {
-                QrSession.Polling -> status = "等待扫码"
-                QrSession.Scanned -> status = "已扫码，请在手机上确认"
+                QrSession.Polling -> statusRes = Res.string.p0_login_waiting
+                QrSession.Scanned -> statusRes = Res.string.p0_login_scanned
                 QrSession.Expired -> {
-                    status = "二维码已过期，正在刷新…"
+                    statusRes = Res.string.p0_login_expired
                     reloadKey++
                 }
                 QrSession.Cancelled -> {
-                    status = "已取消，正在刷新…"
+                    statusRes = Res.string.p0_login_cancelled
                     reloadKey++
                 }
                 is QrSession.Confirmed -> {
                     confirmedCookies = session.cookieFragments
-                    status = "正在完成登录…"
+                    statusRes = Res.string.p0_login_finalizing
                     val result = try {
                         container.auth.finalize(session.cookieFragments)
                     } catch (e: Exception) {
-                        errorText = e.message ?: "凭据交换失败"
-                        status = "登录失败"
+                        errorText = e.message ?: exchangeFailedText
+                        statusRes = Res.string.p0_login_failed_title
                         return@collect
                     }
                     when (result) {
                         is AuthFinalizeResult.Success -> onLoggedIn()
                         is AuthFinalizeResult.SelectRole -> {
                             candidates = result.candidates
-                            status = "该账号绑定了多个角色，请选择要登录的角色"
+                            statusRes = Res.string.login_status_choose_role
                         }
                         is AuthFinalizeResult.NoRole -> {
-                            status = "无法登录"
-                            errorText = "该账号未绑定可登录的国服原神角色"
+                            statusRes = Res.string.p0_login_failed_title
+                            noRoleNotice = true
                         }
                     }
                 }
@@ -114,16 +145,20 @@ fun LoginP0Screen(container: DesktopAppContainer, onLoggedIn: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(32.dp),
         ) {
-            Text("GIGI · Windows 版", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(
-                "用米游社 App 扫码登录（P0 竖切）",
+                "$BRAND · ${stringResource(Res.string.p0_app_subtitle)}",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                scanHint,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Box(
                 modifier = Modifier
-                    .size(QR_PIXELS.dp + 40.dp)
+                    .size((QR_PIXELS + 40).dp)
                     .background(Color.White, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -133,45 +168,51 @@ fun LoginP0Screen(container: DesktopAppContainer, onLoggedIn: () -> Unit) {
                 if (bitmap != null) {
                     Image(
                         bitmap = bitmap,
-                        contentDescription = "登录二维码",
+                        contentDescription = stringResource(Res.string.login_qr_image_desc),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.size(QR_PIXELS.dp),
                     )
                 } else {
-                    Text("二维码加载中…", color = Color.Black)
+                    Text(stringResource(Res.string.p0_qr_loading), color = Color.Black)
                 }
             }
 
-            Text(status, style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(statusRes), style = MaterialTheme.typography.bodyLarge)
+            if (noRoleNotice) {
+                Text(
+                    stringResource(Res.string.p0_login_no_role),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             errorText?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
 
             if (candidates.isNotEmpty()) {
-                Text("选择角色", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(Res.string.login_choose_role_title), style = MaterialTheme.typography.titleMedium)
                 candidates.forEach { candidate ->
+                    val server = ServerId.from(candidate.region)
+                    val unsupportedText = stringResource(Res.string.p0_region_unsupported, candidate.region.orEmpty())
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
-                            val server = ServerId.from(candidate.region)
                             if (server == null) {
-                                errorText = "角色区服不在支持范围：${candidate.region}"
+                                errorText = unsupportedText
                                 return@OutlinedButton
                             }
                             scope.launch {
-                                val result = runCatching { container.auth.finalize(confirmedCookies, server) }
-                                result.onSuccess { r ->
-                                    when (r) {
-                                        is AuthFinalizeResult.Success -> onLoggedIn()
-                                        is AuthFinalizeResult.NoRole -> errorText = "该账号未绑定可登录的国服原神角色"
-                                        is AuthFinalizeResult.SelectRole -> Unit
+                                runCatching { container.auth.finalize(confirmedCookies, server) }
+                                    .onSuccess { r ->
+                                        when (r) {
+                                            is AuthFinalizeResult.Success -> onLoggedIn()
+                                            is AuthFinalizeResult.NoRole -> noRoleNotice = true
+                                            is AuthFinalizeResult.SelectRole -> Unit
+                                        }
                                     }
-                                }.onFailure { errorText = it.message ?: "凭据交换失败" }
+                                    .onFailure { errorText = it.message ?: exchangeFailedText }
                             }
                         }) {
-                            Text(
-                                "${candidate.regionName ?: candidate.region} · ${candidate.nickname ?: "未命名"} · uid ${candidate.uid}" +
-                                    (candidate.level?.let { " · Lv.$it" } ?: ""),
-                            )
+                            Text(roleLabel(candidate))
                         }
                     }
                 }
@@ -179,17 +220,29 @@ fun LoginP0Screen(container: DesktopAppContainer, onLoggedIn: () -> Unit) {
 
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { reloadKey++ }) { Text("刷新二维码") }
+                Button(onClick = { reloadKey++ }) { Text(stringResource(Res.string.p0_qr_refresh)) }
                 if (errorText != null) {
-                    OutlinedButton(onClick = { reloadKey++ }) { Text("重试") }
+                    OutlinedButton(onClick = { reloadKey++ }) { Text(stringResource(RetryLabel)) }
                 }
             }
-            Spacer(Modifier.width(1.dp))
             Text(
-                "凭据只存在本机（DPAPI 加密），不会上传",
+                stringResource(Res.string.p0_credential_local_only),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** 角色候选按钮文案：有等级带 Lv，无等级走三参版本（避免给 3 参模板塞第 4 个参数） */
+@Composable
+private fun roleLabel(candidate: AuthFinalizeResult.BoundRole): String {
+    val region = candidate.regionName ?: candidate.region.orEmpty()
+    val nickname = candidate.nickname ?: ""
+    val level = candidate.level
+    return if (level != null) {
+        stringResource(Res.string.p0_role_candidate_level, region, nickname, candidate.uid, level.toString())
+    } else {
+        stringResource(Res.string.p0_role_candidate, region, nickname, candidate.uid)
     }
 }

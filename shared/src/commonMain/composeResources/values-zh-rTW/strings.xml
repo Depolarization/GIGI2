@@ -1,0 +1,582 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 通用 -->
+    <string name="common_unknown">未知</string>
+    <string name="common_all">全部</string>
+    <string name="player_uid">UID:%1$s</string>
+
+    <!-- 動作按鈕 -->
+    <string name="action_retry">重試</string>
+    <string name="action_close">關閉</string>
+    <string name="action_back">返回</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_logout">登出</string>
+    <string name="action_copy_uid">複製UID</string>
+    <string name="action_query">查詢</string>
+    <string name="action_download">下載</string>
+    <string name="action_save">儲存</string>
+    <string name="action_share">分享</string>
+    <string name="action_regenerate">重新產生</string>
+
+    <!-- 導覽與圖示無障礙描述 -->
+    <string name="nav_home">首頁</string>
+    <string name="nav_rank">排行榜</string>
+    <string name="nav_card_stats">卡牌統計</string>
+    <string name="nav_card_wiki">卡牌圖鑑</string>
+    <string name="nav_my">我的</string>
+    <string name="cd_refresh">重新整理</string>
+    <string name="cd_search">搜尋</string>
+    <string name="cd_about">關於</string>
+
+    <!-- 帳號選單 -->
+    <string name="account_label">帳號</string>
+    <string name="account_add">新增帳號</string>
+    <string name="account_logout_item">登出目前帳號</string>
+    <string name="account_entry">%1$s（%2$s）</string>
+    <string name="account_default_nickname">玩家%1$s</string>
+    <string name="account_logout_confirm_title">登出目前帳號？</string>
+    <string name="account_logout_message">登出後將刪除本機儲存的目前帳號憑證，其他帳號不受影響。</string>
+
+    <!-- 我的頁（V35 P0 骸架，設計文件 §3.2/§3.3）。V36/2：分區重排 + 刪「個人資訊」卡片 -->
+    <string name="my_section_accounts">帳號</string>
+    <string name="my_section_assets">我的資產</string>
+    <string name="my_section_records">最近對局</string>
+    <string name="my_account_subtitle">%1$s · %2$s</string>
+    <string name="my_account_current">目前帳號</string>
+    <string name="my_profile_level">牌手等級</string>
+    <string name="cd_avatar">頭像</string>
+    <string name="my_deck_entry">我的牌組</string>
+    <string name="my_deck_detail_title">卡組詳情</string>
+    <string name="my_cardback_entry">卡背圖鑑</string>
+    <string name="my_favorites_entry">收藏對局</string>
+    <string name="my_challenge_entry">勝冠之試</string>
+    <!-- 「我的」頁四個二級頁（P2 真實資料） -->
+    <string name="my_empty_decks">暫無牌組</string>
+    <string name="my_empty_cardbacks">暫無卡背</string>
+    <string name="my_empty_favorites">暫無收藏對局</string>
+    <string name="my_empty_challenges">暫無勝冠之試紀錄</string>
+    <string name="my_cardback_count">已收集 %1$d / %2$d</string>
+    <string name="my_cardback_locked">未收集</string>
+    <string name="my_deck_card_summary">角色牌 %1$d · 行動牌 %2$d</string>
+    <string name="my_deck_card_group_avatar">角色牌</string>
+    <string name="my_deck_card_group_action">行動牌</string>
+    <!-- 導出圖兩個分區標題：照官方參考圖文案（V38 使用者要求嚴格對齊官方截圖） -->
+    <string name="export_deck_section_role">出戰陣容</string>
+    <string name="export_deck_section_action">出戰牌組</string>
+    <string name="my_deck_card_count_prefix">×</string>
+    <string name="my_summary_decks">%1$d 組</string>
+    <string name="my_summary_matches">%1$d 條</string>
+    <string name="my_summary_schedules">%1$d 旬</string>
+    <string name="my_challenge_no_data">該旬暫無戰績</string>
+    <string name="my_challenge_win_count">勝場 %1$d</string>
+    <string name="my_challenge_honor_title">角色榮譽</string>
+    <string name="my_challenge_honor_kill">擊破數</string>
+    <string name="my_challenge_honor_max_damage">最強一擊</string>
+    <string name="my_challenge_honor_damage">造成傷害</string>
+    <string name="my_challenge_honor_hurt">承受傷害</string>
+    <string name="my_challenge_honor_count">勝冠牌次數</string>
+    <string name="my_challenge_prev_period">上一旬</string>
+    <string name="my_challenge_next_period">下一旬</string>
+    <string name="my_challenge_best_period">本期最佳</string>
+    <string name="my_challenge_summary_period">本期戰績</string>
+    <string name="my_challenge_best_run">最高勝場</string>
+    <string name="my_challenge_streak">%1$d 連勝</string>
+    <string name="my_challenge_streak_unit">連勝</string>
+    <string name="my_challenge_win_unit">勝</string>
+    <string name="my_challenge_zero_win">0 勝</string>
+    <string name="my_challenge_not_joined">未參賽</string>
+    <string name="my_challenge_deck_count">%1$d 副牌組</string>
+    <string name="my_challenge_honor_count_chip">%1$d 位榮譽角色</string>
+    <string name="my_challenge_deck_rail_title">參賽牌組</string>
+    <string name="my_challenge_deck_rail_meta">共%1$d副</string>
+    <string name="my_challenge_honor_meta">選中查看 5 項指標</string>
+    <string name="my_challenge_honor_expand">展開全部 %1$d 位榮譽角色</string>
+    <string name="my_challenge_honor_collapse">收起榮譽角色</string>
+    <string name="my_challenge_deck_meta">%1$d 種 · %2$d 張</string>
+    <string name="my_challenge_deck_view">查看 ›</string>
+    <string name="my_challenge_deck_win_pill">%1$d 勝</string>
+    <string name="my_challenge_detail_honor_badge">榮譽角色</string>
+    <string name="my_challenge_detail_honor_sub">榮譽牌 ×%1$d · 本期第 %2$d 位</string>
+    <string name="my_challenge_detail_link">卡牌詳情 ›</string>
+    <string name="my_challenge_honor_kill_unit">次</string>
+    <string name="my_challenge_honor_point_unit">點</string>
+    <string name="my_challenge_honor_crown_unit">枚</string>
+    <string name="my_challenge_honor_crown">榮譽牌</string>
+    <string name="my_challenge_deck_title">勝冠牌組</string>
+    <string name="my_challenge_readonly">只讀</string>
+    <string name="my_challenge_readonly_mode">只讀模式</string>
+    <string name="my_challenge_deck_source">勝冠之試 · %1$s</string>
+    <string name="my_challenge_deck_source_meta">%1$d 勝 · %2$d 張 · 來自本旬戰績</string>
+    <string name="my_challenge_deck_roles">角色牌</string>
+    <string name="my_challenge_deck_actions">行動牌</string>
+    <string name="my_challenge_deck_action_meta">%1$d 種 · %2$d 張</string>
+    <string name="my_challenge_deck_full">已滿編</string>
+    <string name="my_challenge_deck_total">%1$d / 30 張</string>
+    <string name="my_challenge_deck_tap_hint">點擊卡面看詳情</string>
+    <string name="my_challenge_deck_export">導出</string>
+    <string name="my_challenge_deck_loading">正在讀取牌組…</string>
+    <string name="my_challenge_deck_failed">牌組載入失敗</string>
+    <string name="my_challenge_deck_not_found">找不到這副牌組</string>
+    <string name="my_challenge_deck_retry">重試</string>
+    <string name="my_copy_share_code">複製分享碼</string>
+    <string name="toast_copied_share_code">已複製分享碼</string>
+    <string name="my_export_deck_image">導出渲染圖</string>
+    <string name="deck_export_saved">已儲存牌組圖片到相簿</string>
+    <string name="export_deck_author">分享人：%1$s</string>
+
+    <!-- 伺服器 -->
+    <string name="server_cn_gf01">天空島</string>
+    <string name="server_cn_qd01">世界樹</string>
+    <string name="server_cn_gf01_short">官服</string>
+    <string name="server_cn_qd01_short">渠道服</string>
+
+    <!-- 載入/空態 -->
+    <string name="state_home_first_loading">正在載入個人資料</string>
+    <string name="state_home_profile_loading">正在載入個人檔案</string>
+    <string name="state_home_records_loading">正在載入對局紀錄</string>
+    <string name="state_rank_loading">排行榜載入中</string>
+    <string name="state_stats_loading">卡牌統計載入中</string>
+    <string name="state_wiki_loading">卡牌圖鑑載入中</string>
+    <string name="state_detail_loading">正在查詢玩家資訊</string>
+    <string name="state_cover_loading">正在載入卡面資料</string>
+    <string name="state_empty_response">回傳資料為空</string>
+    <string name="state_home_profile_empty">資訊卡資料為空</string>
+    <string name="state_home_records_empty">對局資料為空</string>
+
+    <!-- 錯誤訊息 -->
+    <string name="error_check_network">請檢查網路後重試</string>
+    <string name="error_throttled">請求過於頻繁，請稍後重試</string>
+    <string name="error_api_generic">介面回傳異常，請稍後重試</string>
+    <string name="error_api_retcode">介面回傳 retcode=%1$d</string>
+    <string name="error_captcha_required">米遊社要求完成人機驗證，請開啟米遊社 App →「我的」→「我的角色」依提示驗證後重試</string>
+    <string name="error_invalid_json">回傳不是有效的 JSON</string>
+    <string name="error_format">回傳資料格式異常</string>
+    <string name="error_http_code">網路請求失敗（HTTP %1$d）</string>
+    <string name="error_network">網路請求失敗</string>
+    <string name="error_network_unstable">網路不穩，請重試</string>
+    <string name="error_qr_failed">QR Code 產生失敗</string>
+    <string name="error_login_retry">登入失敗，請重試</string>
+    <string name="error_credential_expired">登入憑證已失效，請重新掃碼</string>
+    <string name="error_credential_incomplete">登入憑證不完整（缺少 account_id / cookie_token_v2）</string>
+    <string name="error_role_mismatch">帳號與角色不符</string>
+    <string name="error_token_exchange_failed">憑證交換失敗：回傳未攜帶 e_hk4e_token</string>
+    <string name="error_uid_invalid">UID 不符合格式</string>
+    <string name="error_storage_permission">需要儲存權限才能儲存卡面</string>
+    <string name="error_album_write_failed">相簿寫入失敗</string>
+    <string name="error_image_encode">圖片編碼失敗</string>
+    <string name="error_download_failed_http">下載失敗 HTTP %1$d</string>
+    <string name="error_download_empty">下載失敗：回傳為空</string>
+    <string name="error_export_memory">內容過多，無法匯出（約需 %1$dMB 記憶體，超出安全上限）</string>
+    <string name="error_export_failed">匯出失敗</string>
+    <string name="error_card_fetch_failed">卡牌資訊取得失敗: %1$s</string>
+    <string name="error_cover_parse_failed">取得資料失敗</string>
+
+    <!-- Toast -->
+    <string name="toast_saved_to_album">已儲存至相簿</string>
+    <string name="toast_saved_to_album_path">已儲存至相簿：%1$s</string>
+    <string name="toast_save_failed">儲存失敗，請重試</string>
+    <string name="toast_copied_uid">已複製UID:%1$s</string>
+    <string name="toast_copied_opponent_uid">已複製對手UID:%1$s</string>
+
+    <!-- 登入頁 -->
+    <string name="login_title">GIGI · 七聖召喚賽事工具</string>
+    <string name="login_expired_notice">登入已失效，請重新掃碼登入</string>
+    <!-- V33：拆除伺服器預選後，no-role 只剩「帳號沒有可登入的國服角色」一種成因，
+         文案統一引導去米遊社綁定／檢查；「請切換伺服器」建議隨選擇器一併撤銷。
+         （V30 的 login_no_role_notice / login_no_role_elsewhere_notice 兩條已刪除） -->
+    <string name="login_no_role_none_notice">該米遊社帳號未綁定任何原神角色，請先在米遊社「我的角色」中綁定後再試</string>
+    <string name="login_status_generating">正在產生QR Code…</string>
+    <!-- V29-B：原「請掃碼並確認登入」與「成功後自動刪圖」兩段灰字合併為一句（登入頁按鈕下方只留一段） -->
+    <string name="login_status_waiting">請用米遊社或雲·原神掃碼並確認登入，登入成功後會自動刪除已儲存的 QR Code</string>
+    <string name="login_status_scanned">已掃碼，請在手機上確認登入…</string>
+    <string name="login_status_refreshing">QR Code 已失效，正在換新碼…</string>
+    <string name="login_status_finalizing">登入已確認，正在完成憑證交換…</string>
+    <!-- V33：多角色帳號的 ChooseRole 態（對話框覆蓋展示，此文案為狀態列兜底） -->
+    <string name="login_status_choose_role">該帳號綁定了多個角色，請選擇要登入的角色</string>
+    <string name="login_status_failed">產生失敗：%1$s</string>
+    <string name="login_status_success">登入成功</string>
+    <!-- V33：承接原「伺服器二選一」控制項拆除後的資訊功能（登入頁 QR Code 下方一行說明） -->
+    <string name="login_servers_supported">支援國服官方（天空島）與渠道服（世界樹）帳號登入</string>
+    <!-- V39-E：按鈕下方兩段說明合併為一個 Text 後，兩句之間的黏連符（三語各自可控） -->
+    <string name="login_status_join">。</string>
+    <string name="login_choose_role_title">選擇要登入的角色</string>
+    <string name="login_choose_role_rescan">重新掃碼</string>
+    <!-- V34：多選對話框的確認按鈕（勾選多個角色 → 逐個登入並儲存為多帳號）與部分失敗提示 -->
+    <string name="login_choose_role_confirm">登入並儲存</string>
+    <string name="login_choose_role_partial">已儲存 %1$d 個帳號，%2$d 個失敗：%3$s</string>
+    <string name="login_qr_image_desc">米遊社掃碼登入QR Code</string>
+    <string name="login_qr_scanned_badge">已掃碼</string>
+    <string name="login_qr_scanned_confirm">已掃碼，請在手機確認</string>
+    <string name="login_qr_title">掃碼登入</string>
+    <string name="login_qr_save">儲存</string>
+
+    <!-- 首頁 -->
+    <string name="home_recent_games">最近對局</string>
+    <string name="home_empty_records">暫無對局紀錄，打一局七聖召喚再來查看吧</string>
+    <string name="home_tier_label">段位:%1$s</string>
+    <string name="home_tier_none">無段位</string>
+    <string name="home_result_win">勝</string>
+    <string name="home_result_lose">負</string>
+    <string name="home_result_none">空</string>
+    <string name="home_ladder_prefix">巔梯</string>
+    <string name="home_peak_prefix">巔峰</string>
+    <string name="home_peak_placeholder">巔峰 -</string>
+
+    <!-- 玩家查詢 -->
+    <string name="query_title">玩家查詢</string>
+    <string name="query_uid_hint">輸入玩家UID</string>
+
+    <!-- 玩家詳情 -->
+    <string name="detail_info_title">玩家資訊</string>
+    <string name="detail_not_found_title">查無玩家資訊</string>
+    <string name="detail_not_found_message">未查詢到 UID %1$s 的七聖召喚資訊。該玩家可能從未進行過七聖對局、在遊戲中關閉了資料公開，或近期無對局資料尚未同步。</string>
+    <string name="detail_shielded">無權讀取該玩家其他資訊</string>
+    <string name="detail_roles_section">展示角色</string>
+    <string name="detail_roles_empty">無展示角色</string>
+    <string name="detail_proficiency">熟練度 %1$d</string>
+    <string name="detail_history_section">參賽經歷</string>
+    <string name="detail_history_empty">無參賽經歷</string>
+    <string name="detail_points">%1$d 積分</string>
+
+    <!-- 積分/排行榜 -->
+    <string name="score_ladder">巔梯積分</string>
+    <string name="score_peak">巔峰積分</string>
+    <string name="score_competition">賽事積分</string>
+    <string name="rank_shown_count">已顯示 %1$d / %2$d 名</string>
+    <string name="rank_empty">%1$s暫無上榜玩家</string>
+
+    <!-- 卡牌類別 -->
+    <string name="card_type_character">角色牌</string>
+    <string name="card_type_action">行動牌</string>
+    <string name="card_type_monster">魔物牌</string>
+    <string name="card_type_modify">裝備牌</string>
+    <string name="card_type_assist">支援牌</string>
+    <string name="card_type_event">事件牌</string>
+
+    <!-- 段位 -->
+    <string name="tier_brass">黃銅</string>
+    <string name="tier_silver">星銀</string>
+    <string name="tier_gold">赤金</string>
+    <string name="tier_phantom">影幻</string>
+
+    <!-- 卡牌統計頁 -->
+    <string name="stat_appear">出場</string>
+    <string name="stat_rank">#</string>
+    <string name="stats_col_type">類型</string>
+    <string name="stat_appear_rate">出場率</string>
+    <string name="stat_win_rate">勝率</string>
+    <string name="stat_wins">勝場</string>
+    <string name="stat_use_count">出場次數</string>
+    <string name="stats_total_games">總對局</string>
+    <string name="stats_win_games">獲勝對局</string>
+    <string name="stats_action_played">打出行動牌</string>
+    <string name="stats_total_win_rate">總勝率</string>
+    <string name="stats_export_char">匯出角色牌</string>
+    <string name="stats_export_action">匯出行動牌</string>
+    <string name="stats_exporting">匯出中…</string>
+    <string name="stats_no_match_char">沒有符合的角色牌</string>
+    <string name="stats_no_match_action">沒有符合的行動牌</string>
+    <string name="stats_detail_expand">展開詳情</string>
+    <string name="stats_detail_collapse">收合詳情</string>
+    <string name="stats_action_detail">行動牌詳情</string>
+    <string name="stats_ratio">（佔比 %1$s）</string>
+    <string name="stats_footprint">足跡</string>
+    <string name="stats_player_level">牌手等級</string>
+    <string name="stats_char_collected">角色牌收集</string>
+    <string name="stats_action_collected">行動牌收集</string>
+
+    <!-- 卡牌圖鑑頁 -->
+    <string name="wiki_empty_filtered">暫無符合條件的卡牌</string>
+    <string name="wiki_card_data_error">卡牌資料異常</string>
+    <string name="wiki_no_image">無圖</string>
+    <string name="wiki_search_placeholder">搜尋卡牌名稱</string>
+    <string name="wiki_clear_search">清空搜尋</string>
+    <string name="wiki_filter_all">不限</string>
+
+    <!-- 卡牌詳情頁 / 下載對話框 -->
+    <string name="card_detail_title">卡牌詳情</string>
+    <string name="cover_title_fallback">卡面</string>
+    <!-- 卡背下載（V38-D）：卡背介面只有 id、沒有名字欄位，故稱謂與檔名前綴都用它 -->
+    <string name="cardback_name_fallback">卡背</string>
+    <string name="cardback_empty_image">該卡背暫無圖片</string>
+    <string name="cover_empty_format">暫無卡面圖片</string>
+    <string name="download_dialog_title_cover">下載卡面</string>
+    <string name="download_dialog_title_icon">下載圖示</string>
+    <string name="download_option_common">普通卡面</string>
+    <string name="download_option_dynamic">動態卡面</string>
+    <string name="download_option_icon">技能圖示</string>
+    <string name="download_action_save">儲存</string>
+    <string name="cd_download_skill_icon">下載技能圖示：%1$s</string>
+    <string name="cd_download_card_face">下載卡面：%1$s</string>
+
+    <!-- 卡牌詳情：標準 / 自行巧局雙頁（資料來自 entry_page） -->
+    <string name="cover_tab_standard">標準</string>
+    <string name="cover_tab_auto">自行巧局</string>
+    <string name="cover_tab_skills">技能</string>
+    <string name="cover_tab_effect">效果</string>
+    <string name="cover_section_skills">卡牌技能</string>
+    <string name="cover_section_effect">卡牌效果</string>
+    <string name="cover_badge_life">生命 %1$d</string>
+    <string name="cover_badge_atk">攻擊力 %1$d</string>
+    <string name="cover_badge_energy">充能 %1$d</string>
+    <string name="cover_badge_cost">花費 %1$s</string>
+    <string name="cover_mode_no_info">此模式暫無基礎資訊</string>
+    <string name="cover_skills_empty">暫無技能資料</string>
+
+    <!-- 匯出長圖 -->
+    <string name="export_col_name">名稱</string>
+    <string name="export_col_type">類別</string>
+    <string name="export_col_appear_count">出場數</string>
+    <string name="export_col_appear_rate">出場率%</string>
+    <string name="export_col_win_rate">勝率%</string>
+    <string name="export_col_win_count">勝局數</string>
+    <string name="export_col_use_count">使用次數</string>
+    <string name="export_col_use_rate">使用率%</string>
+    <string name="export_char_title">角色牌資料</string>
+    <string name="export_action_title">行動牌資料</string>
+    <string name="export_badge_total_games">共進行 %1$d 場遊戲</string>
+    <string name="export_badge_win_rate">勝率 %1$s</string>
+    <!-- V29-B：「最近對局」圖片匯出（home_export_records / export_records_title / export_col_* 六個欄名）
+         與 export_date_label（匯出圖日期行）一併刪除；HomeRoute 裡的匯出按鈕塊由整合方同步移除。 -->
+
+    <!-- 匯出目錄名（相簿資料夾，i18n） -->
+    <string name="export_dir_char">角色牌</string>
+    <string name="export_dir_action">行動牌</string>
+    <string name="export_dir_qr">二維碼</string>
+    <string name="export_dir_deck">牌組</string>
+    <string name="export_dir_cardback">卡背</string>
+    <string name="export_dir_skill_icon">技能圖示</string>
+
+    <!-- 匯出圖頁首 / 頁尾 -->
+    <string name="export_level">牌手等級 %1$d</string>
+    <string name="export_footer">七聖召喚</string>
+    <string name="export_badge_char_total">角色牌 %1$d/%2$d</string>
+    <string name="export_badge_action_total">行動牌 %1$d/%2$d</string>
+
+    <!-- 卡牌統計 / 圖鑑頁 -->
+    <!-- V28-C 多選匯出對話框 -->
+    <string name="stats_export_dialog_title">選擇要匯出的內容</string>
+    <string name="stats_export_pick_at_least_one">請至少選擇一項</string>
+    <string name="stats_tab_char">角色牌</string>
+    <string name="stats_tab_action">行動牌</string>
+    <!-- V29 統計頁：匯出入口移進詳情面板、多選對話框條目帶條數、匯出結果一條帶「檢視」的 Snackbar -->
+    <string name="stats_export_button">匯出資料圖表</string>
+    <string name="stats_export_option_char">角色牌資料（%1$d條）</string>
+    <string name="stats_export_option_action">行動牌資料（%1$d條）</string>
+    <string name="stats_export_saved_one">已儲存 %1$d 張圖片到相簿</string>
+    <string name="stats_export_saved_two">已儲存 %1$d 張圖片到相簿</string>
+    <string name="stats_export_partial">已儲存 %1$d 張圖片，另有 %2$d 張匯出失敗</string>
+    <string name="stats_export_failed">匯出失敗，請重試</string>
+    <string name="stats_export_failed_detail">匯出失敗：%1$s</string>
+    <string name="action_view">檢視</string>
+    <string name="wiki_tab_char">角色牌</string>
+    <string name="wiki_tab_action">行動牌</string>
+    <string name="wiki_tab_monster">魔物牌</string>
+
+    <!-- 關於頁 -->
+    <string name="about_title">說明</string>
+    <string name="about_section_software">關於本軟體</string>
+    <string name="about_fact_project">專案名稱</string>
+    <string name="about_value_project">GIGI（Genshin Impact Genius Invokation TCG Tool），提供對局查詢、卡牌圖鑑、組牌器與勝冠之試戰績回放。</string>
+    <string name="about_section_tips">功能與使用</string>
+    <string name="about_tip_delay">與抽卡紀錄類似，新對局資料的取得存在一定延遲；若未即時取得最新紀錄，請稍後重試。</string>
+    <string name="about_tip_restart">急著更新資料時，請小退原神（返回開門介面）後再次進入，可加快資料更新速度。</string>
+    <string name="about_tip_recent">首頁顯示最近對局，點擊任一列可查看對手與玩家資訊；頂欄玩家查詢支援手動輸入 UID。</string>
+    <string name="about_tip_library">卡牌圖鑑與卡背圖鑑收錄公開卡牌、卡背；未獲得的卡背也可預覽並下載原圖，卡牌詳情支援標準與自行巧局兩套技能。</string>
+    <string name="about_tip_stats">卡牌統計提供使用率、勝率與常見牌組等維度，便於查看卡牌表現。</string>
+    <string name="about_tip_deckbuilder">組牌器支援牌名拼音/首字母搜尋、篩選排序、復原重做、分享碼匯入匯出與牌組圖匯出；勝冠牌組以唯讀方式回放。</string>
+    <string name="about_tip_challenge">勝冠之試依旬顯示最高連勝、參賽牌組與榮譽角色，可進入唯讀組牌器或匯出牌組圖。</string>
+    <string name="about_tip_multi_account">掃碼登入的新帳號會加入本機帳號清單，已儲存的其他帳號不會遺失。</string>
+    <string name="about_section_data">資料來源與權限</string>
+    <string name="about_data_statement">卡面與卡背下載來自公開介面、不含個人戰績資料；卡牌使用詳情需要登入憑證支援。</string>
+    <string name="about_data_bullet_source">所有資訊均來自七聖賽事與米遊社，卡牌資料及卡面、卡背圖片來自米遊社七聖 Wiki。</string>
+    <string name="about_data_bullet_credential">登入憑證僅儲存在本機加密儲存區，不會上傳至任何伺服器。</string>
+    <string name="about_data_bullet_qr">掃碼 QR Code 由米哈游通行證簽發，確認後即依目前選擇的伺服器自動完成憑證交換。</string>
+    <string name="about_section_thanks">原理與致謝</string>
+    <string name="about_thanks_intro">"本專案最早借助七聖賽事官網查詢對手資訊，思路參考 "</string>
+    <string name="about_thanks_link">B 站影片</string>
+    <string name="about_thanks_period">。</string>
+    <string name="about_thanks_body">專案基於米遊社公開介面與官方賽事資料建構。感謝所有提供公開資料與介面研究資料的社群貢獻者。</string>
+    <string name="about_section_feedback">回饋</string>
+    <string name="about_feedback_hint">"若在使用中遇到任何異常錯誤，歡迎到 "</string>
+    <string name="about_feedback_tail">回饋。</string>
+    <string name="about_section_version">版本</string>
+    <string name="about_version">版本 %1$s</string>
+
+    <!-- 关于页：排版 glue -->
+    <string name="about_bullet">"• "</string>
+    <string name="about_label_separator">"："</string>
+    <string name="about_version_line">版本 %1$s（%2$d）</string>
+    <string name="about_bullet_repo">"原始碼倉庫："</string>
+    <string name="about_bullet_license">"開源協議："</string>
+    <string name="about_bullet_license_value">Apache License 2.0</string>
+    <string name="about_link_bilibili_home">B 站主頁</string>
+
+    <!-- 关于页：更新检查 / 反馈 / 公告 -->
+    <string name="about_update_check">檢查更新</string>
+    <string name="about_update_checking">檢查中…</string>
+    <string name="about_no_browser">找不到可用的瀏覽器，連結已複製</string>
+    <string name="about_bullet_update_check">更新檢查與公告只讀取公開倉庫的靜態檔案，經國內鏡像存取，全程不攜帶任何帳號憑證。更新檢查僅在開啟本說明並點擊「檢查更新」時執行，公告也只在開啟本說明時讀取；App 不會在每次啟動時自動檢查更新。</string>
+    <string name="about_update_status_up_to_date">已是最新版本（%1$s）</string>
+    <string name="about_update_status_failed">檢查失敗，請稍後重試</string>
+    <string name="about_update_dialog_title">發現新版本</string>
+    <string name="about_update_dialog_versions">目前 %1$s → 最新 %2$s</string>
+    <string name="about_update_dialog_source">來源：%1$s</string>
+    <string name="about_update_dialog_download">去下載</string>
+    <!-- V40-D：交給系統下載器後的提示（通知列可見進度） -->
+    <string name="about_update_download_started">已交給系統下載器，進度請見通知列</string>
+    <string name="about_update_download_verified">安裝包校驗通過</string>
+    <string name="about_update_download_hash_failed">安裝包校驗失敗，已刪除，請重試</string>
+    <string name="about_update_download_failed">下載失敗，請檢查網路後重試</string>
+    <string name="about_announcement_title">公告</string>
+    <string name="about_announcement_hint">點擊檢視詳細內容</string>
+    <string name="about_announcement_ok">知道了</string>
+    <string name="about_announcement_link">檢視連結</string>
+
+    <!-- V57：組牌器（卡牌廣場官方介面版）。入口行文案同時是二級頁頂欄標題 -->
+    <string name="deckbuilder_entry">組牌器</string>
+    <string name="deckbuilder_role_count">角色牌 %1$d/%2$d</string>
+    <string name="deckbuilder_action_count">行動牌 %1$d/%2$d</string>
+    <string name="deckbuilder_import">匯入</string>
+    <string name="deckbuilder_import_title">匯入分享碼</string>
+    <string name="deckbuilder_import_hint">68 位分享碼</string>
+    <string name="deckbuilder_import_done">匯入成功</string>
+    <string name="deckbuilder_import_done_removed_invalid">匯入成功！（已剔除失效的牌）</string>
+    <string name="deckbuilder_import_done_removed_mismatch">匯入成功！（已剔除不符合要求的牌）</string>
+    <string name="deckbuilder_import_not_recognized">無法辨識該分享碼，請檢查後重試</string>
+    <string name="deckbuilder_import_invalid">分享碼內容不是一副合法牌組</string>
+    <string name="deckbuilder_clear">清空</string>
+    <string name="deckbuilder_clear_confirm">是否清空所有已選牌？</string>
+    <string name="deckbuilder_cleared">已清空</string>
+    <string name="deckbuilder_empty_deck">還沒有牌，從下方卡池點選，或匯入分享碼。</string>
+    <string name="deckbuilder_unknown_card">未知卡牌</string>
+    <string name="deckbuilder_cards_unavailable">卡牌資料載入失敗，部分牌面可能缺失</string>
+    <string name="cd_deckbuilder_empty_slot">空位</string>
+
+    <!-- V58: 組牌器卡池（篩選維度名與元素 / 標籤名由 GIGI 自帶三語對應，依官方 id；卡名保持介面原文） -->
+    <string name="deckbuilder_filter_element">元素</string>
+    <string name="deckbuilder_filter_type">類型</string>
+    <string name="deckbuilder_filter_tag">標籤</string>
+    <string name="deckbuilder_filter_cost">花費</string>
+    <string name="deckbuilder_filter_all">不限</string>
+    <string name="deckbuilder_cost_value">花費 %1$d</string>
+    <string name="deckbuilder_cost_other">其他花費</string>
+    <string name="deckbuilder_element_ice">冰元素</string>
+    <string name="deckbuilder_element_water">水元素</string>
+    <string name="deckbuilder_element_fire">火元素</string>
+    <string name="deckbuilder_element_electric">雷元素</string>
+    <string name="deckbuilder_element_grass">草元素</string>
+    <string name="deckbuilder_element_wind">風元素</string>
+    <string name="deckbuilder_element_rock">岩元素</string>
+    <string name="deckbuilder_tag_weapon">武器</string>
+    <string name="deckbuilder_tag_artifact">聖遺物</string>
+    <string name="deckbuilder_tag_talent">天賦</string>
+    <string name="deckbuilder_tag_food">料理</string>
+    <string name="deckbuilder_tag_item">道具</string>
+    <string name="deckbuilder_tag_companion">夥伴</string>
+    <string name="deckbuilder_tag_location">場地</string>
+    <string name="deckbuilder_tag_resonance">元素共鳴</string>
+    <string name="deckbuilder_tag_legend">秘傳</string>
+    <string name="deckbuilder_tag_other">其他標籤</string>
+    <string name="deckbuilder_pool_empty">沒有符合條件的牌</string>
+    <string name="deckbuilder_pool_failed">卡池載入失敗</string>
+    <string name="deckbuilder_pool_stale">目錄資料可能不是最新</string>
+    <string name="deckbuilder_removed_after_role">已移除 %1$d 張不符合目前角色的牌</string>
+
+    <!-- V59: 組牌器產出（產生分享碼 / 匯出牌組圖） -->
+    <string name="deckbuilder_generate_code">產生分享碼</string>
+    <string name="deckbuilder_export_image">匯出牌組圖</string>
+    <string name="deckbuilder_action_layout_flat">行動牌平鋪</string>
+    <string name="deckbuilder_code_copied">分享碼已複製</string>
+    <string name="deckbuilder_incomplete_hint">湊滿 3 名角色與 30 張行動牌後可產出</string>
+
+    <!-- V60 / P0 組牌器改造：選單、搜尋排序、上限提示、覆蓋匯入、分享碼面板 -->
+    <string name="deckbuilder_more_actions">更多操作</string>
+    <string name="deckbuilder_missing_roles">還差 %1$d 名角色</string>
+    <string name="deckbuilder_missing_actions">還差 %1$d 張行動牌</string>
+    <string name="deckbuilder_search_hint">搜尋牌名</string>
+    <string name="deckbuilder_search_clear">清除搜尋</string>
+    <string name="deckbuilder_sort">排序</string>
+    <string name="deckbuilder_filter_reset">清除篩選</string>
+    <string name="deckbuilder_filter">篩選</string>
+    <string name="deckbuilder_filter_only_selected">僅看已選</string>
+    <string name="deckbuilder_refresh">重新整理</string>
+    <string name="deckbuilder_card_limit_hint">這張牌最多帶 %1$d 張</string>
+    <string name="deckbuilder_import_overwrite_hint">將覆蓋目前牌組（%1$d 名角色 / %2$d 張行動牌）</string>
+    <string name="deckbuilder_import_removed_detail">（%1$s，共 %2$d 張）</string>
+    <string name="deckbuilder_action_removed_one">已移除 1 張</string>
+    <string name="deckbuilder_action_removed_many">已移除 %1$d 張</string>
+    <string name="deckbuilder_role_removed">已移出角色</string>
+    <string name="deckbuilder_undo">復原</string>
+    <string name="deckbuilder_gesture_hint">點卡牌減一張，長按看詳情</string>
+    <string name="deckbuilder_share_code_title">分享碼</string>
+    <string name="deckbuilder_share_code_hint">複製後可在官方牌組工具匯入</string>
+    <string name="deckbuilder_copy">複製</string>
+    <string name="deckbuilder_copied">已複製</string>
+
+    <!-- V61：多選篩選、角色武器/陣營、預設排序與匯入內聯錯誤 -->
+    <string name="deckbuilder_filter_weapon">武器</string>
+    <string name="deckbuilder_filter_camp">陣營</string>
+    <string name="deckbuilder_filter_clear">清除</string>
+    <string name="deckbuilder_element_other">其他元素</string>
+    <string name="deckbuilder_weapon_sword">單手劍</string>
+    <string name="deckbuilder_weapon_catalyst">法器</string>
+    <string name="deckbuilder_weapon_bow">弓</string>
+    <string name="deckbuilder_weapon_other">其他武器</string>
+    <string name="deckbuilder_weapon_claymore">雙手劍</string>
+    <string name="deckbuilder_weapon_polearm">長柄武器</string>
+    <string name="deckbuilder_camp_inazuma">稻妻</string>
+    <string name="deckbuilder_camp_eremites">鍍金旅團</string>
+    <string name="deckbuilder_camp_fontaine">楓丹</string>
+    <string name="deckbuilder_camp_abyss">寰宇劫滅</string>
+    <string name="deckbuilder_camp_liyue">璃月</string>
+    <string name="deckbuilder_camp_mondstadt">蒙德</string>
+    <string name="deckbuilder_camp_monster">魔物</string>
+    <string name="deckbuilder_camp_natlan">納塔</string>
+    <string name="deckbuilder_camp_nodkrai">挪德卡萊</string>
+    <string name="deckbuilder_camp_snezhnaya">至冬</string>
+    <string name="deckbuilder_camp_sacred_beast">聖骸獸</string>
+    <string name="deckbuilder_camp_sumeru">須彌</string>
+    <string name="deckbuilder_camp_fatui">愚人眾</string>
+    <string name="deckbuilder_section_talent">天賦牌</string>
+    <string name="deckbuilder_section_other">其他牌</string>
+    <string name="deckbuilder_sort_default">預設</string>
+    <string name="deckbuilder_sort_initial">首字母</string>
+    <string name="deckbuilder_redo">重做</string>
+    <string name="deckbuilder_import_length_error">需 %1$d 個字元</string>
+    <string name="deckbuilder_import_too_many_roles">角色超過 3 名</string>
+    <string name="deckbuilder_import_too_many_actions">行動牌超過 30 張</string>
+    <string name="deckbuilder_import_too_many_copies">有牌超過單牌上限</string>
+    <!-- P1-2：P0 桌面竖切专用文案（app XML 本阶段不动；en / zh-TW 暂沿用简中，待翻译清单见 .task/progress/P1-2.md） -->
+    <string name="p0_app_subtitle">Windows 版</string>
+    <string name="p0_login_subtitle">用米游社 App 扫码登录（P0 竖切）</string>
+    <string name="p0_tab_home">主页</string>
+    <string name="p0_tab_wiki">图鉴</string>
+    <string name="p0_uid">uid %1$s</string>
+    <string name="p0_uid_server">uid %1$s · %2$s</string>
+    <string name="p0_logout">退出登录</string>
+    <string name="p0_account_hint">P0 只做单账户竖切；多账户切换、头像回填、续命在 P1 接入。</string>
+    <string name="p0_login_waiting">等待扫码</string>
+    <string name="p0_login_scanned">已扫码，请在手机上确认</string>
+    <string name="p0_login_expired">二维码已过期，正在刷新…</string>
+    <string name="p0_login_cancelled">已取消，正在刷新…</string>
+    <string name="p0_login_finalizing">正在完成登录…</string>
+    <string name="p0_login_failed_title">登录失败</string>
+    <string name="p0_login_no_role">该账号未绑定可登录的国服原神角色</string>
+    <string name="p0_qr_loading">二维码加载中…</string>
+    <string name="p0_qr_refresh">刷新二维码</string>
+    <string name="p0_credential_local_only">凭据只存在本机（DPAPI 加密），不会上传</string>
+    <string name="p0_region_unsupported">角色区服不在支持范围：%1$s</string>
+    <string name="p0_role_candidate">%1$s · %2$s · uid %3$s</string>
+    <string name="p0_role_candidate_level">%1$s · %2$s · uid %3$s · Lv.%4$s</string>
+    <string name="p0_exchange_failed">凭据交换失败</string>
+    <string name="p0_home_failed">加载失败：%1$s</string>
+    <string name="p0_home_ladder">天梯分</string>
+    <string name="p0_home_peak">巅峰分</string>
+    <string name="p0_home_hint">P0 竖切只验链路：头像 / 昵称 / 区服 / 两张分数卡。完整主页在 P1 对齐。</string>
+    <string name="p0_wiki_failed">图鉴加载失败：%1$s</string>
+    <string name="p0_wiki_empty">图鉴为空（接口返回 0 条）</string>
+    <string name="p0_wiki_reload">重新加载</string>
+    <string name="p0_wiki_summary">共 %1$d 条 · 动图走 Skia 逐帧（coil-gif 无桌面实现）</string>
+    <string name="p0_wiki_no_image">无图</string>
+</resources>

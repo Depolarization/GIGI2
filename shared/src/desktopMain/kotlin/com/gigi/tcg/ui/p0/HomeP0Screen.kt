@@ -1,4 +1,5 @@
-// 主页（P0-D）：my_home_page 三态（加载/失败/成功）+ 两张数据卡。P0 只做一个数据块，不铺满整页。
+// 主页（P0-D / P1-2 文案接入）：my_home_page 三态（加载/失败/成功）+ 两张数据卡。
+// 🔴 P1-2：中文全部走 Res.string.*；错误正文是服务端返回，按 %1$s 塞进 p0_home_failed。
 
 package com.gigi.tcg.ui.p0
 
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -31,6 +31,13 @@ import androidx.compose.ui.unit.dp
 import com.gigi.tcg.data.auth.StoredAccount
 import com.gigi.tcg.data.model.MyHomePageData
 import com.gigi.tcg.desktop.DesktopAppContainer
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.p0_home_failed
+import com.gigi.tcg.shared.generated.p0_home_hint
+import com.gigi.tcg.shared.generated.p0_home_ladder
+import com.gigi.tcg.shared.generated.p0_home_peak
+import com.gigi.tcg.shared.generated.p0_uid_server
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun HomeP0Screen(container: DesktopAppContainer, account: StoredAccount) {
@@ -44,7 +51,7 @@ fun HomeP0Screen(container: DesktopAppContainer, account: StoredAccount) {
         error = null
         runCatching { container.fetchHome(account) }
             .onSuccess { data = it }
-            .onFailure { error = it.message ?: "加载失败" }
+            .onFailure { error = it.message ?: it::class.simpleName ?: "?" }
         loading = false
     }
 
@@ -56,9 +63,12 @@ fun HomeP0Screen(container: DesktopAppContainer, account: StoredAccount) {
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("加载失败：$error", color = MaterialTheme.colorScheme.error)
+                Text(
+                    stringResource(Res.string.p0_home_failed, error.orEmpty()),
+                    color = MaterialTheme.colorScheme.error,
+                )
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { reloadKey++ }) { Text("重试") }
+                Button(onClick = { reloadKey++ }) { Text(stringResource(RetryLabel)) }
             }
             else -> {
                 val info = data?.pageInfo
@@ -72,7 +82,7 @@ fun HomeP0Screen(container: DesktopAppContainer, account: StoredAccount) {
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                "uid ${account.uid} · ${container.serverName(account.serverId)}",
+                                stringResource(Res.string.p0_uid_server, account.uid, container.serverName(account.serverId)),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -80,12 +90,12 @@ fun HomeP0Screen(container: DesktopAppContainer, account: StoredAccount) {
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        StatCard("天梯分", info?.ladderScore?.toString() ?: "—")
-                        StatCard("巅峰分", info?.peakScore?.toString() ?: "—")
+                        StatCard(stringResource(Res.string.p0_home_ladder), info?.ladderScore?.toString() ?: DASH)
+                        StatCard(stringResource(Res.string.p0_home_peak), info?.peakScore?.toString() ?: DASH)
                     }
 
                     Text(
-                        "P0 竖切只验链路：头像 / 昵称 / 区服 / 两张分数卡。完整主页在 P1 对齐。",
+                        stringResource(Res.string.p0_home_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -94,6 +104,9 @@ fun HomeP0Screen(container: DesktopAppContainer, account: StoredAccount) {
         }
     }
 }
+
+/** 缺数据的占位符（不是文案，不参与翻译） */
+private const val DASH = "—"
 
 @Composable
 private fun StatCard(label: String, value: String) {

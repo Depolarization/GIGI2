@@ -1,5 +1,6 @@
-// P0 桌面壳根（P0-D）：darkColorScheme + 顶栏三 tab + 登录/主页/图鉴/账户。
+// P0 桌面壳根（P0-D / P1-2 文案接入）：darkColorScheme + 顶栏三 tab + 登录/主页/图鉴/账户。
 // 未登录只显示登录页；登录成功/退出一律回读容器（凭据仓库是唯一事实源）。
+// 🔴 P1-2：本文件已无中文硬编码，全部走 Compose Resources（com.gigi.tcg.shared.generated.Res）。
 
 package com.gigi.tcg.ui.p0
 
@@ -28,16 +29,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.setSingletonImageLoaderFactory
-import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.gigi.tcg.data.auth.StoredAccount
 import com.gigi.tcg.desktop.DesktopAppContainer
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.account_label
+import com.gigi.tcg.shared.generated.action_retry
+import com.gigi.tcg.shared.generated.my_account_current
+import com.gigi.tcg.shared.generated.p0_account_hint
+import com.gigi.tcg.shared.generated.p0_logout
+import com.gigi.tcg.shared.generated.p0_tab_home
+import com.gigi.tcg.shared.generated.p0_tab_wiki
+import com.gigi.tcg.shared.generated.p0_uid
+import com.gigi.tcg.shared.generated.p0_uid_server
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
-private val TABS = listOf("主页", "图鉴", "账户")
+/** 品牌名不参与翻译（无 app_name 资源键，与 Android 侧一致） */
+internal const val BRAND = "GIGI"
+
+private val TABS = listOf(Res.string.p0_tab_home, Res.string.p0_tab_wiki, Res.string.account_label)
 
 @Composable
 fun P0App(container: DesktopAppContainer) {
@@ -87,16 +104,16 @@ private fun TopBar(uid: String, tab: Int, onTab: (Int) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("GIGI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(BRAND, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(16.dp))
         TABS.forEachIndexed { index, label ->
             val selected = index == tab
             Text(
-                text = label,
+                text = stringResource(label),
                 modifier = Modifier
                     .clickable { onTab(index) }
                     .background(
-                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent,
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent,
                         RoundedCornerShape(8.dp),
                     )
                     .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -105,7 +122,7 @@ private fun TopBar(uid: String, tab: Int, onTab: (Int) -> Unit) {
             )
         }
         Spacer(Modifier.weight(1f))
-        Text("uid $uid", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(Res.string.p0_uid, uid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -113,22 +130,22 @@ private fun TopBar(uid: String, tab: Int, onTab: (Int) -> Unit) {
 @Composable
 private fun AccountP0Screen(container: DesktopAppContainer, account: StoredAccount, onLogout: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("当前账户", style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(Res.string.my_account_current), style = MaterialTheme.typography.headlineSmall)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Avatar(account.avatarUrl(), size = 72.dp)
             Column {
                 Text(account.displayName(), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "uid ${account.uid} · ${container.serverName(account.serverId)}",
+                    stringResource(Res.string.p0_uid_server, account.uid, container.serverName(account.serverId)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
-        Button(onClick = onLogout) { Text("退出登录") }
+        Button(onClick = onLogout) { Text(stringResource(Res.string.p0_logout)) }
         Text(
-            "P0 只做单账户竖切；多账户切换、头像回填、续命在 P1 接入。",
+            stringResource(Res.string.p0_account_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -153,3 +170,6 @@ internal fun Avatar(url: String?, size: androidx.compose.ui.unit.Dp) {
 
 /** StoredAccount.avatar 是可空字段，这里只做空安全的取值收敛 */
 internal fun StoredAccount.avatarUrl(): String? = avatar?.takeIf { it.isNotBlank() }
+
+/** 重试按钮的两处文案同源（登录页/主页/图鉴），集中在这里避免键名散落 */
+internal val RetryLabel: StringResource get() = Res.string.action_retry
