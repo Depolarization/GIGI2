@@ -28,6 +28,7 @@ import com.gigi.tcg.data.model.OtherHomePageData
 import com.gigi.tcg.data.repo.WikiListData
 import com.gigi.tcg.domain.CardDetailCache
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.Json
 
 /**
  * ViewModel 侧的依赖容器。
@@ -48,6 +49,35 @@ interface GigiContainer {
 
     /** 详情解析结果缓存（容器级，跨 VM 生命周期） */
     val cardDetailCache: CardDetailCache
+
+    // ===== P1-3b：组牌器 / 卡牌详情 / 登录 / 关于页的端口（实现均在 :app） =====
+
+    /** JSON 编解码器（CardDetailParser 需要；与容器内其它组件同一实例） */
+    val json: Json
+
+    /** 卡牌广场公开目录 + 分享码编解码 */
+    val cardsquare: CardsquarePort
+
+    /** 组牌草稿持久化 */
+    val deckDraftStore: DeckDraftPort
+
+    /** 网络图片 → 相册（卡牌详情保存） */
+    val imageSaver: ImageSaverPort
+
+    /** 二维码落相册 / 删除（登录页） */
+    val qrAlbum: QrAlbumPort
+
+    /** 更新检查 + 公告拉取（关于页） */
+    val updateCheck: UpdateCheckPort
+
+    /** Bug 上报正文 / 链接（关于页） */
+    val bugReport: BugReportPort
+
+    /** 公告已读持久化（关于页） */
+    val announcementReads: AnnouncementReadStore
+
+    /** 应用版本名（关于页公告过滤用；Android 取 BuildConfig.VERSION_NAME） */
+    val appVersionName: String
 
     // ===== 会话/账户内存态（只读投影） =====
 

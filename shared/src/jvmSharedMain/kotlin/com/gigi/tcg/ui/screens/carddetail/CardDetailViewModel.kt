@@ -1,29 +1,25 @@
 // 卡牌详情页状态机（V3 全屏页）：由 CardCoverViewModel 迁移而来。
 // 与旧版的差异（报告 §5/§7/§8.5）：
 // ① 没有 format / selectFormat —— 格式选择收进下载对话框，页面不再有格式态；
-// ② 解析结果缓存上移到 AppContainer.cardDetailCache（页面 VM 随回退栈销毁）；
+// ② 解析结果缓存上移到容器 cardDetailCache（页面 VM 随回退栈销毁）；
 // ③ 下载按「资源」而不是「当前格式」：卡面 / 技能图标共用一条保存链路。
 // 默认页不在这里：页签由 CardDetailScreen 的 resolveInitialPage + CardDetailTabMemory 决定。
+//
+// P1-3b：本 VM 迁入 :shared，只认 GigiContainer 的端口/模型（落盘端口 imageSaver、repo 端口、
+// cardDetailCache、json、activeAccountUid），不再持有 Application。工厂留在 :app。
 
 package com.gigi.tcg.ui.screens.carddetail
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.gigi.tcg.GigiApp
-import com.gigi.tcg.R
-import com.gigi.tcg.di.AppContainer
+import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.domain.CardDetail
 import com.gigi.tcg.domain.CardDetailParser
 import com.gigi.tcg.domain.Throttle
+import com.gigi.tcg.i18n.TextKeys
 import com.gigi.tcg.i18n.LocaleStrings
-import com.gigi.tcg.i18n.apiErrorText
+import com.gigi.tcg.i18n.apiErrorTextLocalized
 import com.gigi.tcg.i18n.apiLangParam
-import com.gigi.tcg.ui.dialogs.cardcover.CardImageSaver
-import com.gigi.tcg.ui.dialogs.cardcover.EXPORT_DIR_SKILL_ICON
-import com.gigi.tcg.ui.dialogs.cardcover.exportDirName
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,12 +36,10 @@ sealed interface CardDetailUiState {
 }
 
 class CardDetailViewModel(
-    app: Application,
+    private val container: GigiContainer,
     private val contentId: Long,
-) : AndroidViewModel(app) {
+) : ViewModel() {
 
-    private val container: AppContainer = (app as GigiApp).container
-    private val saver = CardImageSaver(app)
     private val downloadThrottle = Throttle(DOWNLOAD_THROTTLE_MS)
 
     private val _uiState = MutableStateFlow<CardDetailUiState>(CardDetailUiState.Loading)
@@ -83,27 +77,27 @@ class CardDetailViewModel(
                     DownloadDir.SkillIcon -> (
                         detail.skills + detail.autoChess?.skills.orEmpty()
                     ).firstOrNull { it.iconUrl == option.url }?.name
-                }?.takeIf { it.isNotBlank() } ?: LocaleStrings.get(R.string.cover_title_fallback)
-                saver.save(
+                }?.takeIf { it.isNotBlank() } ?: TextKeys.text(TextKeys.COVER_TITLE_FALLBACK)
+                container.imageSaver.saveImage(
                     url = option.url,
                     name = name,
                     extension = option.extension,
                     mimeType = option.mimeType,
                     subDir = when (option.dir) {
                         DownloadDir.AlbumRoot -> null
-                        DownloadDir.SkillIcon -> exportDirName(EXPORT_DIR_SKILL_ICON)
+                        DownloadDir.SkillIcon -> TextKeys.text(TextKeys.EXPORT_DIR_SKILL_ICON)
                     },
                     accountUid = when (option.dir) {
                         DownloadDir.AlbumRoot -> null
                         DownloadDir.SkillIcon -> container.activeAccountUid.value
                     },
                 )
-                show(LocaleStrings.get(R.string.toast_saved_to_album))
+                show(TextKeys.text(TextKeys.TOAST_SAVED_TO_ALBUM))
                 onSaved()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                show(e.message ?: LocaleStrings.get(R.string.toast_save_failed))
+                show(e.message ?: TextKeys.text(TextKeys.TOAST_SAVE_FAILED))
             } finally {
                 _saving.value = false
             }
@@ -127,12 +121,12 @@ class CardDetailViewModel(
             try {
                 val detail = CardDetailParser.parse(
                     container.json,
-                    container.repository.fetchCardDetail(contentId.toInt()),
+                    container.repo.fetchCardDetail(contentId.toInt()),
                 )
                 if (gen != generation) return@launch
                 if (detail == null) {
                     _uiState.value = CardDetailUiState.Error(
-                        LocaleStrings.get(R.string.error_cover_parse_failed),
+                        TextKeys.text(TextKeys.ERROR_COVER_PARSE_FAILED),
                     )
                 } else {
                     container.cardDetailCache.put(cacheKey, detail)
@@ -142,8 +136,8 @@ class CardDetailViewModel(
                 throw e
             } catch (e: Exception) {
                 if (gen == generation) {
-                    // retcode/网络归因集中在数据层，本层经 apiErrorText 转文案（设计红线 2）
-                    _uiState.value = CardDetailUiState.Error(apiErrorText(e))
+                    // retcode/网络归因集中在数据层，本层经 apiErrorTextLocalized 转文案（设计红线 2）
+                    _uiState.value = CardDetailUiState.Error(apiErrorTextLocalized(e))
                 }
             }
         }
@@ -152,12 +146,5 @@ class CardDetailViewModel(
     companion object {
         /** 对齐 web createThrottle(1000) */
         private const val DOWNLOAD_THROTTLE_MS: Long = 1000L
-
-        fun factory(app: Application, contentId: Long): ViewModelProvider.Factory =
-            object : ViewModelProvider.AndroidViewModelFactory(app) {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    CardDetailViewModel(app, contentId) as T
-            }
     }
 }

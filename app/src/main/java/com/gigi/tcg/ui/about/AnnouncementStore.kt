@@ -11,50 +11,24 @@ package com.gigi.tcg.ui.about
 
 import android.content.Context
 import com.gigi.tcg.data.github.Announcement
+import com.gigi.tcg.di.AnnouncementReadStore
 import com.gigi.tcg.data.github.shouldShowAnnouncement
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+class AnnouncementStore(context: Context) : AnnouncementReadStore {
 
-/** 展示判定：版本区间匹配（复用数据层语义，本棒不重写一套）且该 id 未读过 */
-fun shouldShowAnnouncementEntry(ann: Announcement, currentVersion: String?, readIds: Set<String>): Boolean =
-    ann.id.isNotBlank() && ann.id !in readIds && shouldShowAnnouncement(ann, currentVersion)
-
-/**
- * 待展示公告列表：丢弃无 id 的条目、按 id 去重、过滤已读。
- *
- * 无 id 直接丢弃而不是照弹：markRead("") 会把所有无 id 公告压成同一条已读记录，
- * 后果是「后发的那条永远弹不出来」——静默漏一条比多弹一条更糟，故宁可从源头要求 id。
- */
-fun pendingAnnouncements(
-    all: List<Announcement>,
-    currentVersion: String?,
-    readIds: Set<String>,
-): List<Announcement> {
-    val seen = mutableSetOf<String>()
-    return all.filter { ann ->
-        val id = ann.id.takeIf { it.isNotBlank() } ?: return@filter false
-        seen.add(id) && shouldShowAnnouncementEntry(ann, currentVersion, readIds)
-    }
-}
-
-/** 已读 id 按「旧→新」排列，只保留最近 [keep] 个；keep<=0 时全清 */
-fun pruneReadIds(orderedReadIds: List<String>, keep: Int): List<String> {
-    val distinct = orderedReadIds.filter { it.isNotBlank() }.distinct()
-    if (keep <= 0) return emptyList()
-    return if (distinct.size <= keep) distinct else distinct.takeLast(keep)
-}
-
-class AnnouncementStore(context: Context) {
+    // P1-3b：三个纯判定（shouldShowAnnouncementEntry / pendingAnnouncements / pruneReadIds）
+    // 已迁到 :shared 的 ui/about/AnnouncementRules.kt（同包名），本类只留 SharedPreferences 本体。
 
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
 
     /** 已读公告 id 集合（无已读记录时为空集，不返回 null） */
-    fun readIds(): Set<String> = readIdsOrdered().toSet()
+    override fun readIds(): Set<String> = readIdsOrdered().toSet()
 
     /** 记一条已读：已存在则不动（保持原顺序），否则追加到末尾并按上限裁剪 */
-    fun markRead(id: String) {
+    override fun markRead(id: String) {
         val trimmed = id.trim()
         if (trimmed.isEmpty()) return
         val current = readIdsOrdered()

@@ -1,6 +1,10 @@
 // 组牌器的卡牌资料与纯映射（V57）：把卡牌广场三处响应（roles / actions / decode）里的卡牌对象
 // 归一成界面用的 DeckCard，并给出「decode 响应 → 草稿 + 卡牌资料」的归一入口。
 // 本文件不碰 Compose 与 android.*，纯函数在 JVM 单测里直接调（工程无 Robolectric）。
+//
+// P1-3b：整体迁入 :shared（DeckBuilderViewModel / ChallengeDeckViewModel 依赖它）。
+// internal 声明一律升为 public（:app 的 UI 与测试都要跨模块用），逻辑一字未改；
+// filter_type 常量改引 :shared 的 CardsquareFilterTypes。
 
 package com.gigi.tcg.ui.screens.deckbuilder
 
@@ -11,7 +15,7 @@ import com.gigi.tcg.data.model.CardsquareRole
 import com.gigi.tcg.data.model.GcgDeck
 import com.gigi.tcg.data.model.GcgDeckCard
 import com.gigi.tcg.data.model.WikiChannelNode
-import com.gigi.tcg.data.repo.CardsquareRepository
+import com.gigi.tcg.data.repo.CardsquareFilterTypes
 import com.gigi.tcg.domain.deck.ActionCardRef
 import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.domain.deck.DeckImportResult
@@ -39,7 +43,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** 官方分享码定长 68 字符（33 个 12bit id + 盐字节 = 51 字节的 Base64）；首尾空白不计 */
-internal const val SHARE_CODE_LENGTH = 68
+const val SHARE_CODE_LENGTH = 68
 
 /**
  * 官方 decode 对「无法识别的码」返回的业务码。
@@ -47,13 +51,13 @@ internal const val SHARE_CODE_LENGTH = 68
  * 但 68 个相同字符的「假码」会返回 retcode=0 + 空牌组 ⇒ 无法识别有两种形态，见 [isUnrecognizedCodeError]
  * 与 domain 的 `importDeck`（空角色即 NotRecognized）。
  */
-internal const val UNRECOGNIZED_CODE_RETCODE = -501111
+const val UNRECOGNIZED_CODE_RETCODE = -501111
 
 /**
  * 组牌器用到的卡牌资料：名称 / 缩略图 / 详情入口 / 张数上限。
  * 来源是 roles、actions 与 decode 响应的并集；草稿里查不到资料的 id 由 [unknownDeckCard] 占位。
  */
-internal data class DeckCard(
+data class DeckCard(
     val id: Int,
     val name: String?,
     val thumbUrl: String?,
@@ -74,9 +78,9 @@ internal data class DeckCard(
 }
 
 /** 张数上限直接走 domain 的唯一口径（缺失 / 非正按默认 2，见 `maxCopiesOf`） */
-internal fun normalizedMaxCount(maxCnt: Int?): Int = maxCopiesOf(maxCnt)
+fun normalizedMaxCount(maxCnt: Int?): Int = maxCopiesOf(maxCnt)
 
-internal fun CardsquareRole.toDeckCard(): DeckCard? {
+fun CardsquareRole.toDeckCard(): DeckCard? {
     val basic = basic ?: return null
     val id = basic.itemId ?: return null
     return DeckCard(
@@ -91,7 +95,7 @@ internal fun CardsquareRole.toDeckCard(): DeckCard? {
     )
 }
 
-internal fun CardsquareActionCard.toDeckCard(): DeckCard? {
+fun CardsquareActionCard.toDeckCard(): DeckCard? {
     val basic = basic ?: return null
     val id = basic.itemId ?: return null
     return DeckCard(
@@ -110,19 +114,19 @@ internal fun CardsquareActionCard.toDeckCard(): DeckCard? {
 }
 
 /** 资料缺失的卡（目录还没拿到、或该 id 已下线）：只有 id，界面画「未知卡牌」占位 */
-internal fun unknownDeckCard(id: Int): DeckCard =
+fun unknownDeckCard(id: Int): DeckCard =
     DeckCard(id = id, name = null, thumbUrl = null, wikiContentId = null, maxCount = maxCopiesOf(null), isRole = false)
 
-internal fun hasCards(draft: DeckDraft): Boolean = draft.roleIds.isNotEmpty() || draft.actionIds.isNotEmpty()
+fun hasCards(draft: DeckDraft): Boolean = draft.roleIds.isNotEmpty() || draft.actionIds.isNotEmpty()
 
 /**
  * 图鉴索引（V61）：除了角色名 → content id，还带出图鉴列表顺序与角色武器 / 阵营。
  * 角色 / 行动牌两个频道的列表都是新 → 旧；[roleRank] / [actionRank] 存的是原始列表下标（0 = 最新），
  * 排序时用「下标大的在前」得到旧 → 新。没有匹配到的牌不在这两张表里，排到各分区末尾。
  */
-internal data class RoleWikiMeta(val weapon: String? = null, val camp: String? = null)
+data class RoleWikiMeta(val weapon: String? = null, val camp: String? = null)
 
-internal data class WikiCardIndex(
+data class WikiCardIndex(
     val nameToContentId: Map<String, Long> = emptyMap(),
     val roleRank: Map<String, Int> = emptyMap(),
     val actionRank: Map<String, Int> = emptyMap(),
@@ -155,7 +159,7 @@ private fun roleMetaOf(ext: String?): RoleWikiMeta? {
  * 遍历图鉴频道树，一次产出四张表。`roleRank` / `actionRank` 只在对应频道的第一个 list 里累计下标；
  * 同一标题重复出现时保留先出现的一个（图鉴里正常不会重复）。
  */
-internal fun buildWikiIndex(nodes: List<WikiChannelNode>): WikiCardIndex {
+fun buildWikiIndex(nodes: List<WikiChannelNode>): WikiCardIndex {
     val nameToContentId = LinkedHashMap<String, Long>()
     val roleRank = LinkedHashMap<String, Int>()
     val actionRank = LinkedHashMap<String, Int>()
@@ -201,29 +205,29 @@ internal fun buildWikiIndex(nodes: List<WikiChannelNode>): WikiCardIndex {
     )
 }
 
-internal fun buildWikiNameIndex(nodes: List<WikiChannelNode>): Map<String, Long> =
+fun buildWikiNameIndex(nodes: List<WikiChannelNode>): Map<String, Long> =
     buildWikiIndex(nodes).nameToContentId
 
 /** 角色牌按名称查图鉴索引；行动牌仍只用自身 `wiki_url` 的 content id */
-internal fun DeckBuilderUiState.wikiId(card: DeckCard): Long? =
+fun DeckBuilderUiState.wikiId(card: DeckCard): Long? =
     card.wikiContentId ?: if (card.isRole) card.name?.let(roleWikiIndex::get) else null
 
 // ---- V61 卡池筛选 / 排序：把 DeckCard 映到 domain 的最小字段，再复用同一套筛选规则（单一真值） ----
 
-internal fun DeckCard.toRoleRef(meta: RoleWikiMeta? = null): RoleRef =
+fun DeckCard.toRoleRef(meta: RoleWikiMeta? = null): RoleRef =
     RoleRef(id = id, element = element, weapon = meta?.weapon, camp = meta?.camp)
 
-internal fun DeckCard.toActionCardRef(): ActionCardRef =
+fun DeckCard.toActionCardRef(): ActionCardRef =
     ActionCardRef(id = id, cardType = cardType, primaryTag = primaryTag, cost = cost)
 
 /** 角色池按元素筛选（null = 不限），保持入参顺序；V61 的多维筛选走 [filterRolePoolMulti] */
-internal fun filterRolePool(pool: List<DeckCard>, elementId: Int?): List<DeckCard> {
+fun filterRolePool(pool: List<DeckCard>, elementId: Int?): List<DeckCard> {
     val ids = filterRoles(pool.map { it.toRoleRef() }, elementId).mapTo(HashSet()) { it.id }
     return pool.filter { it.id in ids }
 }
 
 /** 角色池多维筛选：同维度 OR、跨维度 AND，空集合 = 该维度不限 */
-internal fun filterRolePoolMulti(
+fun filterRolePoolMulti(
     pool: List<DeckCard>,
     elementIds: Set<Int>,
     weapons: Set<String>,
@@ -240,13 +244,13 @@ internal fun filterRolePoolMulti(
 }
 
 /** 行动牌池按类型 / 标签 / 花费筛选（null = 该维度不限，三条件 AND），保持入参顺序 */
-internal fun filterActionPool(pool: List<DeckCard>, typeId: Int?, tagId: Int?, costId: Int?): List<DeckCard> {
+fun filterActionPool(pool: List<DeckCard>, typeId: Int?, tagId: Int?, costId: Int?): List<DeckCard> {
     val ids = filterActionCards(pool.map { it.toActionCardRef() }, typeId, tagId, costId).mapTo(HashSet()) { it.id }
     return pool.filter { it.id in ids }
 }
 
 /** 行动牌多维筛选：同维度 OR、跨维度 AND，空集合 = 该维度不限 */
-internal fun filterActionPoolMulti(
+fun filterActionPoolMulti(
     pool: List<DeckCard>,
     typeIds: Set<Int>,
     tagIds: Set<Int>,
@@ -263,10 +267,10 @@ internal fun filterActionPoolMulti(
  * 排序只有两档：默认（角色按元素 / 行动牌按类型大区 + 推出时间）与首字母。
  * 原来的花费 / 名称 / 类型下拉整体废弃；默认排序已经承担「聚簇」职责。
  */
-internal enum class DeckSort { Default, Initial }
+enum class DeckSort { Default, Initial }
 
 /** 名称子串匹配（trim + 忽略大小写）；空查询视为全部命中 */
-internal fun matchesCardQuery(name: String?, query: String): Boolean {
+fun matchesCardQuery(name: String?, query: String): Boolean {
     val needle = query.trim()
     if (needle.isEmpty()) return true
     val cardName = name ?: return false
@@ -280,11 +284,11 @@ internal fun matchesCardQuery(name: String?, query: String): Boolean {
 }
 
 /** 角色池按名称搜索，保持入参顺序 */
-internal fun searchRolePool(pool: List<DeckCard>, query: String): List<DeckCard> =
+fun searchRolePool(pool: List<DeckCard>, query: String): List<DeckCard> =
     if (query.isBlank()) pool else pool.filter { matchesCardQuery(it.name, query) }
 
 /** 行动牌池按名称搜索，保持入参顺序 */
-internal fun searchActionPool(pool: List<DeckCard>, query: String): List<DeckCard> =
+fun searchActionPool(pool: List<DeckCard>, query: String): List<DeckCard> =
     if (query.isBlank()) pool else pool.filter { matchesCardQuery(it.name, query) }
 
 /**
@@ -295,7 +299,7 @@ internal fun searchActionPool(pool: List<DeckCard>, query: String): List<DeckCar
  * 逐字读音保留**多音字的全部读法**：pinyin4j 返回的第一个读音不一定是常用音（「给」返回 ji，不是 gei），
  * 只取第一个会让「交给我吧」搜 jgw / jiaogei 都落空。
  */
-internal data class CardNameKeys(
+data class CardNameKeys(
     /** 每个字符的可读音节：汉字是它的全部读音，拉丁字母 / 数字是自身，标点为空（不参与拼音匹配） */
     val syllables: List<List<String>>,
     /** 逐字全拼（取第一个读音，去声调、ü→v），「凯亚」→ kaiya；排序键用 */
@@ -310,7 +314,7 @@ private val EMPTY_NAME_KEYS = CardNameKeys(syllables = emptyList(), full = "", i
 
 private val nameKeysCache = java.util.concurrent.ConcurrentHashMap<String, CardNameKeys>()
 
-internal fun cardNameKeys(name: String?): CardNameKeys {
+fun cardNameKeys(name: String?): CardNameKeys {
     val text = name?.trim().orEmpty()
     if (text.isEmpty()) return EMPTY_NAME_KEYS
     return nameKeysCache.getOrPut(text) { computeNameKeys(text) }
@@ -421,10 +425,10 @@ private fun consumeSyllables(
 }
 
 /** 中文名首字母（S1）：第一个汉字的首字母；没有汉字才回落第一个拉丁字母；都没有归 `#`（排 A-Z 之后） */
-internal fun pinyinInitial(name: String?): String = cardNameKeys(name).initial
+fun pinyinInitial(name: String?): String = cardNameKeys(name).initial
 
 /** 同一首字母内的次序键：逐字全拼（去声调），「艾琳」ailin 与「阿伽娅」ajiaya 靠它区分 */
-internal fun pinyinSortKey(name: String?): String = cardNameKeys(name).full
+fun pinyinSortKey(name: String?): String = cardNameKeys(name).full
 
 private val initialComparator: Comparator<DeckCard> =
     compareBy<DeckCard> { pinyinInitial(it.name) }
@@ -447,9 +451,9 @@ private fun releaseComparator(rank: Map<String, Int>): Comparator<DeckCard> =
 private val ROLE_ELEMENT_ORDER = listOf(301, 302, 303, 304, 305, 306, 307)
 
 /** 角色默认分区：元素顺序固定 301..307，未知元素排最后；每个分区内部旧 → 新 */
-internal data class RolePoolGroup(val element: Int?, val cards: List<DeckCard>)
+data class RolePoolGroup(val element: Int?, val cards: List<DeckCard>)
 
-internal fun rolePoolGroups(
+fun rolePoolGroups(
     pool: List<DeckCard>,
     sort: DeckSort,
     rank: Map<String, Int>,
@@ -467,9 +471,9 @@ internal fun rolePoolGroups(
 }
 
 /** 行动牌默认分区：天赋牌最前（不受 card_type 分区限制）→ 装备 → 支援 → 事件 → 未知 */
-internal enum class ActionSection { Talent, Equipment, Support, Event, Other }
+enum class ActionSection { Talent, Equipment, Support, Event, Other }
 
-internal fun actionSectionOf(card: DeckCard): ActionSection = when {
+fun actionSectionOf(card: DeckCard): ActionSection = when {
     card.isTalent -> ActionSection.Talent
     card.cardType == 2 -> ActionSection.Equipment
     card.cardType == 6 -> ActionSection.Support
@@ -477,9 +481,9 @@ internal fun actionSectionOf(card: DeckCard): ActionSection = when {
     else -> ActionSection.Other
 }
 
-internal data class ActionPoolGroup(val section: ActionSection?, val cards: List<DeckCard>)
+data class ActionPoolGroup(val section: ActionSection?, val cards: List<DeckCard>)
 
-internal fun actionPoolGroups(
+fun actionPoolGroups(
     pool: List<DeckCard>,
     sort: DeckSort,
     rank: Map<String, Int>,
@@ -492,22 +496,22 @@ internal fun actionPoolGroups(
 }
 
 /** 角色池排序（扁平结果，UI 分区标题走 [rolePoolGroups]） */
-internal fun sortRolePool(pool: List<DeckCard>, sort: DeckSort, rank: Map<String, Int>): List<DeckCard> =
+fun sortRolePool(pool: List<DeckCard>, sort: DeckSort, rank: Map<String, Int>): List<DeckCard> =
     rolePoolGroups(pool, sort, rank).flatMap { it.cards }
 
 /** 行动牌池排序（扁平结果，UI 分区标题走 [actionPoolGroups]） */
-internal fun sortActionPool(pool: List<DeckCard>, sort: DeckSort, rank: Map<String, Int> = emptyMap()): List<DeckCard> =
+fun sortActionPool(pool: List<DeckCard>, sort: DeckSort, rank: Map<String, Int> = emptyMap()): List<DeckCard> =
     actionPoolGroups(pool, sort, rank).flatMap { it.cards }
 
 /** 去掉空白后恰好 68 字符才算可提交的分享码；否则返回 null */
-internal fun normalizeShareCode(raw: String): String? =
+fun normalizeShareCode(raw: String): String? =
     raw.filterNot(Char::isWhitespace).takeIf { it.length == SHARE_CODE_LENGTH }
 
-internal fun isUnrecognizedCodeError(t: Throwable): Boolean =
+fun isUnrecognizedCodeError(t: Throwable): Boolean =
     t is ApiError && t.retcode == UNRECOGNIZED_CODE_RETCODE
 
 /** 一帧 decode 响应的归一结果：草稿判定 + **有效的** filter_type（见 [toImportOutcome]）+ 这次响应里出现的全部卡牌资料 */
-internal data class ImportOutcome(
+data class ImportOutcome(
     val result: DeckImportResult,
     val filterType: String?,
     val cards: List<DeckCard>,
@@ -520,7 +524,7 @@ internal data class ImportOutcome(
  * `has_filter != true` 或取值为 FT_DEFAULT / 缺失 一律归一成 null（实测正常码是 `has_filter=false + FT_DEFAULT`；
  * 万一服务端在未剔除时也回了个非默认取值，同样不能误报「已剔除」）。
  */
-internal fun toImportOutcome(decoded: CardsquareDecodeData): ImportOutcome {
+fun toImportOutcome(decoded: CardsquareDecodeData): ImportOutcome {
     val roles = decoded.roleCards.orEmpty()
     val actions = decoded.actionCards.orEmpty()
     val result = importDeck(
@@ -531,7 +535,7 @@ internal fun toImportOutcome(decoded: CardsquareDecodeData): ImportOutcome {
         },
     )
     val removedFilterType = decoded.filterType
-        ?.takeIf { decoded.hasFilter == true && it != CardsquareRepository.FILTER_TYPE_DEFAULT }
+        ?.takeIf { decoded.hasFilter == true && it != CardsquareFilterTypes.DEFAULT }
     return ImportOutcome(
         result = result,
         filterType = removedFilterType,
@@ -541,14 +545,14 @@ internal fun toImportOutcome(decoded: CardsquareDecodeData): ImportOutcome {
 
 // ---- 导入提示的三种形态（UI 按它取三语文案） ----
 
-internal const val IMPORT_MESSAGE_PLAIN = 0
-internal const val IMPORT_MESSAGE_REMOVED_INVALID = 1
-internal const val IMPORT_MESSAGE_REMOVED_MISMATCH = 2
+const val IMPORT_MESSAGE_PLAIN = 0
+const val IMPORT_MESSAGE_REMOVED_INVALID = 1
+const val IMPORT_MESSAGE_REMOVED_MISMATCH = 2
 
 /** 服务端剔除过卡牌时 `filter_type` 非 FT_DEFAULT：失效牌 / 不符合角色要求的牌各一条文案（照官方牌组工具） */
-internal fun importMessageKind(filterType: String?): Int = when (filterType) {
-    CardsquareRepository.FILTER_TYPE_INVALID_ITEM -> IMPORT_MESSAGE_REMOVED_INVALID
-    CardsquareRepository.FILTER_TYPE_INVALID_GROUP -> IMPORT_MESSAGE_REMOVED_MISMATCH
+fun importMessageKind(filterType: String?): Int = when (filterType) {
+    CardsquareFilterTypes.INVALID_ITEM -> IMPORT_MESSAGE_REMOVED_INVALID
+    CardsquareFilterTypes.INVALID_GROUP -> IMPORT_MESSAGE_REMOVED_MISMATCH
     else -> IMPORT_MESSAGE_PLAIN
 }
 
@@ -558,14 +562,14 @@ internal fun importMessageKind(filterType: String?): Int = when (filterType) {
  * 是否可以产出（生成分享码 / 导出卡组图）：3 名不同角色 + 恰好 30 张 + 每种不超过上限。
  * 上限一律走 [maxCopiesOf]（未知卡牌按默认 2），与点击加牌 / 导入校验同一口径。
  */
-internal fun canProduceDeck(draft: DeckDraft, cards: Map<Int, DeckCard>): Boolean =
+fun canProduceDeck(draft: DeckDraft, cards: Map<Int, DeckCard>): Boolean =
     isDeckComplete(draft) { id -> maxCopiesOf(cards[id]?.maxCount) }
 
 /**
  * 导出图标题：**三个角色名都可用**才用「A / B / C」，否则回落 [fallback]。
  * ⚠ 不能只用 `joinToString().ifBlank{}` 兜底：部分名字缺失会得到残缺标题，空名还会拼出 `" / "` 这类非空串。
  */
-internal fun deckTitleFor(roleIds: List<Int>, cards: Map<Int, DeckCard>, fallback: String): String {
+fun deckTitleFor(roleIds: List<Int>, cards: Map<Int, DeckCard>, fallback: String): String {
     val names = roleIds.map { cards[it]?.name?.takeIf(String::isNotBlank) }
     return if (names.isNotEmpty() && names.all { it != null }) names.joinToString(" / ") else fallback
 }
@@ -575,7 +579,7 @@ internal fun deckTitleFor(roleIds: List<Int>, cards: Map<Int, DeckCard>, fallbac
  * （导出图按 `num` 铺格，与「我的卡组」的导出完全同源，不另写一套版式）。
  * 名称 / 图取已知资料；查不到资料的牌名称为 null（导出前已通过 [canProduceDeck]，正常流程资料齐全）。
  */
-internal fun draftToGcgDeck(draft: DeckDraft, cards: Map<Int, DeckCard>): GcgDeck {
+fun draftToGcgDeck(draft: DeckDraft, cards: Map<Int, DeckCard>): GcgDeck {
     fun entry(id: Int, num: Int? = null): GcgDeckCard {
         val card = cards[id]
         return GcgDeckCard(id = id, name = card?.name, image = card?.thumbUrl, num = num)
@@ -590,7 +594,7 @@ internal fun draftToGcgDeck(draft: DeckDraft, cards: Map<Int, DeckCard>): GcgDec
  * 胜冠之试只读卡组的注入快照（V72）：不落盘、不读本地草稿，避免覆盖玩家正在编辑的牌组。
  * [draft] / [cards] 由 record 的 deck 直接映射；[scheduleName] 只用于来源条与导出页脚第二行。
  */
-internal data class ReadOnlyDeckSeed(
+data class ReadOnlyDeckSeed(
     val deck: GcgDeck,
     val scheduleName: String,
     val winCount: Int?,
@@ -603,7 +607,7 @@ internal data class ReadOnlyDeckSeed(
  * 角色保持阵容顺序；行动牌按 `num` 逐张展开（缺失 / ≤0 按 1 张），与导出图、分享码同一口径。
  * 角色为空或卡牌缺 id 的脏数据返回 null，由路由走「找不到这副卡组」。
  */
-internal fun buildReadOnlyDeckSeed(
+fun buildReadOnlyDeckSeed(
     deck: GcgDeck?,
     scheduleName: String,
     winCount: Int?,

@@ -62,6 +62,9 @@ kotlin {
             implementation("com.squareup.okhttp3:okhttp:4.12.0")
             // 二维码编码（ZXing 纯 JVM 库，版本与 :app 逐字一致，不新增版本轴）
             implementation("com.google.zxing:core:3.5.3")
+            // P1-3b：组牌器首字母排序（DeckBuilderModel 迁入后要用）。pinyin4j 纯 Java、无 Android 依赖，
+            // 版本与 :app 逐字一致（2.5.1），不新增版本轴。
+            implementation("com.belerweb:pinyin4j:2.5.1")
             // DataStore 偏好设置核心：缓存落点由 PlatformEnv 提供文件路径。
             // 版本与 :app 一致（1.1.1），不新增版本轴。
             implementation("androidx.datastore:datastore-core:1.1.1")

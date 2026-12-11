@@ -111,7 +111,7 @@ class ChallengeSummaryTest {
 
     @Test
     fun `readonly view model rejects edit mutators but allows share code`() {
-        val src = File("src/main/java/com/gigi/tcg/ui/screens/deckbuilder/DeckBuilderViewModel.kt").readText()
+        val src = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/deckbuilder/DeckBuilderViewModel.kt").readText()
         listOf(
             "fun importCode(",
             "fun clear()",
@@ -133,6 +133,8 @@ class ChallengeSummaryTest {
         )
         assertFalse("只读 init 不得读本地草稿", src.substringAfter("val seed = readOnlySeed").substringBefore("} else {")
             .contains("deckDraftStore.load()"))
-        assertTrue("只读 factory 必须存在", src.contains("fun readOnlyFactory("))
+        // P1-3b：readOnlyFactory 随 Application 依赖移回 :app，两处源码合起来看（判据不变）
+        val factorySrc = File("../app/src/main/java/com/gigi/tcg/ui/screens/deckbuilder/DeckBuilderViewModelFactories.kt").readText()
+        assertTrue("只读 factory 必须存在", (src + factorySrc).contains("readOnlyFactory("))
     }
 }

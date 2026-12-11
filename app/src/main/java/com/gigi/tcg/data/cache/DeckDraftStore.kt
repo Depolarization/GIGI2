@@ -8,6 +8,7 @@
 package com.gigi.tcg.data.cache
 
 import android.content.Context
+import com.gigi.tcg.di.DeckDraftPort
 import com.gigi.tcg.domain.deck.DeckDraft
 
 /** id 列表 → 英文逗号串；空列表为空串。顺序与重复原样保留（角色顺序、行动牌张数都靠它） */
@@ -27,19 +28,20 @@ internal fun parseIdList(raw: String?): List<Int> {
     return ids
 }
 
-class DeckDraftStore(context: Context) {
+// P1-3b：实现 :shared 的 DeckDraftPort —— 组牌器 VM 已迁 shared，只认端口不认具体类。
+class DeckDraftStore(context: Context) : DeckDraftPort {
 
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
 
     /** 读取草稿；没有记录或内容损坏时为空草稿（不返回 null） */
-    fun load(): DeckDraft = DeckDraft(
+    override fun load(): DeckDraft = DeckDraft(
         roleIds = parseIdList(readRaw(KEY_ROLE_IDS)),
         actionIds = parseIdList(readRaw(KEY_ACTION_IDS)),
     )
 
     /** 落盘草稿（每次变化即调用）；空草稿写成空串，读回即空列表 */
-    fun save(draft: DeckDraft) {
+    override fun save(draft: DeckDraft) {
         prefs.edit()
             .putString(KEY_ROLE_IDS, encodeIdList(draft.roleIds))
             .putString(KEY_ACTION_IDS, encodeIdList(draft.actionIds))

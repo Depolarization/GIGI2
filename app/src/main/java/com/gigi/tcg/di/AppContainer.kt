@@ -82,7 +82,7 @@ internal fun planAccountRefresh(
 class AppContainer(private val appContext: Context) : GigiContainer {
     /** 应用级作用域：导出等「离开页面也要跑完」的动作挂这里，不随 Composable 销毁取消 */
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val json: Json = Json {
+    override val json: Json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
         explicitNulls = false
@@ -260,7 +260,7 @@ class AppContainer(private val appContext: Context) : GigiContainer {
     val cardsquareDiskCache: CardsquareDiskCache by lazy { CardsquareDiskCache(appContext) }
 
     /** 组牌草稿：只存卡牌 id，不含账户数据，因此不随退出登录清除 */
-    val deckDraftStore: DeckDraftStore by lazy { DeckDraftStore(appContext) }
+    override val deckDraftStore: DeckDraftStore by lazy { DeckDraftStore(appContext) }
 
     val cardsquareRepository: CardsquareRepository by lazy {
         CardsquareRepository(
@@ -298,6 +298,23 @@ class AppContainer(private val appContext: Context) : GigiContainer {
             appVersionCode = BuildConfig.VERSION_CODE,
         )
     }
+    // ===== P1-3b：迁到 :shared 的 VM 所需端口的装配点 =====
+    // 全部 by lazy + 纯转发（实现见 AndroidPorts.kt）：VM 只认这些接口，Application/Context 不出 app。
+
+    override val cardsquare: CardsquarePort by lazy { CardsquarePortAdapter(cardsquareRepository) }
+
+    override val imageSaver: ImageSaverPort by lazy { AndroidImageSaverPort(appContext) }
+
+    override val qrAlbum: QrAlbumPort by lazy { AndroidQrAlbumPort(appContext) }
+
+    override val updateCheck: UpdateCheckPort by lazy { AndroidUpdateCheckPort(updateChecker) }
+
+    override val bugReport: BugReportPort by lazy { AndroidBugReportPort(bugReporter, appContext) }
+
+    override val announcementReads: AnnouncementReadStore by lazy { announcementReadStore(appContext) }
+
+    /** 关于页公告的版本过滤口径 = 安装包的版本名（与 UpdateChecker 同一来源） */
+    override val appVersionName: String = BuildConfig.VERSION_NAME
 }
 
 /** 续命端口真身：激活账户不出索引/无激活态时不动网络，直接 false；

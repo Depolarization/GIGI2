@@ -42,8 +42,6 @@ class CardsquareRepository(
     private val json: Json,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) {
-    /** 一次目录读取的结果；stale = true 表示网络失败、返回的是磁盘上的旧数据（界面据此提示） */
-    data class Catalog<T>(val data: T, val stale: Boolean = false)
 
     /** 固定键目录（commonConf / roles）的内存层；actions 条目多、要按 LRU 淘汰，另走 [actionMemory] */
     private val memory = TtlCache(now)
@@ -211,13 +209,13 @@ class CardsquareRepository(
         const val ROLES_KEY: String = "gigi:public:cardsquare:roles:v1"
 
         /** decode 的 filter_type：服务端未剔除任何牌 */
-        const val FILTER_TYPE_DEFAULT: String = "FT_DEFAULT"
+        const val FILTER_TYPE_DEFAULT: String = CardsquareFilterTypes.DEFAULT
 
         /** decode 的 filter_type：已剔除失效的卡牌（未知 id 为静默剔除，不置此标记） */
-        const val FILTER_TYPE_INVALID_ITEM: String = "FT_INVALID_ITEM"
+        const val FILTER_TYPE_INVALID_ITEM: String = CardsquareFilterTypes.INVALID_ITEM
 
         /** decode 的 filter_type：已剔除与角色不匹配的天赋 / 共鸣 */
-        const val FILTER_TYPE_INVALID_GROUP: String = "FT_INVALID_GROUP"
+        const val FILTER_TYPE_INVALID_GROUP: String = CardsquareFilterTypes.INVALID_GROUP
 
         /** 磁盘上不属于行动牌条目的键：[evictDiskActionsOverflow] 靠它区分固定键与角色组合键 */
         private val FIXED_DISK_KEYS = setOf(CONF_KEY, ROLES_KEY)

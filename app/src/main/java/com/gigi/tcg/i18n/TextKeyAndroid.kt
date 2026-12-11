@@ -38,6 +38,9 @@ internal object TextKeyAndroid {
         TextKeys.CARD_TYPE_EVENT -> R.string.card_type_event
         TextKeys.ERROR_CARD_FETCH_FAILED -> R.string.error_card_fetch_failed
 
+        TextKeys.EXPORT_DIR_QR -> R.string.export_dir_qr
+        TextKeys.EXPORT_DIR_SKILL_ICON -> R.string.export_dir_skill_icon
+
         else -> null
     }
 }

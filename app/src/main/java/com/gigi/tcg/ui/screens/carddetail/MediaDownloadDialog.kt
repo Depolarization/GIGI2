@@ -66,7 +66,7 @@ internal fun MediaDownloadDialog(
         ) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(
-                    text = stringResource(state.titleRes),
+                    text = stringResource(downloadLabelRes(state.titleKey)),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -129,7 +129,7 @@ internal fun MediaDownloadDialog(
                                 ),
                                 label = {
                                     Text(
-                                        text = stringResource(item.labelRes),
+                                        text = stringResource(downloadLabelRes(item.labelKey)),
                                         maxLines = 1,
                                     )
                                 },

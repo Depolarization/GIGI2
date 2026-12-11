@@ -13,38 +13,30 @@
 // 登录成功这一刻静默删除相册里最后保存的那张二维码（自动换码/取消/无角色都不删），
 // 删除判定收敛为纯函数 shouldDeleteSavedQr（QrSaveTargetTest 钉死）。
 // V27-E：二维码 PNG 落盘 Pictures/GIGI/二维码/（不带 UID）编排在本 VM（saveQrToAlbum），
-// 位图仍由状态机持有、UI 只读取；换码/离开页面的位图释放见 retiredQrBitmap / onCleared。
+// 位图仍由状态机持有、UI 只读取。
+//
+// P1-3b：本 VM 迁入 :shared ——
+// - Android 的 Bitmap / Uri / Environment / contentResolver 全部进 QrAlbumPort（实现在 :app）；
+// - 位图编码 encodeQrBitmap 改 expect/actual（android 走 Bitmap，desktop 走 Skia 画点）；
+// - 目录名 / 文件名前缀走 TextKeys（app 侧映射回真 R.string，文案一字未改）；
+// - 🔴 授权偏离：**放弃 Android 显式 Bitmap.recycle()**（retiredQrBitmap 回收链整体删除），
+//   改由 GC 回收；仅峰值内存略高（见探针 .task/progress/P1-3b.md）。
+// - QrSaveTarget / qrSaveTarget() 留在 :app（QrSaveTargetTest 仍测它们），VM 只沿用其中的口径值。
 
 package com.gigi.tcg.ui.login
 
-import android.app.Application
-import android.graphics.Bitmap
-import android.net.Uri
-import android.os.Environment
-import android.util.Log
-import androidx.annotation.StringRes
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewModelScope
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import com.gigi.tcg.GigiApp
-import com.gigi.tcg.R
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.gigi.tcg.data.ServerId
 import com.gigi.tcg.data.auth.AuthFinalizeResult
 import com.gigi.tcg.data.auth.AuthManager
 import com.gigi.tcg.data.auth.QrCreateException
 import com.gigi.tcg.data.auth.QrSession
-import com.gigi.tcg.di.AppContainer
-import com.gigi.tcg.i18n.LocaleStrings
-import com.gigi.tcg.ui.dialogs.cardcover.CardImageSaver
-import com.gigi.tcg.ui.dialogs.cardcover.EXPORT_DIR_QR
-import com.gigi.tcg.ui.dialogs.cardcover.GIGI_ALBUM_NAME
-import com.gigi.tcg.ui.dialogs.cardcover.buildAlbumRelativePath
+import com.gigi.tcg.di.GigiContainer
+import com.gigi.tcg.i18n.TextKeys
+import com.gigi.tcg.platform.GigiLog
 import com.gigi.tcg.ui.dialogs.cardcover.exportDateText
-import com.gigi.tcg.ui.dialogs.cardcover.exportDirName
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -54,34 +46,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/**
- * 二维码落盘目标（V27 冻结契约，纯值便于 JVM 单测钉死，见 QrSaveTargetTest）：
- * - 位置 = Pictures/GIGI/<export_dir_qr>/，二维码是临时图，按任务契约**不带 UID 一级**；
- * - 文件名前缀 = R.string.login_qr_title 的本地化文案（实测产物 `扫码登录_2026-09-27.png`；
- *   添加账户分支顶栏标题虽为「添加账户」，落盘前缀仍按此口径，保持历史文件名不变）；
- * - PNG 强制：黑白码走 JPEG 会压出噪点、影响扫码（历史决策，不得改回 JPEG）。
- */
-internal data class QrSaveTarget(
-    @StringRes val dirRes: Int,
-    @StringRes val fileNamePrefixRes: Int,
-    val format: Bitmap.CompressFormat,
-)
-
-internal fun qrSaveTarget(): QrSaveTarget = QrSaveTarget(
-    dirRes = EXPORT_DIR_QR,
-    fileNamePrefixRes = R.string.login_qr_title,
-    format = Bitmap.CompressFormat.PNG,
-)
-
 /** 保存文件名主干 = 前缀_日期（前缀/日期由 UI 侧解析本地化后注入，纯拼接便于单测） */
-internal fun qrSaveBaseName(prefix: String, dateText: String): String = "${prefix}_$dateText"
+fun qrSaveBaseName(prefix: String, dateText: String): String = "${prefix}_$dateText"
 
 /** 二维码生命周期事件：已保存相册二维码「删不删」的唯一决策输入 */
-internal enum class QrLifecycleEvent {
+enum class QrLifecycleEvent {
     /** 扫码登录成功 → 删 */
     LoginSucceeded,
 
-    /** 过期/超时/手动重新生成自动换码 → 保留（新一轮保存会覆盖 lastSavedQrUri） */
+    /** 过期/超时/手动重新生成自动换码 → 保留（新一轮保存会覆盖 lastSavedQrHandle） */
     Refreshed,
 
     /** 退出/取消添加账户 → 保留（用户没登录，图是他主动存的） */
@@ -91,7 +64,7 @@ internal enum class QrLifecycleEvent {
     NoRole,
 }
 
-internal fun shouldDeleteSavedQr(event: QrLifecycleEvent): Boolean =
+fun shouldDeleteSavedQr(event: QrLifecycleEvent): Boolean =
     event == QrLifecycleEvent.LoginSucceeded
 
 /**
@@ -104,19 +77,15 @@ internal fun shouldDeleteSavedQr(event: QrLifecycleEvent): Boolean =
  *（该入口已撤销，再给这个建议等于把用户指向一个不存在的按钮）。
  * 🔴 判据只有一个：AuthFinalizeResult.NoRole —— 本函数不读它的字段（数据完整性保留在数据层）。
  */
-internal fun noRoleNotice(): String = LocaleStrings.getOrDefault(
-    R.string.login_no_role_none_notice,
-    "该米游社账号未绑定任何原神角色，请先在米游社「我的角色」中绑定后再试",
-)
+fun noRoleNotice(): String = TextKeys.text(TextKeys.LOGIN_NO_ROLE_NOTICE)
 
 /**
  * 部分成功提示（V34 多选）：已保存 N 个账户 / M 个失败 / 首个失败原因，展示在角色选择
  * 对话框上（纯函数便于 JVM 单测钉死；候选此时只列失败项，用户直接补登）。
  */
-internal fun partialFailNotice(savedCount: Int, failedCount: Int, firstReason: String): String =
-    LocaleStrings.getOrDefault(
-        R.string.login_choose_role_partial,
-        "已保存 %1\$d 个账户，%2\$d 个失败：%3\$s",
+fun partialFailNotice(savedCount: Int, failedCount: Int, firstReason: String): String =
+    TextKeys.text(
+        TextKeys.LOGIN_CHOOSE_ROLE_PARTIAL,
         savedCount,
         failedCount,
         firstReason,
@@ -124,8 +93,7 @@ internal fun partialFailNotice(savedCount: Int, failedCount: Int, firstReason: S
 
 /**
  * 保存动作回执：Success 带相册相对路径（Toast 文案参数）；Failure 已含本地化文案。
- * 与 public 的 [LoginViewModel.saveQrToAlbum] 配套，故同为 public（internal 会被「public 函数
- * 暴露 internal 类型」挡下）。
+ * 与 public 的 [LoginViewModel.saveQrToAlbum] 配套，故同为 public。
  */
 sealed interface QrSaveOutcome {
     data class Success(val albumPath: String) : QrSaveOutcome
@@ -180,11 +148,10 @@ sealed interface LoginUiState {
 }
 
 class LoginViewModel(
-    app: Application,
+    private val container: GigiContainer,
     private val addAccount: Boolean = false,
-) : AndroidViewModel(app) {
+) : ViewModel() {
 
-    private val container: AppContainer = (app as GigiApp).container
     private val authManager: AuthManager = container.authManager
 
     private val _uiState = MutableStateFlow<LoginUiState>(LoginUiState.Checking())
@@ -204,15 +171,8 @@ class LoginViewModel(
     private var qrJob: Job? = null
     private var finalizeJob: Job? = null
 
-    /** 相册里最后保存的那张二维码的 uri（UI 保存成功后的回执）：只在登录成功这一刻删，换码/取消不动 */
-    private var lastSavedQrUri: Uri? = null
-
-    /**
-     * 已退役、待回收的二维码位图：状态离开 Qr 时只收引用不立即 recycle（当帧渲染树可能还在用），
-     * 推迟到「下一张新码就绪」（中间隔了整轮 createQrLogin 网络往返，旧图早已离开组合）
-     * 或 onCleared 才真正回收，避免 560×560 ARGB（约 1.2MB）随换码累积泄漏。
-     */
-    private var retiredQrBitmap: Bitmap? = null
+    /** 相册里最后保存的那张二维码的入库句柄（UI 保存成功后的回执）：只在登录成功这一刻删，换码/取消不动 */
+    private var lastSavedQrHandle: String? = null
 
     /** LoginPage.tsx runSeqRef 语义：旧流程的迟到回调用 generation 判弃 */
     private var generation = 0
@@ -241,46 +201,43 @@ class LoginViewModel(
     /** Failed 态"重新生成二维码"按钮（对齐 LoginPage 的 error 分支） */
     fun retry() = startQr()
 
-    /** 保存按钮落盘成功的回执；uri 为空（API 24-28 无 MediaStore 条目）则无从删除，忽略 */
-    fun onQrSaved(uri: Uri?) {
-        if (uri != null) lastSavedQrUri = uri
+    /** 保存按钮落盘成功的回执；句柄为空（API 24-28 无 MediaStore 条目）则无从删除，忽略 */
+    fun onQrSaved(handle: String?) {
+        if (handle != null) lastSavedQrHandle = handle
     }
 
     /**
-     * 保存当前展示的二维码到相册（V27-E：目标/前缀/PNG 口径见 qrSaveTarget，不带 UID 一级）。
-     * 位图沿用状态机持有的同一实例，不重新编码、不 recycle（回收会砸掉正在显示的二维码）。
+     * 保存当前展示的二维码到相册（V27-E：目标/前缀/PNG 口径见 :app 的 qrSaveTarget，不带 UID 一级）。
+     * 位图沿用状态机持有的同一实例，不重新编码、不回收（回收会砸掉正在显示的二维码）。
      * 挂在 UI 的 rememberCoroutineScope 上执行：离开页面即取消，不把半份保存状态挂在
      * viewModelScope（LoggedIn 后 AppGate 会 cancel 掉本 VM 的 viewModelScope 任务）。
      */
     suspend fun saveQrToAlbum(): QrSaveOutcome {
         val qr = _uiState.value as? LoginUiState.Qr
-            ?: return QrSaveOutcome.Failure(LocaleStrings.get(R.string.toast_save_failed))
+            ?: return QrSaveOutcome.Failure(TextKeys.text(TextKeys.TOAST_SAVE_FAILED))
         // 防重入：UI 已按 qrSaving 禁用，这里兜住竞态
         if (!_qrSaving.compareAndSet(expect = false, update = true)) {
-            return QrSaveOutcome.Failure(LocaleStrings.get(R.string.toast_save_failed))
+            return QrSaveOutcome.Failure(TextKeys.text(TextKeys.TOAST_SAVE_FAILED))
         }
         return try {
-            val target = qrSaveTarget()
-            val dir = exportDirName(target.dirRes)
+            // 口径与 app 的 qrSaveTarget() 一致：Pictures/GIGI/二维码/扫码登录_yyyy-MM-dd.png（PNG 强制）
+            val dir = TextKeys.text(TextKeys.EXPORT_DIR_QR)
             try {
-                val uri = CardImageSaver(getApplication()).saveBitmap(
-                    bitmap = qr.payload.asAndroidBitmap(),
+                val handle = container.qrAlbum.saveQrPng(
+                    payload = qr.payload,
                     // 前缀 = login_qr_title 本地化文案（文件名口径见 QrSaveTarget 注释）
                     baseName = qrSaveBaseName(
-                        LocaleStrings.get(target.fileNamePrefixRes),
+                        TextKeys.text(TextKeys.LOGIN_QR_TITLE),
                         exportDateText(),
                     ),
-                    format = target.format,
                     subDir = dir,
                 )
-                onQrSaved(uri)
-                QrSaveOutcome.Success(
-                    buildAlbumRelativePath(Environment.DIRECTORY_PICTURES, GIGI_ALBUM_NAME, dir),
-                )
+                onQrSaved(handle)
+                QrSaveOutcome.Success(container.qrAlbum.albumRelativePath(dir))
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (e: Exception) {
-                QrSaveOutcome.Failure(e.message ?: LocaleStrings.get(R.string.toast_save_failed))
+                QrSaveOutcome.Failure(e.message ?: TextKeys.text(TextKeys.TOAST_SAVE_FAILED))
             }
         } finally {
             _qrSaving.value = false
@@ -298,7 +255,6 @@ class LoginViewModel(
         finalizeJob = null
         // 重新来过的码作废旧凭据：ChooseRole 待决态随之作废（提示语保留与否由调用方决定）
         pendingCookies = null
-        retireQrBitmap() // 上一轮的码退役，新码就绪/VM 销毁时回收
         _uiState.value = LoginUiState.Checking()
         startQr()
     }
@@ -310,7 +266,6 @@ class LoginViewModel(
         qrJob = null
         finalizeJob = null
         pendingCookies = null
-        retireQrBitmap()
         // 取消添加账户（及首登离开清理）都不动已保存的二维码：登录成功那刻已删过
         onQrLifecycleEvent(QrLifecycleEvent.Cancelled)
         _uiState.value = LoginUiState.Checking()
@@ -320,7 +275,6 @@ class LoginViewModel(
         val gen = ++generation
         qrJob?.cancel()
         finalizeJob?.cancel()
-        retireQrBitmap()
         qrJob = viewModelScope.launch {
             _uiState.value = LoginUiState.Checking(notice = _uiState.value.notice)
             try {
@@ -329,10 +283,8 @@ class LoginViewModel(
                 val bitmap = try {
                     encodeQrBitmap(created.url)
                 } catch (e: Exception) {
-                    throw IOException(LocaleStrings.get(R.string.error_qr_failed))
+                    throw IOException(TextKeys.text(TextKeys.ERROR_QR_FAILED))
                 }
-                // 旧退役图此刻已离开组合一整个网络往返（新帧早已按 Checking 渲染），可安全回收
-                recycleRetiredQrBitmap()
                 _uiState.value = LoginUiState.Qr(
                     payload = bitmap,
                     phase = QrPhase.Waiting,
@@ -344,7 +296,7 @@ class LoginViewModel(
             } catch (e: Exception) {
                 if (gen == generation) {
                     // 只记类别与 message：二维码 url / cookie / deviceId 一律不入日志
-                    Log.w(QR_LOG_TAG, "createQrLogin 失败：${e.javaClass.name}: ${e.message}")
+                    GigiLog.w(QR_LOG_TAG, "createQrLogin 失败：${e.javaClass.name}: ${e.message}")
                     _uiState.value = LoginUiState.Failed(qrFailureMessage(e))
                 }
             }
@@ -354,9 +306,9 @@ class LoginViewModel(
     /** 失败文案分流：网络类（AuthManager 重试已耗尽）给统一指引；业务类透出米哈游原始 message */
     private fun qrFailureMessage(e: Exception): String =
         if (e is QrCreateException && e.isNetwork) {
-            LocaleStrings.get(R.string.error_network_unstable)
+            TextKeys.text(TextKeys.ERROR_NETWORK_UNSTABLE)
         } else {
-            e.message ?: LocaleStrings.get(R.string.error_qr_failed)
+            e.message ?: TextKeys.text(TextKeys.ERROR_QR_FAILED)
         }
 
     private suspend fun poll(gen: Int, created: QrSession.Created, deadline: Long) {
@@ -399,7 +351,6 @@ class LoginViewModel(
      * - NoRole：凭据未写入（AuthManager 保证）、不切登录态，提示后继续 QR 流程（设计 §3.3）。
      */
     private suspend fun finalize(cookies: List<String>) {
-        retireQrBitmap() // 确认后码已失效，展示使命结束，进入回收链
         _uiState.value = LoginUiState.Finalizing()
         try {
             val result = authManager.finalize(cookies)
@@ -429,7 +380,7 @@ class LoginViewModel(
         } catch (e: Exception) {
             // 失败出口清掉暂存凭据：ChooseRole 不可能在 Failed 态存活（防御性清理）
             pendingCookies = null
-            _uiState.value = LoginUiState.Failed(e.message ?: LocaleStrings.get(R.string.error_login_retry))
+            _uiState.value = LoginUiState.Failed(e.message ?: TextKeys.text(TextKeys.ERROR_LOGIN_RETRY))
         }
     }
 
@@ -472,7 +423,6 @@ class LoginViewModel(
         cookies: List<String>,
         roles: List<AuthFinalizeResult.BoundRole>,
     ) {
-        retireQrBitmap() // 确认后码已失效，展示使命结束，进入回收链
         _uiState.value = LoginUiState.Finalizing()
         val succeeded = mutableListOf<AuthFinalizeResult.Success>()
         val failures = mutableListOf<Pair<AuthFinalizeResult.BoundRole, String>>()
@@ -489,14 +439,14 @@ class LoginViewModel(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (e: Exception) {
-                failures += role to (e.message ?: LocaleStrings.get(R.string.error_login_retry))
+                failures += role to (e.message ?: TextKeys.text(TextKeys.ERROR_LOGIN_RETRY))
             }
         }
         when {
             succeeded.isEmpty() -> {
                 pendingCookies = null
                 _uiState.value = LoginUiState.Failed(
-                    failures.firstOrNull()?.second ?: LocaleStrings.get(R.string.error_login_retry),
+                    failures.firstOrNull()?.second ?: TextKeys.text(TextKeys.ERROR_LOGIN_RETRY),
                 )
             }
             failures.isEmpty() -> {
@@ -537,42 +487,14 @@ class LoginViewModel(
 
     /**
      * 登录成功后的相册清理：只删最后保存的那一张，先清状态避免重复删。
-     * 🔴 静默容错 —— 走 IO 协程且吞掉一切异常，删图失败绝不影响登录流程
-     *（viewModelScope 在 LoggedIn 后不被 cancel() 取消，本协程能跑完）。
+     * 🔴 静默容错 —— 走 IO 协程且吞掉一切异常（实现侧保证），删图失败绝不影响登录流程。
      */
     private fun deleteSavedQrImage() {
-        val uri = lastSavedQrUri ?: return
-        lastSavedQrUri = null
+        val handle = lastSavedQrHandle ?: return
+        lastSavedQrHandle = null
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                getApplication<Application>().contentResolver.delete(uri, null, null)
-            } catch (e: Exception) {
-                Log.w(QR_LOG_TAG, "删除已保存二维码失败：${e.javaClass.name}: ${e.message}")
-            }
+            container.qrAlbum.deleteSavedQr(handle)
         }
-    }
-
-    /**
-     * Qr→非 Qr 切换时退役当前位图：只收集引用、不回收（当帧渲染树可能仍在引用它）。
-     * 不变式：retiredQrBitmap 非空时状态必不在 Qr（新 Qr 上屏前必先回收旧退役图），
-     * 故此处不会覆盖掉未回收的引用。
-     */
-    private fun retireQrBitmap() {
-        val current = _uiState.value as? LoginUiState.Qr ?: return
-        retiredQrBitmap = current.payload.asAndroidBitmap()
-    }
-
-    private fun recycleRetiredQrBitmap() {
-        retiredQrBitmap?.takeIf { !it.isRecycled }?.recycle()
-        retiredQrBitmap = null
-    }
-
-    override fun onCleared() {
-        // VM 销毁（Activity 结束）时组合必已离开：兜底释放最后一张在架位图与退役位图
-        (_uiState.value as? LoginUiState.Qr)?.payload?.asAndroidBitmap()
-            ?.takeIf { !it.isRecycled }?.recycle()
-        recycleRetiredQrBitmap()
-        super.onCleared()
     }
 
     private fun setPhase(phase: QrPhase) {
@@ -583,33 +505,6 @@ class LoginViewModel(
     }
 
     companion object {
-        fun factory(app: Application, addAccount: Boolean = false): ViewModelProvider.Factory =
-            object : ViewModelProvider.AndroidViewModelFactory(app) {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    LoginViewModel(app, addAccount) as T
-            }
+        // P1-3b：Android 工厂在 :app（LoginViewModelFactories.kt）。
     }
-}
-
-/** ZXing 编码：URL → BitMatrix → ImageBitmap（黑白，整数模块渲染） */
-internal fun encodeQrBitmap(text: String, size: Int = 560): ImageBitmap {
-    val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
-        text,
-        com.google.zxing.BarcodeFormat.QR_CODE,
-        size,
-        size,
-        mapOf(com.google.zxing.EncodeHintType.MARGIN to 1),
-    )
-    val pixels = IntArray(matrix.width * matrix.height)
-    var i = 0
-    for (y in 0 until matrix.height) {
-        for (x in 0 until matrix.width) {
-            pixels[i++] = if (matrix.get(x, y)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
-        }
-    }
-    val bitmap = android.graphics.Bitmap.createBitmap(
-        pixels, matrix.width, matrix.height, android.graphics.Bitmap.Config.ARGB_8888,
-    )
-    return bitmap.asImageBitmap()
 }

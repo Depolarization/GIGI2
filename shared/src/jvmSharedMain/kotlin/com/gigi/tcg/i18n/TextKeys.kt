@@ -44,6 +44,10 @@ object TextKeys {
     const val CARD_TYPE_EVENT = -1307
     const val ERROR_CARD_FETCH_FAILED = -1308
 
+    // ===== 相册目录名（落盘子目录，随语言变化；P1-3b 起 VM 侧要用） =====
+    const val EXPORT_DIR_QR = -1401
+    const val EXPORT_DIR_SKILL_ICON = -1402
+
     /**
      * 简中原文（与 app `values/strings.xml` 逐字一致）。
      * 平台解析器缺席或未映射时由 [LocaleStrings.getOrDefault] 回落，保证桌面侧不出现空串/哨兵。
@@ -71,6 +75,8 @@ object TextKeys {
         CARD_TYPE_ASSIST to "支援牌",
         CARD_TYPE_EVENT to "事件牌",
         ERROR_CARD_FETCH_FAILED to "卡牌信息获取失败: %1\$s",
+        EXPORT_DIR_QR to "二维码",
+        EXPORT_DIR_SKILL_ICON to "技能图标",
     )
 
     /** 取文案：平台解析器优先，取不到回落简中原文（键漏登记时返回空串并保持不崩） */

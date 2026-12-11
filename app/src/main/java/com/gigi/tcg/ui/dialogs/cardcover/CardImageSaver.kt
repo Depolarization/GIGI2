@@ -95,14 +95,6 @@ internal fun buildAlbumRelativePath(
     }
 }
 
-/**
- * 导出文件名用的日期后缀：yyyy-MM-dd（本地时区，如 2026-09-27）。
- * SimpleDateFormat 非线程安全，故每次调用新建（同 domain/Format.kt 惯例）；导出跑在 Default/IO 线程池。
- *
- * @param nowMillis 「当前时刻」，默认取系统时间；显式注入供单测固定日期。
- */
-internal fun exportDateText(nowMillis: Long = System.currentTimeMillis()): String =
-    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMillis))
 
 /**
  * 相册相对路径：父目录走系统 API（Environment.DIRECTORY_PICTURES，不写字面量），子目录是应用自有命名。
@@ -166,22 +158,6 @@ internal fun coverFileName(name: String, extension: String): String {
     return "$cleaned.$extension"
 }
 
-/**
- * 技能图标按 URL 后缀定扩展名（报告 §7.2：jpg/png，缺省 png）。
- * 忽略 query / fragment；jpeg 归一成 jpg；其余（webp/无后缀）一律按 png。
- */
-internal fun imageExtensionFromUrl(url: String): String {
-    val path = url.substringBefore('?').substringBefore('#')
-    return when (path.substringAfterLast('.', "").lowercase()) {
-        "jpg", "jpeg" -> "jpg"
-        "png" -> "png"
-        else -> "png"
-    }
-}
-
-/** 扩展名 → MIME（与 [imageExtensionFromUrl] 配对，保证 MediaStore 元数据与文件一致） */
-internal fun imageMimeType(extension: String): String =
-    if (extension == "jpg") "image/jpeg" else "image/png"
 
 class CardImageSaver(private val context: Context) {
 

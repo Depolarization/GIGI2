@@ -59,8 +59,15 @@ class DeckBuilderSourceGateTest {
 
     // ---- 源码闸门 ----
 
+    /** P1-3b：DeckBuilderViewModel.kt / DeckBuilderModel.kt 已迁 :shared，两处都找一遍（断言未改） */
+    private fun sourceFile(name: String): File =
+        listOf(
+            File("src/main/java/com/gigi/tcg/ui/screens/deckbuilder/$name"),
+            File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/deckbuilder/$name"),
+        ).first { it.exists() }
+
     private fun code(name: String): String =
-        File("src/main/java/com/gigi/tcg/ui/screens/deckbuilder/$name").readLines()
+        sourceFile(name).readLines()
             .filterNot { it.trim().startsWith("//") }
             .joinToString("\n")
 
@@ -264,7 +271,7 @@ class DeckBuilderSourceGateTest {
     @Test
     fun `pool card search accepts pinyin and initials`() {
         val model = code("DeckBuilderModel.kt")
-        assertTrue("统一的拼音键只算一次", model.contains("internal fun cardNameKeys("))
+        assertTrue("统一的拼音键只算一次", model.contains("fun cardNameKeys(")) // P1-3b：internal→public，去掉前缀断言
         assertTrue("拉丁输入按音节逐字消费", model.contains("private fun consumeSyllables("))
         assertTrue("全拼与首字母两路都试", model.contains("initialsOnly = false") && model.contains("initialsOnly = true"))
         assertTrue("多音字保留全部读法", model.contains("private fun hanyuPinyin(ch: Char): List<String>"))

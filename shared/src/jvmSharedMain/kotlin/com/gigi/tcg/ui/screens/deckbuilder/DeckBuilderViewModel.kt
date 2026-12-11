@@ -1,18 +1,14 @@
 // 组牌器 ViewModel（V57）：草稿 + 已知卡牌资料 + 一次性提示。
-// 模式照 MyViewModel：AndroidViewModel + companion factory，owner 是本路由的 NavBackStackEntry
+// 模式照 MyViewModel：容器注入 + 页面级 VM，owner 是本路由的 NavBackStackEntry
 // （跳去卡牌详情再返回是同一个返回栈条目 ⇒ 草稿与滚动位置不丢；进程被杀则从 DeckDraftStore 恢复）。
 // 状态用单个 data class：本页字段互相联动（导入 → 草稿与卡牌资料同时变），整体替换最不容易漏。
 // 一次性提示走 SharedFlow：Toast 是「最新一条顶掉上一条」语义（见 ToastController），不适合放进状态。
 
 package com.gigi.tcg.ui.screens.deckbuilder
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.gigi.tcg.GigiApp
-import com.gigi.tcg.di.AppContainer
+import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.domain.deck.DECK_ACTION_LIMIT
 import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.domain.deck.DeckHistory
@@ -41,9 +37,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** 卡池分段（V58）：角色池 / 行动牌池 */
-internal enum class PoolTab { Roles, Actions }
+enum class PoolTab { Roles, Actions }
 
-internal data class DeckBuilderUiState(
+data class DeckBuilderUiState(
     val draft: DeckDraft = DeckDraft(),
     /** 已知卡牌资料：roles / actions / decode 响应的并集，键是卡牌 id */
     val cards: Map<Int, DeckCard> = emptyMap(),
@@ -106,7 +102,7 @@ internal data class DeckBuilderUiState(
 }
 
 /** 一次性提示：只带语义，文案由 UI 层按当前语言取 */
-internal sealed interface DeckNotice {
+sealed interface DeckNotice {
     /** 导入成功；[filterType] 非 FT_DEFAULT 表示服务端剔除过卡牌，V61 起不再弹出任何文案 */
     data class Imported(
         val filterType: String?,
@@ -126,11 +122,10 @@ internal sealed interface DeckNotice {
 /** 多选筛选 chip 的 toggle：在集合里就移除，不在就加入 */
 private fun <T> Set<T>.toggled(value: T): Set<T> = if (value in this) this - value else this + value
 
-internal class DeckBuilderViewModel(
-    app: Application,
+class DeckBuilderViewModel(
+    private val container: GigiContainer,
     private val readOnlySeed: ReadOnlyDeckSeed? = null,
-) : AndroidViewModel(app) {
-    private val container: AppContainer = (app as GigiApp).container
+) : ViewModel() {
 
     private val readOnly: Boolean get() = readOnlySeed != null
 
@@ -190,7 +185,7 @@ internal class DeckBuilderViewModel(
     /** 公开图鉴频道树 → 名称索引 + 推出顺序 + 武器 / 阵营；失败只影响详情入口与默认排序的精度 */
     private suspend fun loadRoleWikiIndex() {
         try {
-            val wiki = container.repository.fetchCardWikiListCached()
+            val wiki = container.repo.fetchCardWikiListCached()
             val index = buildWikiIndex(wiki.list.orEmpty())
             if (index.nameToContentId.isNotEmpty()) {
                 _uiState.update {
@@ -217,7 +212,7 @@ internal class DeckBuilderViewModel(
         _uiState.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
-                val outcome = toImportOutcome(container.cardsquareRepository.decodeCode(code))
+                val outcome = toImportOutcome(container.cardsquare.decodeCode(code))
                 when (val result = outcome.result) {
                     is DeckImportResult.Ok -> {
                         mergeCards(outcome.cards)
@@ -466,7 +461,7 @@ internal class DeckBuilderViewModel(
         _uiState.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
-                val code = container.cardsquareRepository.encodeCode(
+                val code = container.cardsquare.encodeCode(
                     roleIds = draft.roleIds,
                     actionIds = sortActionIdsForShare(draft.actionIds),
                 )
@@ -491,7 +486,7 @@ internal class DeckBuilderViewModel(
         _uiState.update { it.copy(poolLoading = true, resolving = true, poolFailed = false, resolveFailed = false) }
         try {
             // 两步串行、各取各的先并入：第二步失败时角色牌至少已有卡面，不至于整副牌都是「未知卡牌」
-            val roles = container.cardsquareRepository.roles(force)
+            val roles = container.cardsquare.roles(force)
             // 🔴 角色目录与代次无关：即便角色在途中变了（本次 actions 会作废），角色全量目录也必须并入，
             // 否则先发起的 loadCatalog 被后发的 reload 顶掉时，角色池会永久为空（静态验收 Y4）。
             val roleCards = roles.data.roles.orEmpty().mapNotNull { it.toDeckCard() }
@@ -499,7 +494,7 @@ internal class DeckBuilderViewModel(
             _uiState.update { it.copy(rolePool = roleCards, roleStale = roles.stale) }
             warmCardNames(roleCards)
             val requested = _uiState.value.draft.roleIds
-            val actions = container.cardsquareRepository.actionCards(requested, force)
+            val actions = container.cardsquare.actionCards(requested, force)
             // 请求在途时用户改了角色 ⇒ 丢弃本次 actions（新的 reload 会写正确的池子并复位 resolving）
             if (generation != poolGeneration) return
             val actionCards = actions.data.actions.orEmpty().mapNotNull { it.toDeckCard() }
@@ -531,7 +526,7 @@ internal class DeckBuilderViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(poolLoading = true, poolFailed = false) }
             try {
-                val catalog = container.cardsquareRepository.actionCards(requestedRoleIds)
+                val catalog = container.cardsquare.actionCards(requestedRoleIds)
                 if (generation != poolGeneration) return@launch
                 val actionCards = catalog.data.actions.orEmpty().mapNotNull { it.toDeckCard() }
                 mergeCards(actionCards)
@@ -630,19 +625,6 @@ internal class DeckBuilderViewModel(
          */
         const val NOTICE_BUFFER: Int = 8
 
-        fun factory(app: Application): ViewModelProvider.Factory =
-            object : ViewModelProvider.AndroidViewModelFactory(app) {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    DeckBuilderViewModel(app) as T
-            }
-
-        /** V72：胜冠战绩只读态工厂；seed 不落盘、不读本地草稿 */
-        fun readOnlyFactory(app: Application, seed: ReadOnlyDeckSeed): ViewModelProvider.Factory =
-            object : ViewModelProvider.AndroidViewModelFactory(app) {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    DeckBuilderViewModel(app, seed) as T
-            }
+        // P1-3b：Android 工厂已随 Application 依赖移回 :app（DeckBuilderViewModelFactories.kt）。
     }
 }

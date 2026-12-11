@@ -2,11 +2,13 @@
 // 这里只做纯 Kotlin 的组合判定（无 Composable / 无 Context），单测直接锁死 §7.1 特例矩阵：
 // 普通+动态 → 两个选项；只有一种 → 一个选项（不渲染格式选择器）；两者皆无 → 不打开对话框。
 // 技能图标永远只有一个选项、没有动态版本。
+//
+// P1-3b：本文件迁入 :shared（CardDetailViewModel 依赖它）。文案字段由 `@StringRes Int` 改为
+// **字符串资源键**（如 "download_option_common"）——:shared 不能引用 R.string。
+// app 侧 UI 经 CardDownloadLabelRes.kt 的查表函数换回资源 id，文案一字未改。
 
 package com.gigi.tcg.ui.screens.carddetail
 
-import androidx.annotation.StringRes
-import com.gigi.tcg.R
 import com.gigi.tcg.data.model.CardBasicInfo
 import com.gigi.tcg.domain.CardSkill
 import com.gigi.tcg.ui.dialogs.cardcover.imageExtensionFromUrl
@@ -18,12 +20,22 @@ enum class DownloadDir { AlbumRoot, SkillIcon }
 /** 对话框预览形态：卡面 117×200（7:12），图标 96×96 */
 enum class DownloadPreview { Cover, Icon }
 
+/** 下载对话框 / 选项用到的字符串键（app 侧 CardDownloadLabelRes.kt 按它查 R.string） */
+object DownloadLabelKeys {
+    const val OPTION_COMMON: String = "download_option_common"
+    const val OPTION_DYNAMIC: String = "download_option_dynamic"
+    const val OPTION_ICON: String = "download_option_icon"
+    const val TITLE_COVER: String = "download_dialog_title_cover"
+    const val TITLE_ICON: String = "download_dialog_title_icon"
+}
+
 /**
  * 一个可保存的资源。options.size == 1 时对话框完全不渲染格式选择器（报告 §7 决策④）。
  * [dir] 默认相册根，保持报告里 4 字段的卡面形态；技能图标显式传 [DownloadDir.SkillIcon]。
  */
 data class DownloadOption(
-    @StringRes val labelRes: Int,
+    /** 字符串资源键（= app values/strings.xml 的 name，取值见 [DownloadLabelKeys]） */
+    val labelKey: String,
     val url: String,
     val extension: String,
     val mimeType: String,
@@ -32,7 +44,7 @@ data class DownloadOption(
 
 /** 打开中的下载对话框：预览 + （可选）格式选择 + 保存/取消 */
 data class DownloadDialogState(
-    @StringRes val titleRes: Int,
+    val titleKey: String,
     val previewUrl: String,
     val options: List<DownloadOption>,
     val preview: DownloadPreview = DownloadPreview.Cover,
@@ -43,10 +55,10 @@ object CardDownloads {
     /** 卡面选项：普通（common_img）在前、动态（gold_img）在后；空串视同缺失 */
     fun coverOptions(info: CardBasicInfo): List<DownloadOption> = buildList {
         info.commonImg?.takeIf { it.isNotBlank() }?.let { url ->
-            add(DownloadOption(R.string.download_option_common, url, "png", "image/png"))
+            add(DownloadOption(DownloadLabelKeys.OPTION_COMMON, url, "png", "image/png"))
         }
         info.goldImg?.takeIf { it.isNotBlank() }?.let { url ->
-            add(DownloadOption(R.string.download_option_dynamic, url, "gif", "image/gif"))
+            add(DownloadOption(DownloadLabelKeys.OPTION_DYNAMIC, url, "gif", "image/gif"))
         }
     }
 
@@ -55,7 +67,7 @@ object CardDownloads {
         val url = skill.iconUrl?.takeIf { it.isNotBlank() } ?: return null
         val extension = imageExtensionFromUrl(url)
         return DownloadOption(
-            labelRes = R.string.download_option_icon,
+            labelKey = DownloadLabelKeys.OPTION_ICON,
             url = url,
             extension = extension,
             mimeType = imageMimeType(extension),
@@ -68,7 +80,7 @@ object CardDownloads {
         val options = coverOptions(info)
         if (options.isEmpty()) return null
         return DownloadDialogState(
-            titleRes = R.string.download_dialog_title_cover,
+            titleKey = DownloadLabelKeys.TITLE_COVER,
             previewUrl = options.first().url,
             options = options,
             preview = DownloadPreview.Cover,
@@ -79,7 +91,7 @@ object CardDownloads {
     fun iconDialog(skill: CardSkill): DownloadDialogState? {
         val option = iconOption(skill) ?: return null
         return DownloadDialogState(
-            titleRes = R.string.download_dialog_title_icon,
+            titleKey = DownloadLabelKeys.TITLE_ICON,
             previewUrl = option.url,
             options = listOf(option),
             preview = DownloadPreview.Icon,

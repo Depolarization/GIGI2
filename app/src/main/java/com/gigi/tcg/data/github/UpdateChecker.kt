@@ -13,17 +13,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 
-/** 更新检查结果。source 用于排障：同样是「没更新」，镜像给的结论和 API 给的结论可信度不同 */
-data class UpdateCheckResult(
-    val hasUpdate: Boolean,
-    val latestVersionName: String?,
-    val latestVersionCode: Int?,
-    val releaseNotes: String?,
-    val downloadUrl: String?,
-    val source: String,
-    /** 清单里的 APK 摘要；下载完成后必须逐字节校验（镜像下载的前提） */
-    val sha256: String? = null,
-)
 
 class UpdateChecker(
     private val api: GitHubApi,

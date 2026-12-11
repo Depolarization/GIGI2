@@ -111,15 +111,6 @@ internal fun nextScheduleIndex(index: Int, count: Int): Int? =
 internal fun scheduleTitleAt(index: Int, schedules: List<GcgSchedule>, fallback: String): String =
     schedules.getOrNull(index)?.name?.takeIf { it.isNotBlank() } ?: fallback
 
-/** Sheet 展开时入队的旬：选中旬 + 可视前 3 行（去重、保持顺序）。 */
-internal fun challengePrefetchScheduleIds(
-    selectedIndex: Int,
-    schedules: List<GcgSchedule>,
-    visibleRows: Int = 3,
-): List<Int> = buildList {
-    schedules.getOrNull(selectedIndex)?.id?.let(::add)
-    schedules.take(visibleRows).forEach { schedule -> schedule.id?.let { if (it !in this) add(it) } }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
