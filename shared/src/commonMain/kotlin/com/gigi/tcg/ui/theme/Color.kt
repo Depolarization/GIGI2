@@ -1,3 +1,5 @@
+// P1-4a：本文件自 :app 迁入 :shared commonMain（包名不变）。原 `internal` 声明已改为 public——
+// internal 不跨 Gradle 模块可见，而 :app 仍在用这些色板/工具（卡牌详情、段位色、对比度单测）。
 package com.gigi.tcg.ui.theme
 
 import androidx.compose.material3.darkColorScheme
@@ -42,7 +44,7 @@ val LoseColorLight = Color(0xFFA74141)
  * 版本上 `Color(0x..u)`（UInt 重载）解分量是坏的（详见 SemanticContrastTest 的实测坑记录），
  * 所以这里统一先四舍五入回 8-bit Int 再算。
  */
-internal object ContrastUtils {
+object ContrastUtils {
 
     private fun linearize(channel255: Int): Double {
         val c = channel255 / 255.0
@@ -98,7 +100,7 @@ internal object ContrastUtils {
  * 大字/图标级（门槛 3.0:1）：primary/surface 6.12、onSurfaceVariant/surfaceContainerHighest 7.21、
  * outline/surface 4.33、error/surface 6.21。
  */
-internal val LightColors = lightColorScheme(
+val LightColors = lightColorScheme(
     primary = Color(0xFF6750A4),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFEADDFF),
@@ -171,7 +173,7 @@ internal val LightColors = lightColorScheme(
  * 大字/图标级（门槛 3.0:1）：primary/surface 10.91、onSurfaceVariant/surfaceContainerHighest 7.20、
  * outline/surface 5.87、error/surface 10.89。
  */
-internal val DarkColors = darkColorScheme(
+val DarkColors = darkColorScheme(
     primary = Color(0xFFD0BCFF),
     onPrimary = Color(0xFF381E72),
     primaryContainer = Color(0xFF4F378B),

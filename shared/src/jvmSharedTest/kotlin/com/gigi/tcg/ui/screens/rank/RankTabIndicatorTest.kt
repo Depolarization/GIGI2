@@ -15,7 +15,7 @@ import org.junit.Test
 class RankTabIndicatorTest {
 
     private val src: String by lazy {
-        val file = File("src/main/java/com/gigi/tcg/ui/screens/rank/RankRoute.kt")
+        val file = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/rank/RankRoute.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         file.readText()
     }

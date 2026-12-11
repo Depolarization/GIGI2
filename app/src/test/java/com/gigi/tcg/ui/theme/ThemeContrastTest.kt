@@ -258,10 +258,18 @@ class ThemeContrastTest {
      */
     @Test
     fun sourceGate_noDynamicColorSchemeAndSnackbarColorsExplicit() {
+        // P1-4a：Theme.kt / Color.kt 已迁 :shared（commonMain），GigiToast.kt 仍在 :app。
+        // 按「先 app、再 shared 的 commonMain / jvmSharedMain」依次找，断言口径不变。
         fun read(vararg parts: String): String {
-            val file = File(arrayOf("src", "main", "java", "com", "gigi", "tcg", *parts).joinToString("/"))
-            assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
-            return file.readText()
+            val rel = arrayOf("com", "gigi", "tcg", *parts).joinToString("/")
+            val candidates = listOf(
+                "src/main/java/$rel",
+                "../shared/src/commonMain/kotlin/$rel",
+                "../shared/src/jvmSharedMain/kotlin/$rel",
+            )
+            val file = candidates.map(::File).firstOrNull { it.exists() }
+            assertTrue("源码文件不存在: ${candidates.joinToString(" | ")}", file != null)
+            return file!!.readText()
         }
         val themeSrc = read("ui", "theme", "Theme.kt")
         val colorSrc = read("ui", "theme", "Color.kt")

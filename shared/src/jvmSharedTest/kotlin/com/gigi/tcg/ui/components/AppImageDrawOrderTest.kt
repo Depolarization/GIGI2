@@ -11,7 +11,7 @@ import org.junit.Test
 class AppImageDrawOrderTest {
 
     private val src: String by lazy {
-        val file = File("src/main/java/com/gigi/tcg/ui/components/AppImage.kt")
+        val file = File("src/androidMain/kotlin/com/gigi/tcg/ui/components/PlatformRemoteImage.android.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         file.readText()
     }
@@ -47,14 +47,14 @@ class AppImageDrawOrderTest {
         )
     }
 
-    /** 不变量 3：Success 分支体是 Unit，不再绘制（全工程只画那一次无条件绘制） */
+    /** 不变量 3：Success 分支不再绘制（P1-4a 起该分支只做相位映射，绘制全工程只那一次无条件绘制） */
     @Test
     fun successBranchDrawsNothing() {
         val successLine = src.lines().firstOrNull { it.trim().startsWith("is AsyncImagePainter.State.Success") }
         assertTrue("应存在 Success 分支行", successLine != null)
         assertTrue(
-            "Success 分支应为 -> Unit（占位叠加由无条件绘制承担）: ${successLine!!.trim()}",
-            successLine.trim().endsWith("-> Unit"),
+            "Success 分支不得再放 Image(（占位叠加由无条件绘制承担）: ${successLine!!.trim()}",
+            !successLine.contains("Image("),
         )
     }
 

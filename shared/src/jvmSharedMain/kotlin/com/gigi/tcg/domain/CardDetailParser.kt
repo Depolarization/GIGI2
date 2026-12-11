@@ -12,36 +12,8 @@ import com.gigi.tcg.data.model.EntryPageData
 import com.gigi.tcg.data.model.EntryPageModule
 import kotlinx.serialization.json.Json
 
-/** 卡牌元素：取自基础信息 attr「元素：」，决定元素骰底色与正文关键词颜色 */
-enum class CardElement {
-    Wind,
-    Water,
-    Fire,
-    Thunder,
-    Ice,
-    Rock,
-    Grass,
-    Physical,
-    Unknown,
-    ;
-
-    companion object {
-        fun fromName(value: String?): CardElement {
-            val text = value.orEmpty()
-            return when {
-                text.contains("风") -> Wind
-                text.contains("水") -> Water
-                text.contains("火") -> Fire
-                text.contains("雷") -> Thunder
-                text.contains("冰") -> Ice
-                text.contains("岩") -> Rock
-                text.contains("草") -> Grass
-                text.contains("物理") -> Physical
-                else -> Unknown
-            }
-        }
-    }
-}
+// CardElement / fromName 已迁到 commonMain（P1-4a：ui/theme/ElementColors.kt 进 commonMain 后要用），
+// 见 shared/src/commonMain/kotlin/com/gigi/tcg/domain/CardElement.kt。
 
 /** 费用类型：元素骰 / 无色骰 / 充能 / 中性（未知技能类型） */
 enum class CostKind { Element, Untyped, Energy, Neutral }

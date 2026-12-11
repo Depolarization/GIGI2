@@ -23,6 +23,7 @@ import com.gigi.tcg.data.repo.GigiApiTransport
 import com.gigi.tcg.data.repo.GigiRepository
 import com.gigi.tcg.data.repo.MihoyoCardsquareTransport
 import com.gigi.tcg.data.repo.MihoyoClientEnvelopeTransport
+import com.gigi.tcg.data.repo.RankTab
 import com.gigi.tcg.data.repo.SessionRefresher
 import com.gigi.tcg.domain.CardDetailCache
 import com.gigi.tcg.i18n.LocaleStrings
@@ -240,6 +241,9 @@ class AppContainer(private val appContext: Context) : GigiContainer {
 
             override suspend fun fetchGcgChallengeScheduleCached(uid: String, server: ServerId, force: Boolean) =
                 repository.fetchGcgChallengeScheduleCached(uid, server, force)
+
+            override suspend fun fetchRankCached(uid: String, server: ServerId, tab: RankTab, force: Boolean) =
+                repository.fetchRankCached(uid, server, tab, force)
 
             override suspend fun fetchGcgChallengeRecordCached(
                 uid: String,

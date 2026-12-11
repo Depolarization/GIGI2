@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,11 +38,16 @@ import coil3.compose.AsyncImage
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.gigi.tcg.data.auth.StoredAccount
+import com.gigi.tcg.ui.platform.DesktopGigiPlatform
+import com.gigi.tcg.ui.platform.LocalPlatform
+import com.gigi.tcg.ui.screens.rank.RankRoute
 import com.gigi.tcg.desktop.DesktopAppContainer
+import com.gigi.tcg.desktop.DesktopGigiContainer
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.account_label
 import com.gigi.tcg.shared.generated.action_retry
 import com.gigi.tcg.shared.generated.my_account_current
+import com.gigi.tcg.shared.generated.nav_rank
 import com.gigi.tcg.shared.generated.p0_account_hint
 import com.gigi.tcg.shared.generated.p0_logout
 import com.gigi.tcg.shared.generated.p0_tab_home
@@ -54,7 +60,13 @@ import org.jetbrains.compose.resources.stringResource
 /** 品牌名不参与翻译（无 app_name 资源键，与 Android 侧一致） */
 internal const val BRAND = "GIGI"
 
-private val TABS = listOf(Res.string.p0_tab_home, Res.string.p0_tab_wiki, Res.string.account_label)
+// P1-4a：第 2 项「排行榜」是本次竖切的落地入口（RankRoute 已迁 :shared），其余页仍为 P0 实现。
+private val TABS = listOf(
+    Res.string.p0_tab_home,
+    Res.string.p0_tab_wiki,
+    Res.string.nav_rank,
+    Res.string.account_label,
+)
 
 @Composable
 fun P0App(container: DesktopAppContainer) {
@@ -65,30 +77,40 @@ fun P0App(container: DesktopAppContainer) {
             .build()
     }
 
-    MaterialTheme(colorScheme = darkColorScheme()) {
-        Surface(modifier = Modifier.fillMaxSize()) {
-            var account by remember { mutableStateOf(container.activeAccount()) }
-            var tab by remember { mutableStateOf(0) }
+    // P1-4a：桌面侧的 GigiContainer 适配（排行榜竖切需要），随壳创建一次即可
+    val gigiContainer = remember { DesktopGigiContainer(container) }
+    // 平台能力入口（剪贴板/打开链接）：与 Android 侧同一 CompositionLocal，桌面实现走 AWT/Desktop
+    val platform = remember { DesktopGigiPlatform() }
 
-            val current = account
-            if (current == null) {
-                LoginP0Screen(container) { account = container.activeAccount() }
-            } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    TopBar(uid = current.uid, tab = tab, onTab = { tab = it })
-                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp)) {
-                        when (tab) {
-                            0 -> HomeP0Screen(container, current)
-                            1 -> WikiP0Screen(container)
-                            else -> AccountP0Screen(
-                                container = container,
-                                account = current,
-                                onLogout = {
-                                    container.logout()
-                                    account = null
-                                    tab = 0
-                                },
-                            )
+    MaterialTheme(colorScheme = darkColorScheme()) {
+        CompositionLocalProvider(LocalPlatform provides platform) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                var account by remember { mutableStateOf(container.activeAccount()) }
+                var tab by remember { mutableStateOf(0) }
+
+                val current = account
+                if (current == null) {
+                    LoginP0Screen(container) { account = container.activeAccount() }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        TopBar(uid = current.uid, tab = tab, onTab = { tab = it })
+                        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp)) {
+                            when (tab) {
+                                0 -> HomeP0Screen(container, current)
+                                1 -> WikiP0Screen(container)
+                                // P1-4a 竖切：排行榜页与 Android 完全同一份 RankRoute（:shared），
+                                // 行点击打开玩家详情弹窗尚未迁（P1-4b），这里先给空回调。
+                                2 -> RankRoute(container = gigiContainer, onOpenPlayerDetail = { _, _ -> })
+                                3 -> AccountP0Screen(
+                                    container = container,
+                                    account = current,
+                                    onLogout = {
+                                        container.logout()
+                                        account = null
+                                        tab = 0
+                                    },
+                                )
+                            }
                         }
                     }
                 }

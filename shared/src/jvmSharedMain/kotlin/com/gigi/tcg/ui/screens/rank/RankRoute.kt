@@ -41,9 +41,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -55,16 +52,24 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.gigi.tcg.R
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.rank_empty
+import com.gigi.tcg.shared.generated.rank_shown_count
+import com.gigi.tcg.shared.generated.score_competition
+import com.gigi.tcg.shared.generated.score_peak
+import com.gigi.tcg.shared.generated.state_rank_loading
+import com.gigi.tcg.shared.generated.toast_copied_uid
+import org.jetbrains.compose.resources.stringResource
 import com.gigi.tcg.data.model.RankInfo
 import com.gigi.tcg.data.repo.RankTab
-import com.gigi.tcg.di.AppContainer
+import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.ui.components.Avatar
 import com.gigi.tcg.ui.components.CenteredScrollableContainer
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
 import com.gigi.tcg.ui.components.LocalToast
+import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.ui.theme.ContrastUtils
 import com.gigi.tcg.ui.theme.LocalSemanticColors
 import kotlinx.coroutines.launch
@@ -148,7 +153,7 @@ private val rankTabs = listOf(RankTab.Peak, RankTab.Competition)
 
 @Composable
 private fun tabTitle(tab: RankTab): String =
-    stringResource(if (tab == RankTab.Peak) R.string.score_peak else R.string.score_competition)
+    stringResource(if (tab == RankTab.Peak) Res.string.score_peak else Res.string.score_competition)
 
 private fun uidOf(info: RankInfo): String = info.uid?.contentOrNull.orEmpty()
 
@@ -158,7 +163,7 @@ private fun rankListFor(state: RankUiState, tab: RankTab): AsyncRankList =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RankRoute(
-    container: AppContainer,
+    container: GigiContainer,
     onOpenPlayerDetail: (uid: String, avatarUrl: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -248,7 +253,7 @@ private fun RankPageContent(
 ) {
     when (list) {
         AsyncRankList.Loading, AsyncRankList.NotLoaded -> CenteredScrollableContainer {
-            LoadingView(label = stringResource(R.string.state_rank_loading))
+            LoadingView(label = stringResource(Res.string.state_rank_loading))
         }
 
         is AsyncRankList.Error -> CenteredScrollableContainer {
@@ -260,7 +265,7 @@ private fun RankPageContent(
                 CenteredScrollableContainer {
                     EmptyState(
                         modifier = Modifier.fillMaxWidth(),
-                        title = stringResource(R.string.rank_empty, tabTitle(tab)),
+                        title = stringResource(Res.string.rank_empty, tabTitle(tab)),
                     )
                 }
             } else {
@@ -280,7 +285,7 @@ private fun RankPageContent(
                             // 哨兵进入组合即触底：自动追加一页（对齐 IntersectionObserver 语义）
                             LaunchedEffect(Unit) { onLoadMore() }
                             Text(
-                                text = stringResource(R.string.rank_shown_count, shown.size, list.items.size),
+                                text = stringResource(Res.string.rank_shown_count, shown.size, list.items.size),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -316,15 +321,17 @@ private fun RankRow(
     val uidColor = MaterialTheme.colorScheme.onSurfaceVariant
     // V25：长按行直接复制该玩家 UID（与首页列表的长按语义一致）。
     val showToast = LocalToast.current
-    @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
-    val copiedToast = stringResource(R.string.toast_copied_uid, uid)
+    // P1-4a：剪贴板从 Compose 的 LocalClipboardManager 换成平台入口 LocalPlatform
+    // （Android=ClipboardManager、桌面=AWT），页面不再碰平台 API。
+    val platform = LocalPlatform.current
+    val copiedToast = stringResource(Res.string.toast_copied_uid, uid)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = {
-                    @Suppress("DEPRECATION") clipboard.setText(AnnotatedString(uid))
+                    platform.copyToClipboard(uid)
                     showToast(copiedToast)
                 },
             )

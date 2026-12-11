@@ -41,10 +41,17 @@ import org.junit.Test
 
 class HomeProfileLayoutTest {
 
+    /** P1-4a：RankRoute.kt 已迁 :shared jvmSharedMain ⇒ 先 app、再 shared 两处依次找 */
     private fun readSource(vararg parts: String): String {
-        val file = File(arrayOf("src", "main", "java", "com", "gigi", "tcg", *parts).joinToString("/"))
-        assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
-        return file.readText()
+        val rel = arrayOf("com", "gigi", "tcg", *parts).joinToString("/")
+        val candidates = listOf(
+            "src/main/java/$rel",
+            "../shared/src/commonMain/kotlin/$rel",
+            "../shared/src/jvmSharedMain/kotlin/$rel",
+        )
+        val file = candidates.map(::File).firstOrNull { it.exists() }
+        assertTrue("源码文件不存在: ${candidates.joinToString(" | ")}", file != null)
+        return file!!.readText()
     }
 
     /** 首页源码（ProfileCard/ScoreItem/RecordItem 所在） */

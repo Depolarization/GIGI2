@@ -24,7 +24,9 @@ import com.gigi.tcg.data.model.GcgDeckListData
 import com.gigi.tcg.data.model.GcgMatchListData
 import com.gigi.tcg.data.model.LoginInfoData
 import com.gigi.tcg.data.model.MyHomePageData
+import com.gigi.tcg.data.model.RankData
 import com.gigi.tcg.data.model.OtherHomePageData
+import com.gigi.tcg.data.repo.RankTab
 import com.gigi.tcg.data.repo.WikiListData
 import com.gigi.tcg.domain.CardDetailCache
 import kotlinx.coroutines.flow.StateFlow
@@ -138,6 +140,12 @@ interface GigiRepositoryPort {
         server: ServerId,
         force: Boolean = false,
     ): GcgChallengeScheduleData
+
+    /**
+     * 排行榜（巅峰/赛事两 Tab）。P1-4a 追加：RankViewModel 迁入 shared 后要经端口取数，
+     * 签名与 `GigiRepository.fetchRankCached` 逐字一致（含默认参数）。
+     */
+    suspend fun fetchRankCached(uid: String, server: ServerId, tab: RankTab, force: Boolean = false): RankData
 
     suspend fun fetchGcgChallengeRecordCached(
         uid: String,

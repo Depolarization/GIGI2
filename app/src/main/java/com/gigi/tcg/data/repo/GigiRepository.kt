@@ -102,12 +102,6 @@ class MihoyoClientEnvelopeTransport(private val client: MihoyoClient) : GigiApiT
     }
 }
 
-/** 排行榜 tab：对齐 pageCache.ts fetchRankCached 的 'peak' | 'competition' */
-enum class RankTab(val key: String) {
-    Peak("peak"),
-    Competition("competition"),
-}
-
 /** 卡面详情内存缓存抽象：生产实现为 android.util.LruCache(200)（JVM 单测下 android.util 不可用，测试注入纯 Map 实现） */
 interface DetailCacheStore {
     fun get(key: String): EntryPageData?

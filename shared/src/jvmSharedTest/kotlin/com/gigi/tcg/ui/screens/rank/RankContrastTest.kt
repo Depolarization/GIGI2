@@ -44,7 +44,7 @@ class RankContrastTest {
      * （`import GoldColor`、`isSystemInDarkTheme()`），不剥会把闸门误报成违规。
      */
     private fun readSource(): String {
-        val file = File("src/main/java/com/gigi/tcg/ui/screens/rank/RankRoute.kt")
+        val file = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/rank/RankRoute.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         return Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
             .replace(file.readText(), "")

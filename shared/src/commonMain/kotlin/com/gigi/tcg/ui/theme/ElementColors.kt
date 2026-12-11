@@ -1,3 +1,5 @@
+// P1-4a：本文件自 :app 迁入 :shared commonMain（包名不变）。原 `internal` 声明已改为 public——
+// internal 不跨 Gradle 模块可见，而 :app 仍在用这些色板/工具（卡牌详情、段位色、对比度单测）。
 // 元素固定色板（对齐设计稿 2026-11-14-card-detail-skills）。
 //
 // 为什么要分亮/暗两档且夜间换深色字：
@@ -19,7 +21,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import com.gigi.tcg.domain.CardElement
 
-internal object ElementColors {
+object ElementColors {
 
     // 亮色档：元素徽章底色（深一档，配白字）
     private val WindLight = Color(0xFF0F766E)

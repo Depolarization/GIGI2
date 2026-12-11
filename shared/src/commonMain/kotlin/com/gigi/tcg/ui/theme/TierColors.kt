@@ -1,3 +1,5 @@
+// P1-4a：本文件自 :app 迁入 :shared commonMain（包名不变）。原 `internal` 声明已改为 public——
+// internal 不跨 Gradle 模块可见，而 :app 仍在用这些色板/工具（卡牌详情、段位色、对比度单测）。
 // 段位文本色：把「段位」这一语义直接编码进颜色，取代此前一律用 semantic.gold 的写法
 // （黄铜/星银/赤金/影幻 此前全染成金，等于没有信息）。
 // 🔴 V37-4 取色来路：四档色相**实测取自官方段位图标本体**
@@ -34,28 +36,28 @@ import androidx.compose.ui.graphics.Color
 // 两档最差值都落在白/夜 Card 那一档（比弹窗底更接近中性灰，压对比度最狠）。
 
 /** 黄铜（深色档）：官方 1 段徽章色相 19.4°/饱和 31.6% 不变，亮度 52.0→63.3% 使夜 Card ≥4.5 */
-internal const val TIER_ARGB_BRASS = 0xFFBF9784.toInt()
+const val TIER_ARGB_BRASS = 0xFFBF9784.toInt()
 
 /** 星银（深色档）：官方 2 段徽章色相 212.6°/饱和 30.1% 不变，亮度 53.9→64.1% */
-internal const val TIER_ARGB_SILVER = 0xFF88A2BF.toInt()
+const val TIER_ARGB_SILVER = 0xFF88A2BF.toInt()
 
 /** 赤金（深色档）：官方 3 段徽章色相 44.2°/饱和 81.8% 不变，亮度 36.1→43.1% */
-internal const val TIER_ARGB_GOLD = 0xFFC89814.toInt()
+const val TIER_ARGB_GOLD = 0xFFC89814.toInt()
 
 /** 影幻（深色档）：官方 4 段徽章色相 316.0°/饱和 56.5% 不变，亮度 58.0→68.4%（旧单套值 #D157B0 即此色相） */
-internal const val TIER_ARGB_PHANTOM = 0xFFDC81C4.toInt()
+const val TIER_ARGB_PHANTOM = 0xFFDC81C4.toInt()
 
 /** 黄铜（亮色档，V39-H 新增）：同色相/饱和，亮度压到 39.0% 使白 Card #E6E0E9 ≥4.5 */
-internal const val TIER_ARGB_BRASS_LIGHT = 0xFF835944.toInt()
+const val TIER_ARGB_BRASS_LIGHT = 0xFF835944.toInt()
 
 /** 星银（亮色档，V39-H 新增）：纯银白在浅底上不可读，压到亮度 40.4% 才过正文档 */
-internal const val TIER_ARGB_SILVER_LIGHT = 0xFF486586.toInt()
+const val TIER_ARGB_SILVER_LIGHT = 0xFF486586.toInt()
 
 /** 赤金（亮色档，V39-H 新增）：同色相/饱和，亮度压到 26.9% */
-internal const val TIER_ARGB_GOLD_LIGHT = 0xFF7C5E0D.toInt()
+const val TIER_ARGB_GOLD_LIGHT = 0xFF7C5E0D.toInt()
 
 /** 影幻（亮色档，V39-H 新增）：同色相/饱和，亮度压到 42.5% */
-internal const val TIER_ARGB_PHANTOM_LIGHT = 0xFFAA2F89.toInt()
+const val TIER_ARGB_PHANTOM_LIGHT = 0xFFAA2F89.toInt()
 
 // 段位名 → 色（深色档）。键必须收齐三语 tier_* 资源的实际值 + 接口可能返回的英文段位名：
 // 上屏文案经 tierLabel() 本地化后是「当前语言的段位名 + ★」，只认简化字会漏掉繁中环境
@@ -86,10 +88,10 @@ private fun resolveTierArgb(table: Map<String, Int>, tier: String?): Int? {
  * 段位名（可带 ★ 星缀、可带本地化文案）→ 深色档 ARGB。返回 null 表示不强调，由调用侧取主题默认色。
  * 纯函数、不依赖 Compose/Android，供 JVM 单测直接锁配色与对比度。
  */
-internal fun tierColorArgb(tier: String?): Int? = resolveTierArgb(TIER_COLOR_BY_NAME, tier)
+fun tierColorArgb(tier: String?): Int? = resolveTierArgb(TIER_COLOR_BY_NAME, tier)
 
 /** 段位名 → 指定主题档的 ARGB；`darkTheme=false` 走 V39-H 新增的亮色档，其余规则同上 */
-internal fun tierColorArgb(tier: String?, darkTheme: Boolean): Int? =
+fun tierColorArgb(tier: String?, darkTheme: Boolean): Int? =
     resolveTierArgb(if (darkTheme) TIER_COLOR_BY_NAME else TIER_COLOR_BY_NAME_LIGHT, tier)
 
 /**

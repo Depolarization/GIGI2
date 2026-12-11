@@ -19,11 +19,18 @@ import org.junit.Test
 
 class TierColorsTest {
 
-    /** main 源码（剥 `//` 单行注释）；闸门注释里会引用旧写法，不剥会误报 */
+    /** main 源码（剥 `//` 单行注释）；闸门注释里会引用旧写法，不剥会误报。
+     *  P1-4a：TierColors.kt 已迁 :shared commonMain ⇒ 先 app、再 shared 两处依次找。 */
     private fun readSource(vararg parts: String): String {
-        val file = File(arrayOf("src", "main", "java", "com", "gigi", "tcg", *parts).joinToString("/"))
-        assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
-        return file.readText().lineSequence()
+        val rel = arrayOf("com", "gigi", "tcg", *parts).joinToString("/")
+        val candidates = listOf(
+            "src/main/java/$rel",
+            "../shared/src/commonMain/kotlin/$rel",
+            "../shared/src/jvmSharedMain/kotlin/$rel",
+        )
+        val file = candidates.map(::File).firstOrNull { it.exists() }
+        assertTrue("源码文件不存在: ${candidates.joinToString(" | ")}", file != null)
+        return file!!.readText().lineSequence()
             .map { it.substringBefore("//") }
             .joinToString("\n")
     }

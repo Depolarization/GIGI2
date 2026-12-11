@@ -23,21 +23,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.action_retry
+import com.gigi.tcg.shared.generated.home_tier_none
+import com.gigi.tcg.shared.generated.tier_brass
+import com.gigi.tcg.shared.generated.tier_gold
+import com.gigi.tcg.shared.generated.tier_phantom
+import com.gigi.tcg.shared.generated.tier_silver
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.gigi.tcg.R
 import com.gigi.tcg.domain.TierStars
 
 /**
  * 段位中文名 → 当前语言资源。接口若随 lang 返回英文段位名（"Brass" 等），
  * 中英两种 key 都要命中，否则英文环境下段位会退化成原始字符串。
+ * P1-4a：资源键从 app 的 R.string 换成 composeResources 的 Res.string（键名逐字一致）。
  */
 private val TIER_BY_NAME = mapOf(
-    "黄铜" to R.string.tier_brass, "Brass" to R.string.tier_brass,
-    "星银" to R.string.tier_silver, "Silver" to R.string.tier_silver,
-    "赤金" to R.string.tier_gold, "Gold" to R.string.tier_gold,
-    "影幻" to R.string.tier_phantom, "Phantom" to R.string.tier_phantom,
+    "黄铜" to Res.string.tier_brass, "Brass" to Res.string.tier_brass,
+    "星银" to Res.string.tier_silver, "Silver" to Res.string.tier_silver,
+    "赤金" to Res.string.tier_gold, "Gold" to Res.string.tier_gold,
+    "影幻" to Res.string.tier_phantom, "Phantom" to Res.string.tier_phantom,
 )
 
 /**
@@ -47,7 +54,7 @@ private val TIER_BY_NAME = mapOf(
  */
 @Composable
 fun tierLabel(t: TierStars): String {
-    if (t.tier == "") return stringResource(R.string.home_tier_none)
+    if (t.tier == "") return stringResource(Res.string.home_tier_none)
     val name = TIER_BY_NAME[t.tier]?.let { stringResource(it) } ?: t.tier
     return if (t.stars > 0) name + "★".repeat(t.stars) else name
 }
@@ -140,7 +147,7 @@ fun ErrorState(
         )
         if (onRetry != null) {
             TextButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) {
-                Text(stringResource(R.string.action_retry))
+                Text(stringResource(Res.string.action_retry))
             }
         }
     }

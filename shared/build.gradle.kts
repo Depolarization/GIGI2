@@ -90,6 +90,16 @@ kotlin {
             // 桌面无 GIF 解码实现 ⇒ 动图一律走 Skia Codec（见 ui/p0/SkiaAnimatedGif.kt）。
             implementation("io.coil-kt.coil3:coil-compose:3.2.0")
             implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
+            // P1-4a：RankRoute 用了 viewModel()/collectAsStateWithLifecycle()。androidx 的这两个
+            // compose 构件在纯 JVM 上只有 -jvmstubs（且本文件已整 jar 排除，见下方 configurations），
+            // 桌面真实现只存在于 JetBrains fork（与 CMP 1.8.2 同版本轴 2.8.4）。
+            implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
+            implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
+        }
+        // P1-4a：AppImage 迁入 commonMain 后取图走 PlatformRemoteImage，Android 侧实现用 Coil 2
+        // （与 :app 同一套栈、同一版本 2.7.0，不新增版本轴；桌面侧才是 coil3）。
+        androidMain.dependencies {
+            implementation("io.coil-kt:coil-compose:2.7.0")
         }
     }
 }

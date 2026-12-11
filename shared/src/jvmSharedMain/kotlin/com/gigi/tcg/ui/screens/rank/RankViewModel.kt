@@ -3,17 +3,21 @@
 // - 刷新重取两表（force=true，绕 3 分钟 TTL 缓存）；下拉刷新/retry 只重取当前 Tab，
 //   refreshing 标志由"发起刷新的 tab"（refreshingTab）落定时清除，与切换后的 activeTab 无关；
 // - 分页渲染：首屏 PAGE_CHUNK 条，滚动到底追加（对应 visibleCount + IntersectionObserver）；
-// - retcode 判定集中在数据层，本层只经 apiErrorText 转文案（设计红线 2）。
+// - retcode 判定集中在数据层，本层只经 apiErrorTextLocalized 转文案（设计红线 2；P1-4a 迁 shared 后
+//   文案走 composeResources 的 Res.string，不再是 :app 的 R.string）。
+// - P1-4a：容器由 AppContainer 换成 GigiContainer（21 成员契约），取数经 GigiRepositoryPort。
 
 package com.gigi.tcg.ui.screens.rank
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.gigi.tcg.i18n.apiErrorText
+import androidx.lifecycle.viewmodel.CreationExtras
+import kotlin.reflect.KClass
+import com.gigi.tcg.i18n.apiErrorTextLocalized
 import com.gigi.tcg.data.model.RankInfo
 import com.gigi.tcg.data.repo.RankTab
-import com.gigi.tcg.di.AppContainer
+import com.gigi.tcg.di.GigiContainer
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,7 +47,7 @@ data class RankUiState(
 internal fun shouldClearRefreshing(settledTab: RankTab, refreshingTab: RankTab?): Boolean =
     refreshingTab != null && settledTab == refreshingTab
 
-class RankViewModel(private val container: AppContainer) : ViewModel() {
+class RankViewModel(private val container: GigiContainer) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RankUiState())
     val uiState: StateFlow<RankUiState> = _uiState.asStateFlow()
@@ -123,12 +127,12 @@ class RankViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             try {
-                val data = container.repository.fetchRankCached(uid, server, tab, force)
+                val data = container.repo.fetchRankCached(uid, server, tab, force)
                 setState(tab, AsyncRankList.Content(data.rankInfos.orEmpty()))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                setState(tab, AsyncRankList.Error(apiErrorText(e)))
+                setState(tab, AsyncRankList.Error(apiErrorTextLocalized(e)))
             }
         }
     }
@@ -156,10 +160,15 @@ class RankViewModel(private val container: AppContainer) : ViewModel() {
         /** 首屏渲染条数，滚动到底自动追加（对齐 RankPage PAGE_CHUNK） */
         const val PAGE_CHUNK = 60
 
-        fun factory(container: AppContainer): ViewModelProvider.Factory =
+        /**
+         * P1-4a：工厂随 VM 一起进 :shared，因此签名必须是 **KMP 版** ViewModelProvider.Factory
+         * （lifecycle 2.9 的 common 契约是 `create(modelClass: KClass<T>, extras: CreationExtras)`）。
+         * Android 侧 :app 的其它 10 个 VM 仍用 Class 版工厂文件（它们没搬工厂），两者互不影响。
+         */
+        fun factory(container: GigiContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                override fun <T : ViewModel> create(modelClass: KClass<T>, extras: CreationExtras): T =
                     RankViewModel(container) as T
             }
     }
