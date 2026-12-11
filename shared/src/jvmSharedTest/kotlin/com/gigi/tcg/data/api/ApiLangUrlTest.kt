@@ -3,7 +3,7 @@
 
 package com.gigi.tcg.data.api
 
-import com.gigi.tcg.BuildConfig
+import com.gigi.tcg.AppConfig
 import com.gigi.tcg.data.ServerApi
 import com.gigi.tcg.data.ServerId
 import com.gigi.tcg.i18n.AppLanguage
@@ -28,7 +28,7 @@ class ApiLangUrlTest {
         assertEquals("https://a.b.com", ServerApi.originOf("https://a.b.com/common/x"))
         assertEquals(
             "https://act-api-takumi-static.mihoyo.com",
-            ServerApi.originOf(BuildConfig.CONTENT_LIST_URL),
+            ServerApi.originOf(AppConfig.CONTENT_LIST_URL),
         )
     }
 
@@ -54,7 +54,7 @@ class ApiLangUrlTest {
     @Test
     fun `默认头像主机随 LOGIN_URL 的 origin 收敛，路径为静态资源相对路径`() {
         assertEquals(
-            ServerApi.originOf(BuildConfig.LOGIN_URL) +
+            ServerApi.originOf(AppConfig.LOGIN_URL) +
                 "/upload/event/2023-05-16/7c0b9ec9dac9c3b75204bdebef3cb794_9053060040416908582.png",
             DEFAULT_AVATAR_URL,
         )

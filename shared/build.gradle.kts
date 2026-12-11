@@ -73,6 +73,9 @@ kotlin {
         }
         jvmSharedTest.dependencies {
             implementation(kotlin("test"))
+            // P1-1：从 :app 迁来的 30 个 JVM 单测沿用原测试栈（JUnit4 断言/注解 + coroutines-test 的 runTest/currentTime）
+            implementation("junit:junit:4.13.2")
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
         }
         desktopMain.dependencies {
             // P0-C 桌面平台层：DPAPI 凭据存储（Crypt32Util）
@@ -92,6 +95,11 @@ android {
     defaultConfig {
         minSdk = 24
     }
+
+    // P1-1：jvmSharedTest 的测试夹具（cardsquare/filter_truth.json）要同时进 Android 单测变体 ——
+    // AGP 只把 `src/test/resources` 挂到单测运行时 classpath，KMP 的 jvmSharedTest/resources 它不认，
+    // 不补这一行 `:shared:testDebugUnitTest` 就会「资源缺失」失败（desktopTest 侧天然能读到）。
+    sourceSets.getByName("test").resources.srcDir("src/jvmSharedTest/resources")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
