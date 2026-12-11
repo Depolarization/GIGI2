@@ -11,7 +11,6 @@
 
 package com.gigi.tcg.data.auth
 
-import com.gigi.tcg.R
 import com.gigi.tcg.data.ServerApi
 import com.gigi.tcg.data.ServerId
 import com.gigi.tcg.data.api.RETRYABLE_RETCODES
@@ -121,13 +120,13 @@ sealed interface AutoRoleSelection {
 class QrCreateException(
     message: String,
     val isNetwork: Boolean,
-    internal val retryable: Boolean,
+    val retryable: Boolean,
     cause: Throwable? = null,
 ) : IOException(message, cause)
 
 class AuthManager(
     private val http: OkHttpClient,
-    private val credentialStore: CredentialStore,
+    private val credentialStore: CredentialVault,
     private val json: Json,
 ) {
 
@@ -151,14 +150,14 @@ class AuthManager(
                 }
                 QrCreateException(
                     message = envelope.message?.takeIf { it.isNotEmpty() }
-                        ?: LocaleStrings.getOrDefault(R.string.error_qr_failed, "二维码生成失败"),
+                        ?: LocaleStrings.getOrDefault(-1, "二维码生成失败"),
                     isNetwork = false,
                     retryable = RETRYABLE_RETCODES.contains(envelope.retcode),
                 )
             } catch (e: IOException) {
                 // 传输层瞬时失败（DNS/连接/读取超时、TLS、socket 断开）都值得重发一次
                 QrCreateException(
-                    message = e.message ?: LocaleStrings.getOrDefault(R.string.error_network, "网络请求失败"),
+                    message = e.message ?: LocaleStrings.getOrDefault(-1, "网络请求失败"),
                     isNetwork = true,
                     retryable = true,
                     cause = e,
@@ -235,7 +234,7 @@ class AuthManager(
 
     suspend fun refreshStoredSession(account: StoredAccount): AuthFinalizeResult {
         val cookie = credentialStore.cookieHeaderFor(account.uid)
-            ?: throw IOException(LocaleStrings.getOrDefault(R.string.error_credential_expired, "登录凭据已失效，请重新扫码"))
+            ?: throw IOException(LocaleStrings.getOrDefault(-1, "登录凭据已失效，请重新扫码"))
         return completeExchange(
             fragments = mergeFragments(listOf(cookie)),
             server = account.server(),
@@ -255,7 +254,7 @@ class AuthManager(
         if (accountId == null || cookieTokenV2 == null) {
             throw IOException(
                 LocaleStrings.getOrDefault(
-                    R.string.error_credential_incomplete,
+                    -1,
                     "登录凭据不完整（缺少 account_id / cookie_token_v2）",
                 ),
             )
@@ -275,7 +274,7 @@ class AuthManager(
             throw IOException(
                 rolesEnvelope.message?.takeIf { it.isNotEmpty() }
                     ?: LocaleStrings.getOrDefault(
-                        R.string.error_credential_expired,
+                        -1,
                         "登录凭据已失效，请重新扫码",
                     ),
             )
@@ -307,7 +306,7 @@ class AuthManager(
             ?: ServerId.from(region)
             ?: throw IOException("角色区服不在支持范围：$region")
         if (previous != null && previous.uid != gameRoleId) {
-            throw IOException(LocaleStrings.getOrDefault(R.string.error_role_mismatch, "账户角色不匹配"))
+            throw IOException(LocaleStrings.getOrDefault(-1, "账户角色不匹配"))
         }
         val exchangeRequest = Request.Builder()
             .url(BADGE_LOGIN_URL)
@@ -321,7 +320,7 @@ class AuthManager(
         if (!exchanged) {
             throw IOException(
                 LocaleStrings.getOrDefault(
-                    R.string.error_token_exchange_failed,
+                    -1,
                     "凭据交换失败：响应未携带 e_hk4e_token",
                 ),
             )
@@ -385,11 +384,7 @@ class AuthManager(
             response.use { resp ->
                 if (!resp.isSuccessful) {
                     throw IOException(
-                        if (LocaleStrings.resolved) {
-                            LocaleStrings.get(R.string.error_http_code, resp.code)
-                        } else {
-                            "网络请求失败（HTTP ${resp.code}）"
-                        },
+                        LocaleStrings.getOrDefault(-1, "网络请求失败（HTTP %1\$d）", resp.code),
                     )
                 }
                 parse(resp)
@@ -500,7 +495,7 @@ class AuthManager(
                 .toList()
 
         /** BoundGameRole → 展示用 BoundRole（调用方保证 region / game_uid 非空，噪声项已被过滤）。 */
-        internal fun toBoundRole(role: BoundGameRole): AuthFinalizeResult.BoundRole =
+        fun toBoundRole(role: BoundGameRole): AuthFinalizeResult.BoundRole =
             AuthFinalizeResult.BoundRole(
                 region = role.region.orEmpty(),
                 regionName = role.regionName,
@@ -547,7 +542,7 @@ class AuthManager(
 
         /** badge login/account 请求体：{region, uid, game_biz}（§3.2，game_biz 恒取 ServerApi 常量） */
         @JvmName("badgeLoginBodyJson")
-        internal fun badgeLoginBody(json: Json, region: String, gameRoleId: String) =
+        fun badgeLoginBody(json: Json, region: String, gameRoleId: String) =
             json.encodeToString(
                 JsonElement.serializer(),
                 JsonObject(
@@ -595,7 +590,7 @@ data class BoundGameRole(
  * 匹配仍有 region 精确相等兜底（原神 cn_gf01/cn_qd01 与新游戏的 prod_* 体系不重叠），
  * 宽松判定的风险面仅限提示文案。
  */
-internal fun BoundGameRole.isGenshinBinding(): Boolean =
+fun BoundGameRole.isGenshinBinding(): Boolean =
     gameBiz == null || gameBiz == ServerApi.GAME_BIZ
 
 private data class ExchangePayload(val extraCookies: List<String>, val nickname: String?)
@@ -626,14 +621,14 @@ private class QrQueryData(
 )
 
 @Serializable
-internal class RolesEnvelope(
+class RolesEnvelope(
     val retcode: Int = 0,
     val message: String? = null,
     val data: RolesData? = null,
 )
 
 @Serializable
-internal class RolesData(
+class RolesData(
     val list: List<BoundGameRole> = emptyList(),
 )
 
