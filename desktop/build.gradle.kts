@@ -92,6 +92,9 @@ configurations.matching { it.name.endsWith("Classpath") }.configureEach {
     exclude(group = "androidx.compose.foundation")
     exclude(group = "androidx.compose.runtime")
     exclude(group = "androidx.compose.ui")
+    // P0-D：lifecycle 的 compose 桩（同包同名遮蔽 CMP 真实现）在桌面 classpath 上一律不进包
+    exclude(group = "androidx.lifecycle", module = "lifecycle-runtime-compose-jvmstubs")
+    exclude(group = "androidx.lifecycle", module = "lifecycle-viewmodel-compose-jvmstubs")
 }
 
 java {

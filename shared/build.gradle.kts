@@ -77,6 +77,10 @@ kotlin {
         desktopMain.dependencies {
             // P0-C 桌面平台层：DPAPI 凭据存储（Crypt32Util）
             implementation("net.java.dev.jna:jna-platform:5.19.1")
+            // P0-D 图片栈：Coil 3（KMP，含 jvm 产物）。🔴 不引 coil-gif：3.2.0 只有 Android aar，
+            // 桌面无 GIF 解码实现 ⇒ 动图一律走 Skia Codec（见 ui/p0/SkiaAnimatedGif.kt）。
+            implementation("io.coil-kt.coil3:coil-compose:3.2.0")
+            implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
         }
     }
 }
@@ -116,4 +120,7 @@ compose.resources {
 configurations.configureEach {
     exclude(group = "androidx.compose.ui", module = "ui-graphics-jvmstubs")
     exclude(group = "androidx.navigation", module = "navigation-compose-jvmstubs")
+    // P0-D：lifecycle 的 compose 桩与 CMP 桌面真实现同包同名，静默遮蔽后运行期崩 ⇒ 整 jar 排除
+    exclude(group = "androidx.lifecycle", module = "lifecycle-runtime-compose-jvmstubs")
+    exclude(group = "androidx.lifecycle", module = "lifecycle-viewmodel-compose-jvmstubs")
 }
