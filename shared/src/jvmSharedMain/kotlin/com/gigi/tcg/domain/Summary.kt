@@ -4,7 +4,6 @@
 
 package com.gigi.tcg.domain
 
-import com.gigi.tcg.R
 import com.gigi.tcg.i18n.LocaleStrings
 import kotlin.math.floor
 
@@ -138,7 +137,9 @@ fun computeGcgSummary(
             ?: (gained ?: 0)
 
     return GcgSummary(
-        nickname = stats?.nickname ?: LocaleStrings.getOrDefault(R.string.common_unknown, "未知"),
+        // id = -1：shared 不再持有 R 常量。平台解析器对非法 id 一律抛错 → 恒回落到「未知」。
+        // P1 迁 Compose Resources 时把 -1 换成生成资源类的 common_unknown 以恢复多语言。
+        nickname = stats?.nickname ?: LocaleStrings.getOrDefault(-1, "未知"),
         level = stats?.level ?: 0,
         avatarCardNum = stats?.avatarCardNumGained ?: 0,
         actionCardNum = stats?.actionCardNumGained ?: 0,
@@ -169,7 +170,7 @@ fun computeGcgSummary(
  * ⇒ 总数 = 2×行动牌种类数 − 限1份牌数。本函数基于 cardList 现算，与官方逐值吻合（实测 2×482−23=941）。
  * 返回 0 表示「算不出」（行动牌列表为空），让分母优先级链继续降级到图鉴。
  */
-internal fun actionCardTotal(actionCards: List<GcgCard>): Int {
+fun actionCardTotal(actionCards: List<GcgCard>): Int {
     if (actionCards.isEmpty()) return 0
     val maxOne = actionCards.count(::isMaxOneActionCard)
     return 2 * actionCards.size - maxOne

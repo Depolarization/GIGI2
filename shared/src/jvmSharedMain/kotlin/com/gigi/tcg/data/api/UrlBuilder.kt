@@ -1,14 +1,14 @@
 // 米哈游接口 URL 构造函数：逐字符移植 web/src/api/urls.ts。
 //
 // 服务器绑定的参数（badge_region / server）由调用方传入当前服务器标识符（data.ServerId）；
-// 域名与 game_biz 对国服两个服务器完全一致，恒取 data.ServerApi 运行时访问器（BuildConfig 优先），
+// 域名与 game_biz 对国服两个服务器完全一致，恒取 data.ServerApi 运行时访问器（AppConfig 优先），
 // 不允许在此硬编码 'cn_gf01' 等标识符或域名。
 // lang 参数随界面语言（AppLanguage），默认参数简中仅为兼容既有调用点与单测；
 // 业务调用点（data.repo.GigiRepository）传 LocaleStrings.currentLanguage()。
 
 package com.gigi.tcg.data.api
 
-import com.gigi.tcg.BuildConfig
+import com.gigi.tcg.AppConfig
 import com.gigi.tcg.data.ServerApi
 import com.gigi.tcg.data.ServerId
 import com.gigi.tcg.i18n.AppLanguage
@@ -18,15 +18,15 @@ import java.net.URLEncoder
 /** 官方赛事页（登录引导入口） */
 val LOGIN_URL: String get() = ServerApi.loginPageUrl
 
-/** 默认头像（头像加载失败时的回退）：主机走 ServerApi 访问器（BuildConfig.LOGIN_URL 的 origin 优先），路径是静态资源相对路径 */
+/** 默认头像（头像加载失败时的回退）：主机走 ServerApi 访问器（AppConfig.LOGIN_URL 的 origin 优先），路径是静态资源相对路径 */
 val DEFAULT_AVATAR_URL: String get() = ServerApi.defaultAvatarUrl
 
 /** 卡牌图鉴列表（米游社 Wiki，公开接口，与服务器无关） */
-val CARD_INFO_URL: String get() = BuildConfig.CONTENT_LIST_URL
+val CARD_INFO_URL: String get() = AppConfig.CONTENT_LIST_URL
 
 /** 卡牌图鉴详情（公开接口，与服务器无关）：lang 随当前界面语言（服务端认 zh-cn / zh-tw / en-us） */
 fun cardDetailUrl(entryPageId: Int, lang: AppLanguage = AppLanguage.SimplifiedChinese): String =
-    BuildConfig.WIKI_ENTRY_URL_TEMPLATE
+    AppConfig.WIKI_ENTRY_URL_TEMPLATE
         .replace("ENTRY_PAGE_ID", entryPageId.toString())
         .replace(Regex("lang=[^&]*"), "lang=${lang.apiLangParam()}")
 

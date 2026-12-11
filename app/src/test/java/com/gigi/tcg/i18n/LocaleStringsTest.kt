@@ -49,8 +49,8 @@ class LocaleStringsTest {
         LocaleStrings.installResolverForTest { "x" }
         org.junit.Assert.assertTrue(LocaleStrings.resolved)
         LocaleStrings.attach(null)
-        org.junit.Assert.assertNull(LocaleStrings.attachedContext)
         org.junit.Assert.assertFalse(LocaleStrings.resolved)
         assertEquals("[missing:7]", LocaleStrings.get(7))
+        assertEquals(com.gigi.tcg.i18n.AppLanguage.SimplifiedChinese, LocaleStrings.currentLanguage())
     }
 }

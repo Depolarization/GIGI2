@@ -6,6 +6,7 @@ import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
 import com.gigi.tcg.di.AppContainer
 import com.gigi.tcg.i18n.LocaleStrings
+import com.gigi.tcg.i18n.attach
 
 /**
  * V10-D：卡面图鉴的卡面含 GIF 动图，必须给 ImageLoader 显式装 GifDecoder。

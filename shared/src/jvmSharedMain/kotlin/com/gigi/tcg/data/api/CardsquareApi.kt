@@ -30,6 +30,6 @@ object CardsquareApi {
      * 基址去尾部斜杠 + "/" + 端点去头部斜杠：基址带不带尾斜杠、端点带不带头斜杠，结果都相同且分隔符恰好一个。
      * 抽成 internal 纯函数：[url] 依赖 BuildConfig，基址的两种写法要在这里单独断言。
      */
-    internal fun joinUrl(baseUrl: String, endpoint: String): String =
+    fun joinUrl(baseUrl: String, endpoint: String): String =
         baseUrl.trimEnd('/') + "/" + endpoint.trimStart('/')
 }

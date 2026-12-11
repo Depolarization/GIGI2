@@ -102,12 +102,6 @@ class MihoyoClientEnvelopeTransport(private val client: MihoyoClient) : GigiApiT
     }
 }
 
-/** 图鉴列表响应体（fetchCardWikiList 的 data 形态：{ list?: WikiChannelNode[] }） */
-@Serializable
-data class WikiListData(
-    @SerialName("list") val list: List<WikiChannelNode>? = null,
-)
-
 /** 排行榜 tab：对齐 pageCache.ts fetchRankCached 的 'peak' | 'competition' */
 enum class RankTab(val key: String) {
     Peak("peak"),

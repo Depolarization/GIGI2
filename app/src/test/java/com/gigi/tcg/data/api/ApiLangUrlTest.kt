@@ -8,6 +8,7 @@ import com.gigi.tcg.data.ServerApi
 import com.gigi.tcg.data.ServerId
 import com.gigi.tcg.i18n.AppLanguage
 import com.gigi.tcg.i18n.LocaleStrings
+import com.gigi.tcg.i18n.attach
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

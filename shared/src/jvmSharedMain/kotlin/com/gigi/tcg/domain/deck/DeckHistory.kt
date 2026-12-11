@@ -3,7 +3,7 @@
 
 package com.gigi.tcg.domain.deck
 
-internal class DeckHistory(private val limit: Int = 50) {
+class DeckHistory(private val limit: Int = 50) {
     private val undoStack = ArrayDeque<DeckDraft>()
     private val redoStack = ArrayDeque<DeckDraft>()
 

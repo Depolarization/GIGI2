@@ -5,4 +5,4 @@
 package com.gigi.tcg.domain.deck
 
 /** id 升序（重复牌相邻）；返回新列表，不改入参 */
-internal fun sortActionIdsForShare(ids: List<Int>): List<Int> = ids.sorted()
+fun sortActionIdsForShare(ids: List<Int>): List<Int> = ids.sorted()

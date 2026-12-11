@@ -114,6 +114,8 @@ android {
 }
 
 dependencies {
+    // P0-B1: domain / data(model|api|ServerId|ServerApi) / i18n 桥已在 :shared（同包名），原地零改动复用
+    implementation(project(":shared"))
     implementation(platform("androidx.compose:compose-bom:2025.09.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")

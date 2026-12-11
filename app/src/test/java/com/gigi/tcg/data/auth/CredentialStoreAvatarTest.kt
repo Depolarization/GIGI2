@@ -171,7 +171,8 @@ class CredentialStoreAvatarTest {
     /** CredentialSource：无参 cookieHeader() 必须在位（AppGate/MihoyoClient 老调用方），uid 重载默认回落它 */
     @Test
     fun `credential source keeps the no-arg cookieHeader and adds an uid-aware default`() {
-        val src = codeOnly(File("src/main/java/com/gigi/tcg/data/api/CredentialSource.kt").readText())
+        // P0-B1：data/api 已迁入 :shared（同包名 com.gigi.tcg.data.api），源码闸门改读新路径
+        val src = codeOnly(File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/data/api/CredentialSource.kt").readText())
 
         assertTrue("无参 cookieHeader() 不得被改签名", src.contains("fun cookieHeader(): String?"))
         assertTrue(

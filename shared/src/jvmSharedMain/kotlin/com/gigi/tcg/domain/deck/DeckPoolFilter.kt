@@ -7,7 +7,7 @@ package com.gigi.tcg.domain.deck
 private const val MAX_MAPPED_COST = 6
 
 /** 卡牌广场 common_conf 的筛选 id —— 筛选下拉的选项值，也是本地筛选的判定目标 */
-internal object CardsquareFilterIds {
+object CardsquareFilterIds {
     /** 标签 1 武器：card_tag[0] == "3" */
     const val TAG_WEAPON = 1
 
@@ -58,7 +58,7 @@ internal object CardsquareFilterIds {
  * 角色牌筛选用的最小字段：[element] 即 common_conf role_element 的 id；
  * [weapon] / [camp] 是图鉴 `filter.text` 里的「武器/…」「阵营/…」原值（数据源没有稳定字段时保持 null）。
  */
-internal data class RoleRef(
+data class RoleRef(
     val id: Int,
     val element: Int?,
     val weapon: String? = null,
@@ -69,14 +69,14 @@ internal data class RoleRef(
  * 行动牌筛选用的最小字段。
  * [primaryTag] 是 card_tag[0]（天赋 "6"、元素共鸣 "105"）；[cost] 是 skill_value 原值（花费筛选 id = cost + 1）。
  */
-internal data class ActionCardRef(val id: Int, val cardType: Int?, val primaryTag: String?, val cost: Int?)
+data class ActionCardRef(val id: Int, val cardType: Int?, val primaryTag: String?, val cost: Int?)
 
 /**
  * card_tag[0] → 标签筛选 id。
  * ⚠ 其余任何值（含 null / 空串 / 将来新增的编码）一律归「其他标签」，不要因为不认识就丢掉：
  * 服务端对实测到的 "11"、"708"、"409"、"2"、"" 都是这么归的。
  */
-internal fun actionTagId(primaryTag: String?): Int = when (primaryTag) {
+fun actionTagId(primaryTag: String?): Int = when (primaryTag) {
     "3" -> CardsquareFilterIds.TAG_WEAPON
     "4" -> CardsquareFilterIds.TAG_ARTIFACT
     "6" -> CardsquareFilterIds.TAG_TALENT
@@ -90,17 +90,17 @@ internal fun actionTagId(primaryTag: String?): Int = when (primaryTag) {
 }
 
 /** 花费 → 花费筛选 id：cost in 0..6 → cost + 1；其余（含 null）→ [CardsquareFilterIds.COST_OTHER] */
-internal fun costFilterId(cost: Int?): Int =
+fun costFilterId(cost: Int?): Int =
     if (cost != null && cost in 0..MAX_MAPPED_COST) cost + 1 else CardsquareFilterIds.COST_OTHER
 
 /** 按元素筛角色牌：[elementId] 为 null 表示不限；保持入参顺序 */
-internal fun filterRoles(roles: List<RoleRef>, elementId: Int?): List<RoleRef> =
+fun filterRoles(roles: List<RoleRef>, elementId: Int?): List<RoleRef> =
     roles.filter { elementId == null || it.element == elementId }
 
 /**
  * 筛行动牌：类型 / 标签 / 花费三个条件 AND，参数为 null 表示该维度「不限」；保持入参顺序。
  */
-internal fun filterActionCards(cards: List<ActionCardRef>, typeId: Int?, tagId: Int?, costId: Int?): List<ActionCardRef> =
+fun filterActionCards(cards: List<ActionCardRef>, typeId: Int?, tagId: Int?, costId: Int?): List<ActionCardRef> =
     cards.filter { card ->
         (typeId == null || card.cardType == typeId) &&
             (tagId == null || actionTagId(card.primaryTag) == tagId) &&
@@ -111,7 +111,7 @@ internal fun filterActionCards(cards: List<ActionCardRef>, typeId: Int?, tagId: 
  * 多选版：同一维度内 OR、跨维度 AND；空集合表示该维度「不限」。
  * 角色筛选把元素 / 武器 / 阵营都走这一条，和行动牌的类型 / 标签 / 花费保持同一套语义。
  */
-internal fun filterRolesMulti(
+fun filterRolesMulti(
     roles: List<RoleRef>,
     elementIds: Set<Int>,
     weapons: Set<String>,
@@ -123,7 +123,7 @@ internal fun filterRolesMulti(
 }
 
 /** 多选版行动牌筛选；空集合表示该维度「不限」 */
-internal fun filterActionCardsMulti(
+fun filterActionCardsMulti(
     cards: List<ActionCardRef>,
     typeIds: Set<Int>,
     tagIds: Set<Int>,

@@ -39,7 +39,7 @@ import okhttp3.Response
  * 退避重试的「该等多久」纯函数（顶层 internal：JVM 单测无协程依赖直接断言）。
  * attempt 从 1 起（第 1 次重试 = 基准 700ms，其后指数翻倍），jitterMs 为本次叠加的随机抖动。
  */
-internal fun retryDelayMsFor(attempt: Int, jitterMs: Long): Long =
+fun retryDelayMsFor(attempt: Int, jitterMs: Long): Long =
     MihoyoClient.RETRY_BASE_DELAY_MS * (1L shl (attempt - 1).coerceIn(0, 16)) + jitterMs
 
 /**
@@ -47,10 +47,12 @@ internal fun retryDelayMsFor(attempt: Int, jitterMs: Long): Long =
  * 只打 URL / uid / Cookie **长度** / DNS 结果 / 异常链 —— **绝不打 Cookie 内容**。
  * 排查「App 连不上但 adb shell curl 能通」这类 uid 级网络策略问题（如设备 Doze 的
  * REJECT_ALL）时，这几行是唯一能区分「没发请求 / DNS 错 / 连不上 / 响应异常」的证据。
- * JVM 单测里 `android.util.Log` 未 mock 会抛，故 runCatching 兜住（诊断不得影响生产逻辑）。
+ * JVM 单测里日志后端未 mock 会抛，故 runCatching 兜住（诊断不得影响生产逻辑）。
+ * P0-B1：本文件已进 jvmSharedMain（desktop 侧无 android.util.Log），改用平台无关的
+ * System.out —— Android 会把 System.out 重定向进 logcat（tag=System.out），桌面侧落控制台。
  */
 private fun diagLog(msg: String) {
-    runCatching { android.util.Log.d("GigiNetDiag", msg) }
+    runCatching { println("GigiNetDiag: $msg") }
 }
 
 /**
@@ -61,7 +63,7 @@ private fun diagLog(msg: String) {
  * - CAPTCHA（1034）→ 不可重试：账号/凭据级风控，重试无意义且会加重风控（见 ApiError.kt）；
  * - 其余沿用 [RETRYABLE_RETCODES]（限流/繁忙码）。
  */
-internal fun isRetryableError(error: ApiError): Boolean =
+fun isRetryableError(error: ApiError): Boolean =
     when {
         error.kind == API_ERROR_KIND_RETCODE &&
             (AUTH_FAILED_RETCODES.contains(error.retcode ?: 0) ||
@@ -79,7 +81,7 @@ internal fun isRetryableError(error: ApiError): Boolean =
  * 只追加「已重试 N 次仍失败」——上层 `apiErrorMessageRes` 仍按 kind=throttled 出限流指引，
  * 日志里则能看出真实原因（原始 message 缺失/空白时退回 retcode 描述）。
  */
-internal fun throttledFallbackMessage(
+fun throttledFallbackMessage(
     originalMessage: String?,
     retcode: Int,
     attempts: Int,
@@ -95,7 +97,7 @@ internal fun throttledFallbackMessage(
  * 它仍留在 [RETRYABLE_RETCODES] 里（偶发同码值得一试），但**不参与耗尽→throttled 的折算**，
  * 见 [THROTTLED_FALLBACK_RETCODES]。
  */
-internal const val PARAM_ERROR_RETCODE: Int = -1
+const val PARAM_ERROR_RETCODE: Int = -1
 
 /**
  * 重试耗尽后**可**折算为 kind=throttled 的码集合 = [RETRYABLE_RETCODES] 扣掉 [PARAM_ERROR_RETCODE]。
@@ -104,14 +106,14 @@ internal const val PARAM_ERROR_RETCODE: Int = -1
  * 路径上抛，让上层给出真实指引（否则「参数写错」会被误报成「限流」，用户看到的指引完全错位）。
  * 用集合差而非在判断处硬编码：往 [RETRYABLE_RETCODES] 里新增真限流码时不必再改这里。
  */
-internal val THROTTLED_FALLBACK_RETCODES: Set<Int> = RETRYABLE_RETCODES - PARAM_ERROR_RETCODE
+val THROTTLED_FALLBACK_RETCODES: Set<Int> = RETRYABLE_RETCODES - PARAM_ERROR_RETCODE
 
 
 /**
  * 请求级账户归属标记（V37-I）：私有数据请求带上**目标账户 uid**，Cookie 注入拦截器据此取该账户凭据；
  * 无标记 = 旧行为（激活账户）。用 tag 传递而不扩公开签名，凭据解析仍集中在拦截器一处。
  */
-internal class CookieUidTag(val uid: String)
+class CookieUidTag(val uid: String)
 
 /**
  * 公开数据请求标记（V57，卡牌广场 `event/cardsquare` 路径下的各端点）：带此 tag 的请求由 Cookie 注入拦截器放行——
@@ -123,7 +125,7 @@ internal class CookieUidTag(val uid: String)
  *    10001 未登录），公开数据走匿名通道可以避开这类与数据本身无关的失败；
  * ③ 未登录的用户也要能用组牌器。
  */
-internal class PublicDataTag
+class PublicDataTag
 
 class MihoyoClient(
     http: OkHttpClient,
@@ -139,7 +141,7 @@ class MihoyoClient(
     /** 抽成 internal（V37-I）：JVM 单测可用假 Chain 直接驱动「按 tag 里的 uid 取 cookie」这条判据。
      *  V57：带 [PublicDataTag] 的请求走公开通道——🔴 既不调用 credentials.cookieHeader，也不写 Cookie 头；
      *  诊断日志照旧打出（cookieLen 记 0），排障时一眼能认出是匿名请求。 */
-    internal fun cookieInterceptor(): Interceptor = Interceptor { chain ->
+    fun cookieInterceptor(): Interceptor = Interceptor { chain ->
         val request = chain.request()
         val builder = request.newBuilder()
         val publicData = request.tag(PublicDataTag::class.java) != null
@@ -156,8 +158,7 @@ class MihoyoClient(
     }
 
     /** 详情查询全局节流：对齐 Web 版 playerDetail 的 createThrottle(1000) 单实例语义（public-inline 可见 → @PublishedApi internal） */
-    @PublishedApi
-    internal val detailThrottle = Throttle(THROTTLE_DELAY_MS)
+    val detailThrottle = Throttle(THROTTLE_DELAY_MS)
 
     /**
      * GET 米哈游接口并返回解析后的 data。
@@ -237,7 +238,7 @@ class MihoyoClient(
      * （`encodeDefaults / explicitNulls` 那类配置只作用于 @Serializable 类的属性，对它没有意义），
      * 走实例只会多一层无关配置（如 prettyPrint）的干扰。媒体类型为 `application/json`（不带 charset）。
      */
-    internal fun publicJsonBody(body: JsonObject): RequestBody =
+    fun publicJsonBody(body: JsonObject): RequestBody =
         body.toString().toByteArray(Charsets.UTF_8).toRequestBody(PUBLIC_JSON_MEDIA_TYPE)
 
     /**
@@ -249,7 +250,7 @@ class MihoyoClient(
      * 单独抽成 internal 助手而不再抄一遍到两个入口里：公开 GET / POST 共用同一段文字，
      * 日后改口径只改一处。[get] 本体保持不动。
      */
-    internal fun <T> publicDataOrThrow(retcode: Int, message: String?, data: T?): T {
+    fun <T> publicDataOrThrow(retcode: Int, message: String?, data: T?): T {
         if (retcode != 0 || data == null) {
             throw ApiError(
                 API_ERROR_KIND_RETCODE,
@@ -274,8 +275,7 @@ class MihoyoClient(
      * （参数错误 -1）原样返回信封，交 [get] 按 retcode + 服务端原文抛错。
      * 用 while + break 而非 repeat：`return@repeat` 只是结束本次 lambda，不会跳出循环。
      */
-    @PublishedApi
-    internal suspend fun <T> requestWithBackoff(
+    suspend fun <T> requestWithBackoff(
         url: String,
         serializer: KSerializer<T>,
         uid: String? = null,
@@ -328,8 +328,7 @@ class MihoyoClient(
         throw lastTransientError!!
     }
 
-    @PublishedApi
-    internal suspend fun <T> requestEnvelope(
+    suspend fun <T> requestEnvelope(
         url: String,
         serializer: KSerializer<T>,
         uid: String? = null,

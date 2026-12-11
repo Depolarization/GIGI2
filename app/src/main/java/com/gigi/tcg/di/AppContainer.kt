@@ -26,6 +26,7 @@ import com.gigi.tcg.data.repo.MihoyoClientEnvelopeTransport
 import com.gigi.tcg.data.repo.SessionRefresher
 import com.gigi.tcg.domain.CardDetailCache
 import com.gigi.tcg.i18n.LocaleStrings
+import com.gigi.tcg.i18n.attach
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

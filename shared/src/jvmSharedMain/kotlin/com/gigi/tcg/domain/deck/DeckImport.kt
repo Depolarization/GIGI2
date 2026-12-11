@@ -4,13 +4,13 @@
 package com.gigi.tcg.domain.deck
 
 /** decode 返回的一张行动牌：[maxCount] 即 basic.max_cnt，缺失为 null */
-internal data class ImportCard(val id: Int, val maxCount: Int?)
+data class ImportCard(val id: Int, val maxCount: Int?)
 
 /** 导入内容不合法的原因 */
-internal enum class DeckImportInvalid { TOO_MANY_ROLES, TOO_MANY_ACTIONS, TOO_MANY_COPIES }
+enum class DeckImportInvalid { TOO_MANY_ROLES, TOO_MANY_ACTIONS, TOO_MANY_COPIES }
 
 /** 导入判定结果：[DeckImportResult.Ok] 允许不满编；[DeckImportResult.NotRecognized] 对应「无法识别该分享码」 */
-internal sealed class DeckImportResult {
+sealed class DeckImportResult {
     data class Ok(val draft: DeckDraft) : DeckImportResult()
 
     object NotRecognized : DeckImportResult()
@@ -27,7 +27,7 @@ internal sealed class DeckImportResult {
  * 5. 否则 Ok —— 允许不满编（官方剔除后可能不足 3 + 30，由玩家补牌）。
  * ⚠ 同一 id 在 [actionCards] 里出现多次时，上限取首条的 maxCount。入参不被修改。
  */
-internal fun importDeck(roleIds: List<Int>, actionCards: List<ImportCard>): DeckImportResult {
+fun importDeck(roleIds: List<Int>, actionCards: List<ImportCard>): DeckImportResult {
     val distinctRoles = roleIds.distinct()
     if (distinctRoles.isEmpty()) return DeckImportResult.NotRecognized
     if (distinctRoles.size > DECK_ROLE_LIMIT) {
