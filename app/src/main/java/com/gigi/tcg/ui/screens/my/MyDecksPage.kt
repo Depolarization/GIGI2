@@ -67,6 +67,8 @@ import com.gigi.tcg.R
 import com.gigi.tcg.data.model.GcgDeck
 import com.gigi.tcg.data.model.GcgDeckCard
 import com.gigi.tcg.ui.components.AppImage
+import com.gigi.tcg.ui.components.CARD_FACE_ASPECT_RATIO
+import com.gigi.tcg.ui.components.DeckCardShape
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.LocalToastAction
 import com.gigi.tcg.ui.components.LoadingView
@@ -77,9 +79,7 @@ import com.gigi.tcg.ui.export.exportDeckImage
 import kotlinx.coroutines.launch
 
 /** 卡面宽高比：接口图片 URL 自带 `resize,m_fixed,h_275,w_160`，按原比例摆框，避免 Crop 切掉卡名 */
-internal const val CARD_FACE_ASPECT_RATIO: Float = 160f / 275f
-
-internal val DeckCardShape = RoundedCornerShape(8.dp)
+// CARD_FACE_ASPECT_RATIO / DeckCardShape 已下沉 ui.components（V60/P1 组件归一）
 
 /** 详情卡位列数与间距：三等分（weight(1f)），不按屏宽推算固定 tile 宽 */
 private const val DECK_GRID_COLUMNS = 3

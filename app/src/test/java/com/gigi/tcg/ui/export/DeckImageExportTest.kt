@@ -463,7 +463,7 @@ class DeckImageExportTest {
         assertTrue("卡组名右缘要走 layout.footerRightPx", code.contains("layout.footerRightPx"))
         assertFalse("不得再用 body padding 画页脚左缘（比网格少 11 设计 px，正是用户指的没对齐）",
             code.contains("drawText(line, DECK_BODY_PADDING_SIDE_PX"))
-        assertTrue("卡组名超长要截断（复用 ellipsize，不另造一套）", code.contains("ellipsize(deckName,"))
+        assertTrue("卡组名超长要截断（复用 ellipsize，不另造一套）", code.contains("ellipsize(rawLine,"))
         assertTrue("画完卡组名要把 textAlign 复位，别给后续绘制串味", code.contains("textAlign = Paint.Align.LEFT"))
     }
 
@@ -512,8 +512,54 @@ class DeckImageExportTest {
         assertTrue("左列要走墨迹 origin 纯函数", code.contains("footerTextOriginX(layout.footerLeftPx"))
         assertTrue("右列要走墨迹 origin 纯函数", code.contains("footerTextOriginXRight(layout.footerRightPx"))
         assertTrue("必须逐行取墨迹包围盒（getTextBounds 才有 bounds.left/right）", code.contains("footerPaint.getTextBounds(line,"))
-        assertTrue("卡组名也要取自己的 bounds", code.contains("footerPaint.getTextBounds(nameText,"))
+        assertTrue("卡组名也要取自己的 bounds", code.contains("footerPaint.getTextBounds(lineText,"))
         assertFalse("右列不得再用 Align.RIGHT（bearing 会留在另一边，实测内缩 3px）",
             code.contains("footerPaint.textAlign = Paint.Align.RIGHT"))
+    }
+
+    // ---- ③ 分区标题：固定官方文案（V64 补测，F12） ----
+
+    private fun deck(roleNames: List<String> = listOf("甘雨", "迪奥娜", "凯亚")) = GcgDeck(
+        avatarCards = roleNames.map { GcgDeckCard(id = 1407, name = it, image = "https://cdn/$it.jpg") },
+        actionCards = listOf(GcgDeckCard(id = 214071, name = "祭礼剑", image = "https://cdn/x.jpg", num = 2)),
+    )
+
+    @Test
+    fun buildSpec_usesOfficialSectionLabelsByDefault() {
+        val spec = buildDeckImageSpec(deck(), deckTitle = "甘雨迪奥娜凯亚", nickname = "Oscuro", uid = "1", dateText = "2026-12-06")
+        assertEquals("角色区标题固定照官方参考图", "出战阵容", spec.roleLabel)
+        assertEquals("行动区标题固定照官方参考图", "出战牌组", spec.actionLabel)
+        assertEquals("卡组名留在标题行（渲染层画在右下角）", "甘雨迪奥娜凯亚", spec.title)
+    }
+
+    @Test
+    fun buildSpec_challengeDeckCarriesTwoFooterLines() {
+        val spec = buildDeckImageSpec(
+            deck(),
+            deckTitle = "甘雨 / 迪奥娜 / 凯亚",
+            nickname = "Oscuro",
+            uid = "1",
+            dateText = "2026-12-09",
+            footerTitleLines = listOf("胜冠之试", "26年10月上"),
+        )
+        assertEquals(listOf("胜冠之试", "26年10月上"), spec.footerTitleLines)
+        assertEquals("普通卡组不带两行页脚", emptyList<String>(), buildDeckImageSpec(
+            deck(), deckTitle = "甘雨迪奥娜凯亚", nickname = "Oscuro", uid = "1", dateText = "2026-12-06",
+        ).footerTitleLines)
+    }
+
+    @Test
+    fun buildSpec_hasNoRoleLabelOverrideChannel() {
+        // F12：顶部文案不允许被调用方覆盖；参数一旦回来，这条闸门会先红
+        val source = File("src/main/java/com/gigi/tcg/ui/export/DeckImageExport.kt").readText()
+            .lines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
+        assertFalse(
+            "buildDeckImageSpec 不得再接受 roleLabel 入参",
+            source.contains("roleLabel: String? = null"),
+        )
+        assertFalse(
+            "组牌器导出不得再传 roleLabel",
+            File("src/main/java/com/gigi/tcg/ui/screens/deckbuilder/DeckExport.kt").readText().contains("roleLabel ="),
+        )
     }
 }

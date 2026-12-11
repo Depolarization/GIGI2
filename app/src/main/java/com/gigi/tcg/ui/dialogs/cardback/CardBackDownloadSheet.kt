@@ -73,8 +73,7 @@ private const val DOWNLOAD_THROTTLE_MS = 1000L
 
 /**
  * [cardBack] 为 null 时不渲染弹层（对齐 CardCoverSheet 的 `contentId == null` 语义）。
- * 预览用 [resolveCardBackImageUrl]（未收集也能看大图）；「下载」可用性单独由 [resolveDownloadable] 判定，
- * 未收集的卡背按钮禁用、但预览照常显示。
+ * 预览与下载都用 [resolveCardBackImageUrl]（未收集也能看、也能下载）；只有两个图字段都空时才禁用。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -206,7 +205,7 @@ fun CardBackDownloadSheet(
                         contentAlignment = Alignment.Center,
                     ) {
                         // 加载态由 AppImage 的 shimmer 承担（同 CardCoverSheet），本页不再叠一层状态
-                        // 预览用 imageUrl（未收集也能看），下载按钮的可用性另由 downloadUrl 判定
+                        // 预览和下载同源：未收集的卡背也允许保存原图
                         AppImage(
                             model = imageUrl,
                             contentDescription = title,

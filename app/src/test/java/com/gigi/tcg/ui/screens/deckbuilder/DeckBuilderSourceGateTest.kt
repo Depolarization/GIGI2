@@ -12,39 +12,24 @@ import org.junit.Test
 
 class DeckBuilderSourceGateTest {
 
-    // 🔴 钉死的三语键（V57 期 21 键 + V58 期 30 键）。后续期次新增文案时同步往这里加——漏了任何一个语言目录都会在这里红
-    private val stringKeys = listOf(
-        // V57
-        "deckbuilder_entry", "deckbuilder_current_deck", "deckbuilder_role_count", "deckbuilder_action_count",
-        "deckbuilder_import", "deckbuilder_import_title", "deckbuilder_import_hint", "deckbuilder_import_paste",
-        "deckbuilder_import_done", "deckbuilder_import_done_removed_invalid", "deckbuilder_import_done_removed_mismatch",
-        "deckbuilder_import_not_recognized", "deckbuilder_import_invalid", "deckbuilder_clipboard_empty",
-        "deckbuilder_clear", "deckbuilder_clear_confirm", "deckbuilder_cleared", "deckbuilder_empty_deck",
-        "deckbuilder_unknown_card", "deckbuilder_cards_unavailable", "cd_deckbuilder_empty_slot",
-        // V58 卡池
-        "deckbuilder_filter_element", "deckbuilder_filter_type", "deckbuilder_filter_tag", "deckbuilder_filter_cost",
-        "deckbuilder_filter_all", "deckbuilder_cost_value", "deckbuilder_cost_other",
-        "deckbuilder_element_ice", "deckbuilder_element_water", "deckbuilder_element_fire",
-        "deckbuilder_element_electric", "deckbuilder_element_grass", "deckbuilder_element_wind",
-        "deckbuilder_element_rock",
-        "deckbuilder_tag_weapon", "deckbuilder_tag_artifact", "deckbuilder_tag_talent", "deckbuilder_tag_food",
-        "deckbuilder_tag_item", "deckbuilder_tag_companion", "deckbuilder_tag_location",
-        "deckbuilder_tag_resonance", "deckbuilder_tag_legend", "deckbuilder_tag_other",
-        "deckbuilder_pool_empty", "deckbuilder_pool_failed", "deckbuilder_pool_stale",
-        "deckbuilder_role_limit_hint", "deckbuilder_action_limit_hint", "deckbuilder_removed_after_role",
-        // V59 产出
-        "deckbuilder_generate_code", "deckbuilder_export_image", "deckbuilder_code_copied",
-        "deckbuilder_incomplete_hint",
-    )
+    // 不再手抄键清单：从 values 动态抽出全部 `deckbuilder_*` / `cd_deckbuilder_*`，再要求三语键集**完全相等**。
+    // 手抄清单每期都要补，漏一条只会在别的语言里红、且容易漏掉「新增键只加在 values」这种反向缺口。
     private val locales = listOf("values", "values-en", "values-zh-rTW")
+
+    private fun stringKeys(dir: String): Set<String> {
+        val text = File("src/main/res/$dir/strings.xml").readText()
+        return Regex("""name="((?:cd_)?deckbuilder_[a-z0-9_]+)"""")
+            .findAll(text)
+            .map { it.groupValues[1] }
+            .toSet()
+    }
 
     @Test
     fun `every deck builder string exists in all three locales`() {
+        val base = stringKeys("values")
+        assertTrue("values 里应至少有 60 条组牌器文案，实际 ${base.size}", base.size >= 60)
         locales.forEach { dir ->
-            val file = File("src/main/res/$dir/strings.xml")
-            assertTrue("资源文件不存在: ${file.absolutePath}", file.exists())
-            val text = file.readText()
-            stringKeys.forEach { id -> assertTrue("$dir 缺 $id", text.contains("name=\"$id\"")) }
+            assertEquals("$dir 的组牌器键集必须与 values 完全一致", base, stringKeys(dir))
         }
     }
 
@@ -83,14 +68,17 @@ class DeckBuilderSourceGateTest {
     fun `drawer is a persistent bottom sheet and back collapses it first`() {
         val route = code("DeckBuilderRoute.kt")
         assertTrue("页面骨架必须是 BottomSheetScaffold（卡池 + 常驻抽屉）", route.contains("BottomSheetScaffold("))
-        assertTrue("抽屉不许被拖没：skipHiddenState 必须为 true", route.contains("rememberStandardBottomSheetState(skipHiddenState = true)"))
+        assertTrue("抽屉不许被拖没：skipHiddenState 必须为 true", route.contains("skipHiddenState = true"))
+        assertTrue("胜冠卡组进入必须默认展开抽屉", route.contains("initialValue = if (readOnlySeed != null) SheetValue.Expanded"))
+        assertTrue("普通组牌器仍从收起态进入", route.contains("else SheetValue.PartiallyExpanded"))
+        assertFalse("组牌器不再展示手势说明小字", route.contains("showGestureHint"))
         assertTrue("展开态系统返回必须先收起抽屉", route.contains("BackHandler(enabled = sheetExpanded)"))
         assertTrue("返回只收起不离开页面", route.contains("sheetState.partialExpand()"))
     }
 
     @Test
     fun `deck builder screens never hardcode colors or ask the system dark theme`() {
-        listOf("DeckBuilderRoute.kt", "DeckDrawer.kt", "DeckBuilderTiles.kt", "DeckImportDialog.kt", "DeckPool.kt").forEach { name ->
+        listOf("DeckBuilderRoute.kt", "DeckDrawer.kt", "DeckBuilderTiles.kt", "DeckImportDialog.kt", "DeckPool.kt", "DeckShareCodeSheet.kt").forEach { name ->
             val src = code(name)
             assertFalse("$name 不得就地写死颜色", src.contains("Color(0x"))
             assertFalse("$name 判深浅走 colorScheme，不用 isSystemInDarkTheme", src.contains("isSystemInDarkTheme("))
@@ -98,10 +86,27 @@ class DeckBuilderSourceGateTest {
     }
 
     @Test
-    fun `card pool grid keys come from stableItemKey`() {
+    fun `card pool grid keys stay identity based for item animations`() {
         val pool = code("DeckPool.kt")
-        assertTrue("卡池网格的 Lazy key 必须走 stableItemKey（工程规则）", pool.contains("key = { index, card -> stableItemKey(card.id, index) }"))
-        assertTrue("卡池筛选必须复用 domain 的纯函数，不得就地重写规则", pool.contains("filterRolePool(") && pool.contains("filterActionPool("))
+        assertTrue("卡池 key 必须按卡 id 认人（ordering 动画靠它）", pool.contains("PoolEntry.Card(poolCardKey(card, index, duplicatedIds), card)"))
+        assertTrue("id 重复时才拼下标兜底", pool.contains("duplicatedIds"))
+        assertTrue(
+            "卡池筛选必须复用 domain 的纯函数，不得就地重写规则",
+            pool.contains("filterRolePoolMulti(") && pool.contains("filterActionPoolMulti("),
+        )
+        assertTrue("卡池搜索必须复用纯函数", pool.contains("searchRolePool(") && pool.contains("searchActionPool("))
+        assertTrue("卡池排序必须复用纯函数", pool.contains("rolePoolGroups(") && pool.contains("actionPoolGroups("))
+    }
+
+    @Test
+    fun `readonly drawer keeps menu but hides undo redo and disables destructive items`() {
+        val drawer = code("DeckDrawer.kt")
+        assertFalse("只读态不得再显示「只读」字样", drawer.contains("my_challenge_readonly"))
+        assertTrue("只读态必须隐藏撤销/重做", drawer.contains("if (!state.readOnly) {"))
+        assertTrue("导入入口可见但只读禁用", drawer.contains("enabled = !state.readOnly && !busy,"))
+        assertTrue("清空入口可见但只读禁用", drawer.contains("enabled = canClear && !busy && !state.readOnly,"))
+        val route = code("DeckBuilderRoute.kt")
+        assertFalse("组牌器不得保留手势提示状态", route.contains("gestureHint"))
     }
 
     @Test
@@ -113,22 +118,31 @@ class DeckBuilderSourceGateTest {
         val gatedCount = Regex("enabled = canProduce && !busy && !exporting").findAll(drawer).count()
         assertTrue("两个产出按钮都必须由 canProduce 把关（实际 $gatedCount 处）", gatedCount >= 2)
         val route = code("DeckBuilderRoute.kt")
-        // 不能用 `contains("onShowExportResult")`：Route 的 KDoc 里也有这个词，会被误满足
-        assertTrue("导出结果必须真正接到主壳出口上", route.contains("onResult = onShowExportResult,"))
+        // V61：导出结果回到主壳底部 Snackbar +「查看」，不再由 Route 自己维护顶部 banner
+        assertTrue("导出结果必须回接主壳出口", route.contains("onResult = onShowExportResult,"))
+        assertFalse("Route 不再自己维护顶部 banner", route.contains("ExportBannerBar("))
+        assertFalse("Route 不再保留 exportBanner 状态", route.contains("exportBanner"))
         // 两个按钮必须各自挂到真实回调（只放文案不算接上）
-        val drawerCall = route.substring(route.indexOf("DeckDrawer("), route.indexOf("content = { bodyPadding"))
+        val drawerCall = route.substring(route.indexOf("DeckDrawer("), route.indexOf(") { bodyPadding"))
         assertTrue("生成按钮必须挂 generateShareCode", drawerCall.contains("onGenerateCode = viewModel::generateShareCode,"))
         assertTrue("导出按钮必须挂 exporter.run", drawerCall.contains("onExportImage = exporter.run,"))
-        // 生成成功后必须写剪贴板（否则「已复制」提示是假的）
-        assertTrue("生成分享码后要写剪贴板", route.contains("clipboard.setText(AnnotatedString(notice.code))"))
+        assertTrue("撤销必须挂 ViewModel.undo", drawerCall.contains("onUndo = viewModel::undo,"))
+        assertTrue("重做必须挂 ViewModel.redo", drawerCall.contains("onRedo = viewModel::redo,"))
+        // V60/P0：生成成功后不再自动写剪贴板，而是打开二级面板（复制 / 分享由玩家点）
+        assertTrue("生成分享码必须打开二级面板", route.contains("DeckShareCodeSheet("))
+        assertTrue("CodeReady 只负责把 code 交给面板", route.contains("shareCode = notice.code"))
+        assertFalse(
+            "生成分享码不得再自动写剪贴板",
+            route.contains("clipboard.setText(AnnotatedString(notice.code))"),
+        )
         // 导出动作必须真的把结果回抛给 Route（只传回调、exporter 内部自造提示也能让上面三条绿）
         val exporter = code("DeckExport.kt")
         assertTrue("导出结果必须回抛 onResult(deckExportFeedback(...))", exporter.contains("onResult(deckExportFeedback("))
     }
 
     @Test
-    fun `drawer wires long press removal all the way down to action stacks`() {
-        // V58 静态验收 R1：onRemoveOne 曾在 ActionStackGrid 断链（长按减 1 对行动牌失效）。JVM 测试摸不到 UI，
+    fun `drawer wires tap removal all the way down to action stacks`() {
+        // V58 静态验收 R1：onRemoveOne 曾在 ActionStackGrid 断链（减 1 对行动牌失效）。JVM 测试摸不到 UI，
         // 用源码闸门钉住这条接线。⚠ 断言要挑「只有正确实现才满足」的：DeckDrawer 自己的签名也含
         // `onRemoveOne: (Int) -> Unit`，所以必须**限定在 ActionStackGrid 的签名块内**检查。
         val drawer = code("DeckDrawer.kt")
@@ -139,7 +153,10 @@ class DeckBuilderSourceGateTest {
         // 调用处（DeckDrawer → ActionStackGrid）与槽位（ActionStackGrid → SlotCell）各要传一次 ⇒ 至少 2 处
         val passThroughCount = Regex("onRemoveOne = onRemoveOne,").findAll(drawer).count()
         assertTrue("onRemoveOne 必须从调用处与槽位各传一次（实际 $passThroughCount 处）", passThroughCount >= 2)
-        assertTrue("槽位必须把 onRemoveOne 挂到 onLongClick", drawer.contains("onLongClick = onRemoveOne?.let"))
+        assertTrue("槽位必须把 onRemoveOne 挂到编辑态 onClick（V60/P0 点卡面 = −1）", drawer.contains("onRemoveOne?.let"))
+        assertTrue("只读态点卡面改走详情，不得减牌", drawer.contains("if (readOnly) openDetail else"))
+        assertTrue("长按必须挂详情（点击与长按分工）", drawer.contains("onLongClick = openDetail"))
+        assertTrue("角色牌没有 wiki_url，长按详情必须按名称查图鉴索引", drawer.contains("roleWikiIndex[card.name]"))
     }
 
     @Test
@@ -158,5 +175,189 @@ class DeckBuilderSourceGateTest {
         val deckEntry = my.indexOf("label = stringResource(R.string.my_deck_entry)")
         val builderEntry = my.indexOf("label = stringResource(R.string.deckbuilder_entry)")
         assertTrue("组牌器入口应在「我的卡组」之后", deckEntry in 0 until builderEntry)
+    }
+
+    // ---- V64 视觉收口闸门（用户第二轮截图反馈 + 子代理复审缺口） ----
+
+    @Test
+    fun `pool icons keep a funnel and a two-arrow sort glyph`() {
+        val pool = code("DeckPool.kt")
+        assertTrue("筛选图标必须是漏斗", pool.contains("Icons.Outlined.FilterAlt"))
+        assertFalse("筛选图标不得退回列表样式", pool.contains("Icons.Outlined.FilterList"))
+        assertTrue("排序图标必须是上下反向双箭头", pool.contains("Icons.Outlined.SwapVert"))
+        assertFalse("排序图标不得退回 Sort", pool.contains("Icons.Outlined.Sort"))
+    }
+
+    @Test
+    fun `pool never shows how many cards match the filter`() {
+        val pool = code("DeckPool.kt")
+        assertFalse("搜索框右侧不得显示符合筛选的数量", pool.contains("deckbuilder_result_count"))
+        assertFalse("搜索框不再有 trailing 插槽", code("DeckPool.kt").contains("trailing = {"))
+    }
+
+    @Test
+    fun `drawer title row has no redundant caption and keeps the type labels`() {
+        val drawer = code("DeckDrawer.kt")
+        assertFalse("标题行不再显示「当前牌组」这类零信息量文案", drawer.contains("deckbuilder_current_deck"))
+        assertTrue("计数必须带类型文案（角色牌/行动牌）", drawer.contains("R.string.deckbuilder_role_count"))
+        assertTrue(drawer.contains("R.string.deckbuilder_action_count"))
+        assertTrue("放不下时才退回纯数字，全称保留给读屏", drawer.contains("contentDescription = roleLabel"))
+    }
+
+    @Test
+    fun `drawer expands to fill below the tab row and no height formula remains`() {
+        val drawer = code("DeckDrawer.kt")
+        val route = code("DeckBuilderRoute.kt")
+        assertFalse("不得残留 0.77 封顶", drawer.contains("DRAWER_EXPANDED_HEIGHT_FRACTION"))
+        assertFalse("不得残留抽屉高度公式", drawer.contains("drawerContentHeightDp"))
+        assertTrue("抽屉内容铺满 BottomSheet", drawer.contains(".fillMaxSize()"))
+        assertTrue("TabRow 提到 Scaffold 外", route.contains("DeckPoolTabRow("))
+        assertTrue("圆角交给跟手的 Shape，不再硬切", route.contains("DeckSheetShape("))
+        assertFalse("不得按 targetValue 瞬切直角", route.contains("sheetShape = if ("))
+        assertTrue("进度条固定 4dp 槽位", drawer.contains(".height(4.dp)"))
+    }
+
+    @Test
+    fun `both pool grids stay alive and only switch alpha and z order`() {
+        val pool = code("DeckPool.kt")
+        assertTrue(pool.contains("RolePoolGrid("))
+        assertTrue(pool.contains("ActionPoolGrid("))
+        assertTrue("两个网格都保活", pool.contains(".zIndex("))
+        assertTrue("隐藏网格不进入读屏树", pool.contains("clearAndSetSemantics"))
+        val drawer = code("DeckDrawer.kt")
+        assertFalse("拖动时正文不得整块消失", drawer.contains("if (expanded)"))
+        assertTrue("正文常驻滚动", drawer.contains(".verticalScroll(bodyScrollState)"))
+    }
+
+    @Test
+    fun `pool grid items animate on sort and filter changes`() {
+        val pool = code("DeckPool.kt")
+        assertTrue("卡面与分区标题都要走统一动效", pool.contains("poolCardMotion()"))
+        assertTrue("分区标题只淡入淡出不位移", pool.contains("poolHeaderMotion()"))
+        assertFalse("不得再各自手写 animateItem", pool.contains("Modifier.animateItem()"))
+        assertTrue("key 不得带下标，否则换序只能淡入淡出", pool.contains("poolCardKey("))
+        assertFalse("旧 key 混了下标", pool.contains("stableItemKey"))
+        val motion = code("DeckPoolMotion.kt")
+        assertTrue("统一的位移动画是短 tween", motion.contains("tween(durationMillis = PLACEMENT_MS"))
+        assertTrue("标题不参与位移", motion.contains("placementSpec = null"))
+        assertFalse("不用带回弹的 spring", motion.contains("spring("))
+        assertTrue("滚动复位走同帧生效的 requestScrollToItem", pool.contains("requestScrollToItem(0)"))
+        assertFalse("挂起式 scrollToItem 会让动画先跑再跳顶", pool.contains(".scrollToItem(0)"))
+        assertTrue("标题与卡面摊平成一条带 key 的列表", pool.contains("private sealed interface PoolEntry"))
+        assertTrue("网格只做一次 items 调用，换序时复用已组合卡面", pool.contains("key = { it.key }"))
+        assertFalse("不得再按分区多次 items（会重建整屏卡面）", pool.contains("itemsIndexed("))
+    }
+
+    @Test
+    fun `sort switch cross fades instead of flying every card`() {
+        val pool = code("DeckPool.kt")
+        assertTrue("排序切换走整块换页", pool.contains("rememberPoolTransition("))
+        assertTrue("先淡出", pool.contains("outAlpha.animateTo(0f"))
+        assertTrue("再淡入", pool.contains("inAlpha.animateTo(1f"))
+        assertTrue("新排序在淡出开始时立刻应用（新内容藏在旧内容下面组合）", pool.contains("applied = target"))
+        assertTrue("换页期间关掉逐卡动画", pool.contains("animateItems = !roleFx.bulk"))
+        assertTrue("新内容透明度走 graphicsLayer，不逐帧重组", pool.contains("roleFx.inAlpha.value"))
+        assertTrue("旧内容独立成层淡出", pool.contains("roleFx.outgoing?.let"))
+        assertTrue("旧层不可滚动，避免两层抢手势", pool.contains("userScrollEnabled = false"))
+    }
+
+    @Test
+    fun `pool card search accepts pinyin and initials`() {
+        val model = code("DeckBuilderModel.kt")
+        assertTrue("统一的拼音键只算一次", model.contains("internal fun cardNameKeys("))
+        assertTrue("拉丁输入按音节逐字消费", model.contains("private fun consumeSyllables("))
+        assertTrue("全拼与首字母两路都试", model.contains("initialsOnly = false") && model.contains("initialsOnly = true"))
+        assertTrue("多音字保留全部读法", model.contains("private fun hanyuPinyin(ch: Char): List<String>"))
+    }
+
+    @Test
+    fun `filter header uses a filter-off icon instead of a text button`() {
+        val filter = code("DeckFilterSheet.kt")
+        assertTrue(filter.contains("Icons.Outlined.FilterAltOff"))
+        assertFalse("清除不得退回文本按钮", filter.contains("TextButton(onClick = onClearFilters"))
+    }
+
+    @Test
+    fun `selecting the third role never switches the pool tab and gives no inline hint`() {
+        val vm = code("DeckBuilderViewModel.kt")
+        assertFalse("F5：选满 3 角色不得自动跳行动牌", vm.contains("copy(poolTab = PoolTab.Actions)"))
+        assertFalse("满编提示已删除，满编点未选牌应静默 no-op", vm.contains("DeckInlineHint"))
+        assertFalse("卡池不得再画满编红字", code("DeckPool.kt").contains("state.inlineHint"))
+    }
+
+    @Test
+    fun `action layout is a checkable menu item persisted in prefs`() {
+        val drawer = code("DeckDrawer.kt")
+        val route = code("DeckBuilderRoute.kt")
+        assertTrue(drawer.contains("R.string.deckbuilder_action_layout_flat"))
+        assertTrue("选中态手写 surfaceContainerHighest", drawer.contains("surfaceContainerHighest"))
+        assertTrue("默认平铺", route.contains("storedActionLayout"))
+        assertTrue("偏好落 deckbuilder_ui", route.contains("action_card_layout"))
+    }
+
+    @Test
+    fun `menu selection is expressed by background only, no check icons`() {
+        val drawer = code("DeckDrawer.kt")
+        val pool = code("DeckPool.kt")
+        assertFalse("抽屉菜单不得再放勾选图标", drawer.contains("Icons.Outlined.Check"))
+        assertFalse("排序菜单不得再放勾选图标", pool.contains("Icons.Outlined.Check"))
+        assertFalse("排序菜单不得靠 leadingIcon 占位", pool.contains("leadingIcon = if (sort == selected)"))
+        assertTrue("排序选中态靠底色", pool.contains("Modifier.background(selectedBg)"))
+    }
+
+    @Test
+    fun `camp filters follow the official thirteen camp order`() {
+        val pool = code("DeckPool.kt")
+        val order = listOf(
+            "蒙德", "璃月", "稻妻", "须弥", "枫丹", "纳塔", "挪德卡莱", "至冬",
+            "愚人众", "镀金旅团", "魔物", "圣骸兽", "寰宇劫灭",
+        )
+        var last = -1
+        order.forEach { camp ->
+            val index = pool.indexOf("TextFilterOption(\"$camp\"")
+            assertTrue("缺阵营 $camp 或顺序错误", index > last)
+            last = index
+        }
+    }
+
+    @Test
+    fun `import dialog has no paste affordance and no floating label`() {
+        val dialog = code("DeckImportDialog.kt")
+        assertFalse("导入框不得再读剪贴板", dialog.contains("ContentPaste") || dialog.contains("Clipboard"))
+        assertFalse("占位符取代浮动 label，避免与标题/错误重复", dialog.contains("label = {"))
+        assertTrue("占位符要写清长度要求", dialog.contains("placeholder = { Text(hint) }"))
+        assertTrue("错误只在尝试提交后出现", dialog.contains("attempted && text.isNotBlank()"))
+    }
+
+    @Test
+    fun `share code hint carries no character count`() {
+        val pattern = Regex("""name="deckbuilder_share_code_hint">([^<]*)<""")
+        locales.forEach { dir ->
+            val value = pattern.find(File("src/main/res/$dir/strings.xml").readText())?.groupValues?.get(1)
+            assertTrue("$dir 缺分享码说明", value != null)
+            assertFalse("$dir 的分享码说明不得再写字符数: $value", value!!.contains("68"))
+        }
+    }
+
+    @Test
+    fun `dead deck builder strings stay deleted`() {
+        val dead = listOf(
+            "deckbuilder_result_count",
+            "deckbuilder_filter_apply",
+            "deckbuilder_filter_with_count",
+            "deckbuilder_import_paste",
+            "deckbuilder_clipboard_empty",
+            "deckbuilder_sort_cost",
+            "deckbuilder_sort_name",
+            "deckbuilder_sort_type",
+            "deckbuilder_import_overwrite",
+            "deckbuilder_current_deck",
+        )
+        locales.forEach { dir ->
+            val text = File("src/main/res/$dir/strings.xml").readText()
+            dead.forEach { key ->
+                assertFalse("$dir 残留死字符串 $key", text.contains("name=\"$key\""))
+            }
+        }
     }
 }

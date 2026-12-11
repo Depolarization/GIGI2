@@ -102,6 +102,7 @@ import com.gigi.tcg.ui.screens.deckbuilder.DeckBuilderRoute
 import com.gigi.tcg.ui.screens.home.HomeRoute
 import com.gigi.tcg.ui.screens.my.MyCardBacksPage
 import com.gigi.tcg.ui.screens.my.MyChallengePage
+import com.gigi.tcg.ui.screens.my.ChallengeDeckRoute
 import com.gigi.tcg.ui.screens.my.MyDeckDetailPage
 import com.gigi.tcg.ui.screens.my.MyDecksPage
 import com.gigi.tcg.ui.screens.my.MyFavoritesPage
@@ -126,6 +127,13 @@ private const val ROUTE_MY_CHALLENGE = "my/challenge"
 // 顶栏标题与返回箭头由下方 MY_SUBPAGE_TITLES 给出，页面自身不画标题行。
 private const val ROUTE_MY_DECK_BUILDER = "my/deckbuilder"
 
+// 胜冠卡组只读态（V72）：从胜冠主面板的参赛卡组进入，参数只带旬 id + 该旬 deck_list 下标。
+private const val ROUTE_MY_CHALLENGE_DECK =
+    "my/challenge/deck/{schedule_id}/{deck_index}?schedule_name={schedule_name}"
+private const val ARG_CHALLENGE_SCHEDULE_ID = "schedule_id"
+private const val ARG_CHALLENGE_DECK_INDEX = "deck_index"
+private const val ARG_CHALLENGE_SCHEDULE_NAME = "schedule_name"
+
 // 牌组详情（V37-F）：卡组列表点进去的三级页。deck_index 是**列表下标**而不是牌组 id
 // （实测 id 可重复，见 my/stableItemKey 的服务端事实），deck_name 只喂顶栏动态标题、不参与取数。
 private const val ROUTE_MY_DECK_DETAIL = "my/deck/{deck_index}?deck_name={deck_name}"
@@ -135,15 +143,22 @@ private const val ARG_DECK_NAME = "deck_name"
 // 卡牌详情（V3）：从图鉴点进来的全屏页。与「我的」二级页同一套壳层机制 ——
 // 挂在 cardwiki/ 下 ⇒ 底部导航仍高亮「卡牌图鉴」，顶栏由主壳给固定标题「卡牌详情」+ 返回箭头，
 // 页面自身不再自绘标题栏（报告 §4 的 callout）。
-private const val ROUTE_CARD_DETAIL = "cardwiki/detail/{content_id}"
+private const val ROUTE_CARD_DETAIL = "cardwiki/detail/{content_id}?initial_tab={initial_tab}"
 private const val ARG_CONTENT_ID = "content_id"
+private const val ARG_INITIAL_TAB = "initial_tab"
 
-// 与 [ROUTE_CARD_DETAIL] 同一形状，占位符填实际值
-private fun cardDetailRoute(contentId: Long): String = "cardwiki/detail/$contentId"
+// 与 [ROUTE_CARD_DETAIL] 同一形状，占位符填实际值。
+// initialTab < 0 ⇒ 不带查询参数（详情读本次启动记忆；无记忆落标准页）；
+// 0 = 强制标准（图鉴非自巧筛选）；1 = 优先自行巧局（图鉴自巧筛选）。
+private fun cardDetailRoute(contentId: Long, initialTab: Int = -1): String =
+    if (initialTab < 0) "cardwiki/detail/$contentId" else "cardwiki/detail/$contentId?initial_tab=$initialTab"
 
 // 与 [ROUTE_MY_DECK_DETAIL] 同一形状，占位符填实际值；牌组名必须 URL 编码（可含 / ? # & 空格）
 private fun deckDetailRoute(index: Int, deckName: String): String =
     "my/deck/$index?deck_name=${Uri.encode(deckName)}"
+
+private fun challengeDeckRoute(scheduleId: Int, deckIndex: Int, scheduleName: String): String =
+    "my/challenge/deck/$scheduleId/$deckIndex?schedule_name=${Uri.encode(scheduleName)}"
 
 private data class GigiDestination(
     val route: String,
@@ -182,6 +197,7 @@ private val MY_SUBPAGE_TITLES = mapOf(
     ROUTE_MY_FAVORITES to R.string.my_favorites_entry,
     ROUTE_MY_CHALLENGE to R.string.my_challenge_entry,
     ROUTE_MY_DECK_BUILDER to R.string.deckbuilder_entry,
+    ROUTE_MY_CHALLENGE_DECK to R.string.my_challenge_deck_title,
     ROUTE_CARD_DETAIL to R.string.card_detail_title,
 )
 
@@ -212,6 +228,9 @@ fun GigiNavHost() {
     // 详情接口无权访问（is_shield）时不至于只剩占位（V26）。无入口头像的入口传 null。
     var detailTarget by remember { mutableStateOf<PlayerDetailTarget?>(null) }
     var aboutOpen by remember { mutableStateOf(false) }
+    // 玩家信息弹窗挂在 NavHost 外（拿不到 navController）⇒ 点角色时先写请求，由 NavHost 内的
+    // LaunchedEffect 消费并导航；导航后立刻清空，同一角色可反复点。
+    var cardDetailRequest by remember { mutableStateOf<Long?>(null) }
     val toastController = remember { ToastController() }
     val tabMemory = remember { TabMemory() }
 
@@ -269,6 +288,13 @@ fun GigiNavHost() {
             // 读到 tabMemory 里记录的最新 tab ⇒ 仍停在原页（V35 语义原样保留）。
             val graphStartDestination = remember { tabMemory.route }
             val navController = rememberNavController()
+            // 玩家弹窗点角色 → 卡牌详情（弹窗在 NavHost 外，只能靠上面那个请求状态穿进来）
+            LaunchedEffect(cardDetailRequest) {
+                cardDetailRequest?.let { contentId ->
+                    cardDetailRequest = null
+                    navController.navigate(cardDetailRoute(contentId))
+                }
+            }
             val backStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
             // 一级段：底部导航/Rail 的选中态按一级段（substringBefore('/')）归属到所属 tab
@@ -431,6 +457,8 @@ fun GigiNavHost() {
                                 CardStatsRoute(
                                     container = container,
                                     onShowToast = { toastController.show(it) },
+                                    // 统计列表行 / 玩家信息里的角色 → 卡牌详情（读本次启动记忆，冷启动标准页）
+                                    onOpenCard = { navController.navigate(cardDetailRoute(it)) },
                                     // 导出结果带「查看」action：点开系统相册定位刚落盘的那张图。
                                     // uris 为空（全失败 / API 24-28 拿不到 MediaStore uri）时
                                     // 不挂 action，只出纯文本提示。
@@ -450,7 +478,12 @@ fun GigiNavHost() {
                             composable(ROUTE_CARD_WIKI) {
                                 CardWikiRoute(
                                     container = container,
-                                    onOpenCard = { navController.navigate(cardDetailRoute(it)) },
+                                    onOpenCard = { contentId, autoMode ->
+                                        // 图鉴自巧筛选强制自巧页；非自巧强制标准页（覆盖上次记忆）
+                                        navController.navigate(
+                                            cardDetailRoute(contentId, if (autoMode) 1 else 0),
+                                        )
+                                    },
                                     onShowToast = { toastController.show(it) },
                                 )
                             }
@@ -462,11 +495,17 @@ fun GigiNavHost() {
                                         type = NavType.LongType
                                         defaultValue = -1L
                                     },
+                                    // -1 = 未指定（读本次启动记忆；无记忆→标准）；0/1 = 强制标准 / 优先自巧
+                                    navArgument(ARG_INITIAL_TAB) {
+                                        type = NavType.IntType
+                                        defaultValue = -1
+                                    },
                                 ),
                             ) { entry ->
                                 CardDetailScreen(
                                     container = container,
                                     contentId = entry.arguments?.getLong(ARG_CONTENT_ID) ?: -1L,
+                                    initialPage = entry.arguments?.getInt(ARG_INITIAL_TAB) ?: -1,
                                 )
                             }
                             // 「我的」页：四分区 + 账号管理；二级页为真实数据页（P2），列表→详情在页内切换。
@@ -514,12 +553,50 @@ fun GigiNavHost() {
                             }
                             composable(ROUTE_MY_CARDBACK) { MyCardBacksPage() }
                             composable(ROUTE_MY_FAVORITES) { MyFavoritesPage() }
-                            composable(ROUTE_MY_CHALLENGE) { MyChallengePage() }
+                            composable(ROUTE_MY_CHALLENGE) {
+                                MyChallengePage(
+                                    // 荣誉角色卡面点击 → 卡牌详情；按其他入口口径读本次启动记忆，冷启动标准页
+                                    onOpenCard = { contentId ->
+                                        navController.navigate(cardDetailRoute(contentId))
+                                    },
+                                    // 参赛卡组整卡点击 → 只读组牌器；参数带旬 id / 名称 + deck_list 下标
+                                    onOpenDeck = { scheduleId, deckIndex, scheduleName ->
+                                        navController.navigate(
+                                            challengeDeckRoute(scheduleId, deckIndex, scheduleName),
+                                        )
+                                    },
+                                )
+                            }
                             // 组牌器（V57）：点卡面详情上抛图鉴 contentId ⇒ 普通 push 到卡牌详情，
                             // 组牌器连同草稿留在返回栈（草稿在 ViewModel + 本地草稿存储里，返回不丢）。
                             // V59：导出卡组图复用主壳的 showExportResult（Snackbar + 「查看」→ 相册）。
                             composable(ROUTE_MY_DECK_BUILDER) {
                                 DeckBuilderRoute(
+                                    onOpenCard = { contentId ->
+                                        // 组牌器进详情：冷启动首开标准页，之后按本次启动最后停留页；
+                                        // 详情页内部读 CardDetailTabMemory，这里不预写页号。
+                                        navController.navigate(cardDetailRoute(contentId))
+                                    },
+                                    onShowExportResult = showExportResult,
+                                )
+                            }
+                            // 胜冠卡组只读态（V72）：不传整副牌，只按旬 id + 下标从 record 定位。
+                            composable(
+                                route = ROUTE_MY_CHALLENGE_DECK,
+                                arguments = listOf(
+                                    navArgument(ARG_CHALLENGE_SCHEDULE_ID) { type = NavType.IntType },
+                                    navArgument(ARG_CHALLENGE_DECK_INDEX) { type = NavType.IntType },
+                                    navArgument(ARG_CHALLENGE_SCHEDULE_NAME) {
+                                        type = NavType.StringType
+                                        nullable = true
+                                        defaultValue = null
+                                    },
+                                ),
+                            ) { entry ->
+                                ChallengeDeckRoute(
+                                    scheduleId = entry.arguments?.getInt(ARG_CHALLENGE_SCHEDULE_ID) ?: -1,
+                                    deckIndex = entry.arguments?.getInt(ARG_CHALLENGE_DECK_INDEX) ?: -1,
+                                    scheduleName = entry.arguments?.getString(ARG_CHALLENGE_SCHEDULE_NAME),
                                     onOpenCard = { contentId ->
                                         navController.navigate(cardDetailRoute(contentId))
                                     },
@@ -542,7 +619,11 @@ fun GigiNavHost() {
                 onClose = { queryOpen = false },
             )
         }
-        PlayerDetailDialog(target = detailTarget, onClose = { detailTarget = null })
+        PlayerDetailDialog(
+            target = detailTarget,
+            onClose = { detailTarget = null },
+            onOpenCard = { contentId -> cardDetailRequest = contentId },
+        )
         if (aboutOpen) {
             AboutDialog(onClose = { aboutOpen = false })
         }

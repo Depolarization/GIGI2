@@ -83,6 +83,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gigi.tcg.di.AppContainer
 import com.gigi.tcg.ui.components.AppImage
 import com.gigi.tcg.ui.components.CenteredScrollableContainer
+import com.gigi.tcg.ui.components.CompactSearchField
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
@@ -141,7 +142,7 @@ private val SelectionsSaver: Saver<Map<String, String>, Array<String>> = Saver(
 @Composable
 fun CardWikiRoute(
     container: AppContainer,
-    onOpenCard: (Long) -> Unit,
+    onOpenCard: (Long, Boolean) -> Unit,
     onShowToast: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -168,10 +169,10 @@ fun CardWikiRoute(
     }
 
     // 待打开详情：上抛宿主后立即置空，保证再次点击同一张也能触发
-    val pendingCardId = state.pendingCardId
-    LaunchedEffect(pendingCardId) {
-        if (pendingCardId != null) {
-            onOpenCard(pendingCardId)
+    val pendingOpen = state.pendingOpen
+    LaunchedEffect(pendingOpen) {
+        if (pendingOpen != null) {
+            onOpenCard(pendingOpen.contentId, pendingOpen.autoMode)
             viewModel.closeCard()
         }
     }
@@ -199,9 +200,9 @@ fun CardWikiRoute(
                     onRetry = { viewModel.load(force = true) },
                 )
                 else -> HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                    WikiPage(page = page, state = state, onCardClick = { card ->
+                    WikiPage(page = page, state = state, onCardClick = { card, autoMode ->
                         val id = card.contentId
-                        if (id == null) onShowToast(cardDataError) else viewModel.openCard(id)
+                        if (id == null) onShowToast(cardDataError) else viewModel.openCard(id, autoMode)
                     })
                 }
             }
@@ -214,7 +215,7 @@ fun CardWikiRoute(
 private fun WikiPage(
     page: Int,
     state: WikiUiState,
-    onCardClick: (CardVm) -> Unit,
+    onCardClick: (CardVm, Boolean) -> Unit,
 ) {
     val category = state.categories.getOrNull(page) ?: return
     // key 用页序号对应的规范频道 id，而不是列表下标或接口回传的 id：
@@ -251,7 +252,13 @@ private fun WikiPage(
                     title = stringResource(R.string.wiki_empty_filtered),
                 )
             } else {
-                CardGrid(cards = cards, state = gridState, onCardClick = onCardClick)
+                CardGrid(
+                    cards = cards,
+                    state = gridState,
+                    onCardClick = { card ->
+                        onCardClick(card, isAutoModeSelection(selections))
+                    },
+                )
             }
         }
     }
@@ -360,59 +367,12 @@ private fun FilterBar(
 @Composable
 private fun KeywordField(keyword: String, onKeywordChange: (String) -> Unit) {
     val focusManager = LocalFocusManager.current
-    BasicTextField(
+    CompactSearchField(
         value = keyword,
         onValueChange = onKeywordChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(SEARCH_FIELD_HEIGHT) // 固定高度：清空按钮的 48dp 触摸目标不再把框撑高
-            .clip(CircleShape) // M3 corner=Full（stadium）：搜索框用胶囊形
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 12.dp),
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(
-            color = MaterialTheme.colorScheme.onSurface,
-        ),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        placeholder = stringResource(R.string.wiki_search_placeholder),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = stringResource(R.string.cd_search),
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (keyword.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.wiki_search_placeholder),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (keyword.isNotEmpty()) {
-                    // M3 IconButton 自带 minimumInteractiveComponentSize：不锁 36dp，触摸目标保 ≥48dp
-                    IconButton(onClick = { onKeywordChange("") }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.wiki_clear_search),
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        },
     )
 }
 

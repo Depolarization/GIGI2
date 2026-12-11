@@ -55,54 +55,71 @@ class DeckRulesTest {
         assertEquals(DeckDraft(roleIds = listOf(3, 1), actionIds = listOf(5)), draft)
     }
 
-    // ---- toggleAction ----
+    // ---- addAction ----
 
     @Test
-    fun `toggleAction appends one copy at the end`() {
-        assertEquals(DeckDraft(actionIds = listOf(5, 7, 5)), toggleAction(DeckDraft(actionIds = listOf(5, 7)), 5, 2))
-        assertEquals(DeckDraft(actionIds = listOf(9)), toggleAction(DeckDraft(), 9, 2))
+    fun `addAction appends one copy at the end`() {
+        assertEquals(DeckDraft(actionIds = listOf(5, 7, 5)), addAction(DeckDraft(actionIds = listOf(5, 7)), 5, 2))
+        assertEquals(DeckDraft(actionIds = listOf(9)), addAction(DeckDraft(), 9, 2))
     }
 
     @Test
-    fun `toggleAction clears the whole stack once it reaches maxCount`() {
-        assertEquals(DeckDraft(actionIds = listOf(7)), toggleAction(DeckDraft(actionIds = listOf(7, 5, 5)), 5, 2))
-        assertEquals(DeckDraft(), toggleAction(DeckDraft(actionIds = listOf(5)), 5, 1))
+    fun `addAction is a no-op once the card reaches maxCount`() {
+        assertEquals(DeckDraft(actionIds = listOf(7, 5, 5)), addAction(DeckDraft(actionIds = listOf(7, 5, 5)), 5, 2))
+        assertEquals(DeckDraft(actionIds = listOf(5)), addAction(DeckDraft(actionIds = listOf(5)), 5, 1))
     }
 
     @Test
-    fun `toggleAction honours a maxCount above the default`() {
-        assertEquals(DeckDraft(actionIds = listOf(5, 5, 5)), toggleAction(DeckDraft(actionIds = listOf(5, 5)), 5, 3))
+    fun `addAction honours a maxCount above the default`() {
+        assertEquals(DeckDraft(actionIds = listOf(5, 5, 5)), addAction(DeckDraft(actionIds = listOf(5, 5)), 5, 3))
     }
 
     @Test
-    fun `toggleAction is a no-op once the deck holds thirty cards`() {
+    fun `addAction is a no-op once the deck holds thirty cards`() {
         val draft = DeckDraft(roleIds = fullRoles, actionIds = cards(30))
-        assertEquals(draft, toggleAction(draft, 9999, 2))
+        assertEquals(draft, addAction(draft, 9999, 2))
+        assertEquals("满员时已达上限的牌也不清空", draft, addAction(draft, 1003, 2))
     }
 
     @Test
-    fun `toggleAction still clears a maxed stack when the deck is full`() {
-        val result = toggleAction(DeckDraft(roleIds = fullRoles, actionIds = cards(30)), 1003, 2)
-        assertEquals(cards(30).filter { it != 1003 }, result.actionIds)
-        assertEquals(28, result.actionIds.size)
-    }
-
-    @Test
-    fun `toggleAction treats a non-positive maxCount as the default two`() {
+    fun `addAction treats a non-positive maxCount as the default two`() {
         // V58 统一口径（maxCopiesOf）：缺失 / 非正一律按常规 2 张，与导入校验、isDeckComplete 一致
-        assertEquals(DeckDraft(actionIds = listOf(5)), toggleAction(DeckDraft(), 5, 0))
-        assertEquals(DeckDraft(actionIds = listOf(5, 5)), toggleAction(DeckDraft(actionIds = listOf(5)), 5, 0))
-        assertEquals(DeckDraft(), toggleAction(DeckDraft(actionIds = listOf(5, 5)), 5, 0))
-        assertEquals(DeckDraft(actionIds = listOf(5, 5)), toggleAction(DeckDraft(actionIds = listOf(5)), 5, -7))
+        assertEquals(DeckDraft(actionIds = listOf(5)), addAction(DeckDraft(), 5, 0))
+        assertEquals(DeckDraft(actionIds = listOf(5, 5)), addAction(DeckDraft(actionIds = listOf(5)), 5, 0))
+        assertEquals(DeckDraft(actionIds = listOf(5, 5)), addAction(DeckDraft(actionIds = listOf(5, 5)), 5, 0))
+        assertEquals(DeckDraft(actionIds = listOf(5, 5)), addAction(DeckDraft(actionIds = listOf(5)), 5, -7))
     }
 
     @Test
-    fun `toggleAction does not mutate the input draft`() {
+    fun `addAction does not mutate the input draft`() {
         val roleIds = mutableListOf(1)
         val actionIds = mutableListOf(5)
-        toggleAction(DeckDraft(roleIds = roleIds, actionIds = actionIds), 5, 2)
+        addAction(DeckDraft(roleIds = roleIds, actionIds = actionIds), 5, 2)
         assertEquals(listOf(1), roleIds)
         assertEquals(listOf(5), actionIds)
+    }
+
+    // ---- addActionCopies（撤销补回） ----
+
+    @Test
+    fun `addActionCopies restores up to the stack limit`() {
+        assertEquals(DeckDraft(actionIds = listOf(5, 5)), addActionCopies(DeckDraft(), 5, 5, 2))
+        assertEquals(DeckDraft(actionIds = listOf(5, 5)), addActionCopies(DeckDraft(actionIds = listOf(5)), 5, 5, 2))
+    }
+
+    @Test
+    fun `addActionCopies stops at the deck limit`() {
+        val draft = DeckDraft(roleIds = fullRoles, actionIds = cards(29))
+        val result = addActionCopies(draft, 9999, 5, 2)
+        assertEquals(30, result.actionIds.size)
+        assertEquals(1, actionCount(result, 9999))
+    }
+
+    @Test
+    fun `addActionCopies is a no-op for zero or negative copies`() {
+        val draft = DeckDraft(actionIds = listOf(5))
+        assertEquals(draft, addActionCopies(draft, 5, 0, 2))
+        assertEquals(draft, addActionCopies(draft, 5, -3, 2))
     }
 
     // ---- removeOneAction ----
@@ -237,5 +254,63 @@ class DeckRulesTest {
         val singleLimited = listOf(1000) + (1..14).flatMap { listOf(1000 + it, 1000 + it) } + listOf(1015)
         assertEquals(30, singleLimited.size)
         assertTrue(isDeckComplete(DeckDraft(roleIds = fullRoles, actionIds = singleLimited), limits))
+    }
+
+    // ---- V61 点击循环 / 历史栈 ----
+
+    @Test
+    fun `cycleAction goes zero one two one zero for a two-copy card`() {
+        var draft = DeckDraft()
+        var descending = false
+        val counts = mutableListOf<Int>()
+        repeat(4) {
+            val step = cycleAction(draft, 7, maxCount = 2, descending = descending)
+            draft = step.draft
+            descending = step.descending
+            counts += actionCount(draft, 7)
+        }
+        assertEquals(listOf(1, 2, 1, 0), counts)
+        assertFalse(descending)
+    }
+
+    @Test
+    fun `cycleAction goes zero one zero for a one-copy card`() {
+        assertEquals(1, actionCount(cycleAction(DeckDraft(), 7, 1, false).draft, 7))
+        val second = cycleAction(DeckDraft(actionIds = listOf(7)), 7, 1, descending = true)
+        assertEquals(0, actionCount(second.draft, 7))
+        assertFalse(second.descending)
+    }
+
+    @Test
+    fun `cycleAction still lets a selected card be reduced when the deck is full`() {
+        val full = DeckDraft(actionIds = cards(30))
+        val reduced = cycleAction(full, 1000, 2, descending = false)
+        assertEquals(29, reduced.draft.actionIds.size)
+        assertEquals(1, actionCount(reduced.draft, 1000))
+    }
+
+    @Test
+    fun `cycleAction is a no-op when the deck is full and the card has no copies`() {
+        // 满 30 时点未选中的牌：不加也不改方向（提示由 ViewModel 的内联 hint 负责）
+        val full = DeckDraft(actionIds = cards(30))
+        val step = cycleAction(full, 2000, maxCount = 2, descending = false)
+        assertEquals(full, step.draft)
+        assertFalse(step.descending)
+    }
+
+    @Test
+    fun `history undo and redo restore drafts and clear redo on a new edit`() {
+        val history = DeckHistory()
+        val a = DeckDraft(roleIds = listOf(1))
+        val b = DeckDraft(roleIds = listOf(1, 2))
+        val c = DeckDraft(roleIds = listOf(1, 2, 3))
+        history.record(a) // a → b
+        history.record(b) // b → c
+        assertEquals(b, history.undo(c))
+        assertEquals(a, history.undo(b))
+        assertTrue(history.canRedo)
+        assertEquals(b, history.redo(a))
+        history.record(a)
+        assertFalse(history.canRedo)
     }
 }

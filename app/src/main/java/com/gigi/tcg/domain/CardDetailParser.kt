@@ -67,6 +67,16 @@ data class CardEffect(
 )
 
 /**
+ * 单张卡的「自行巧局」第二套数据。角色牌可能有独立基础信息 + 技能；
+ * 行动牌只有第二套效果（基础信息沿用标准）。[info] 允许为 null（5 张角色缺第二套基础信息）。
+ */
+data class CardModeDetail(
+    val info: CardBasicInfo? = null,
+    val skills: List<CardSkill> = emptyList(),
+    val effect: CardEffect? = null,
+)
+
+/**
  * 卡牌详情。`skills` 与 `effect` 都可能为空（Wiki 缺模块），
  * 但 `info` 一定存在——基础信息都解析不出时 [CardDetailParser.parse] 返回 null，由上层进 Error。
  */
@@ -75,6 +85,8 @@ data class CardDetail(
     val element: CardElement,
     val skills: List<CardSkill>,
     val effect: CardEffect?,
+    /** 自行巧局第二套；null = 该卡没有自巧数据（隐藏页签） */
+    val autoChess: CardModeDetail? = null,
 ) {
     /** 无技能、只有效果 ⇒ 行动牌；Tab 文案换成「效果」 */
     val isAction: Boolean get() = skills.isEmpty() && effect != null
@@ -86,40 +98,59 @@ object CardDetailParser {
     const val SKILL_MODULE = "卡牌技能"
     const val EFFECT_MODULE = "效果描述"
 
+    /** 官方占位技能名：63 张仅作展示的「第二套」会用它，不能当成真技能 */
+    private const val PLACEHOLDER_SKILL_NAME = "默认标题"
+
     /**
      * 解析 entry_page：基础信息失败返回 null（现有 Error 态）；
      * 技能/效果失败只退化空列表，不阻断卡面 Tab。
+     * 标准套始终取第一个基础信息 / 第一个技能 / h1 前第一个效果；
+     * 自巧套取第二个技能块（角色）或 h1 后第一个非空 rich_text（行动牌）。
      */
     fun parse(json: Json, data: EntryPageData): CardDetail? {
         val modules = data.page?.modules.orEmpty()
-        val info = modules
-            .firstOrNull { it.name == BASIC_INFO_MODULE }
-            ?.components
-            ?.firstOrNull()
-            ?.data
-            ?.let { decode(json, it, CardBasicInfo.serializer()) }
-            ?: return null
-
-        val skills = parseSkills(json, modules)
-        val effect = parseEffect(json, modules)
+        val info = parseBasicInfoAt(json, modules, 0) ?: return null
+        val skills = parseSkillsAt(json, modules, 0)
+        val effect = parseStandardEffect(json, modules)
+        val autoChess = parseAutoChess(
+            json = json,
+            modules = modules,
+            standardSkills = skills,
+            standardEffect = effect,
+        )
         return CardDetail(
             info = info,
             element = elementOf(info),
             skills = skills,
             effect = effect,
+            autoChess = autoChess,
         )
     }
 
-    /**
-     * 取第一个 `卡牌技能` 模块（甘雨等变体卡同页有两个模块，第一个才是基础卡）。
-     * 技能按 (name,type) 去重；无名项丢弃。
-     */
-    private fun parseSkills(
+    private fun parseBasicInfoAt(
         json: Json,
         modules: List<EntryPageModule>,
+        index: Int,
+    ): CardBasicInfo? = modules
+        .filter { it.name == BASIC_INFO_MODULE }
+        .getOrNull(index)
+        ?.components
+        ?.firstOrNull()
+        ?.data
+        ?.let { decode(json, it, CardBasicInfo.serializer()) }
+
+    /**
+     * 取第 [index] 个 `卡牌技能` 模块。技能按 (name,type) 去重；无名项/占位项丢弃。
+     * index=0 是标准，index=1 是自行巧局。
+     */
+    private fun parseSkillsAt(
+        json: Json,
+        modules: List<EntryPageModule>,
+        index: Int,
     ): List<CardSkill> {
         val raw = modules
-            .firstOrNull { it.name == SKILL_MODULE }
+            .filter { it.name == SKILL_MODULE }
+            .getOrNull(index)
             ?.components
             ?.firstOrNull()
             ?.data
@@ -135,9 +166,13 @@ object CardDetailParser {
 
     private fun toSkill(item: CardSkillData): CardSkill? {
         val name = item.name?.trim().orEmpty()
-        if (name.isEmpty()) return null
+        if (name.isEmpty() || name == PLACEHOLDER_SKILL_NAME) return null
         val type = item.type?.trim().orEmpty()
         val parsed = mergeRichText(item.desc?.value.orEmpty())
+        // 占位块：无类型、无图标、life=0、正文为空。真被动技能通常有 skill_type / 正文，不受影响。
+        if (type.isEmpty() && item.icon.isNullOrBlank() && (item.life ?: 0) <= 0 && parsed.text.isBlank()) {
+            return null
+        }
         return CardSkill(
             name = name,
             type = type,
@@ -149,24 +184,89 @@ object CardDetailParser {
         )
     }
 
-    /** 行动牌：第一个非空 `效果描述` 模块（同页还有空的占位模块） */
-    private fun parseEffect(
+    /** 行动牌标准效果：h1「自行巧局」之前第一个非空 `效果描述` */
+    private fun parseStandardEffect(
         json: Json,
         modules: List<EntryPageModule>,
     ): CardEffect? {
         for (module in modules) {
+            if (isAutoHeading(module)) break
             if (module.name != EFFECT_MODULE) continue
-            val raw = module.components?.firstOrNull()?.data ?: continue
-            val richText = decode(json, raw, CardEffectData.serializer())?.richText ?: continue
-            val parsed = WikiRichTextParser.parse(richText)
-            if (parsed.text.isBlank()) continue
-            return CardEffect(
-                label = module.name.orEmpty(),
-                description = parsed.text,
-                notes = parsed.notes,
-            )
+            parseEffectModule(json, module)?.let { return it }
         }
         return null
+    }
+
+    /** 行动牌自巧效果：h1「自行巧局」之后第一个非空 rich_text（不限定模块名） */
+    private fun parseAutoEffect(
+        json: Json,
+        modules: List<EntryPageModule>,
+    ): CardEffect? {
+        var afterHeading = false
+        for (module in modules) {
+            if (!afterHeading) {
+                if (isAutoHeading(module)) afterHeading = true
+                continue
+            }
+            if (isAutoHeading(module)) continue
+            if (isNonEffectModule(module)) continue
+            parseEffectModule(json, module)?.let { return it }
+        }
+        return null
+    }
+
+    private fun parseEffectModule(
+        json: Json,
+        module: EntryPageModule,
+    ): CardEffect? {
+        val raw = module.components?.firstOrNull()?.data ?: return null
+        // h1/标题模块本身不是效果；避免把「自行巧局」「天赋牌」标题当正文
+        if (raw.contains("<h1", ignoreCase = true)) return null
+        val richText = decode(json, raw, CardEffectData.serializer())?.richText ?: return null
+        val parsed = WikiRichTextParser.parse(richText)
+        if (parsed.text.isBlank()) return null
+        return CardEffect(
+            label = module.name.orEmpty(),
+            description = parsed.text,
+            notes = parsed.notes,
+        )
+    }
+
+    /**
+     * 自巧第二套：
+     * - 行动牌（无技能、有标准效果）：h1 后第一个非空 rich_text；与标准完全相同视为无自巧。
+     * - 角色牌：第二个技能块非空才建；第二套基础信息可缺失（5 张）。
+     */
+    private fun parseAutoChess(
+        json: Json,
+        modules: List<EntryPageModule>,
+        standardSkills: List<CardSkill>,
+        standardEffect: CardEffect?,
+    ): CardModeDetail? {
+        if (standardSkills.isEmpty() && standardEffect != null) {
+            val autoEffect = parseAutoEffect(json, modules) ?: return null
+            if (sameEffect(autoEffect, standardEffect)) return null
+            return CardModeDetail(info = null, effect = autoEffect)
+        }
+
+        val skills = parseSkillsAt(json, modules, 1)
+        if (skills.isEmpty()) return null
+        val info = parseBasicInfoAt(json, modules, 1)
+        return CardModeDetail(info = info, skills = skills, effect = null)
+    }
+
+    private fun sameEffect(a: CardEffect?, b: CardEffect?): Boolean =
+        a != null && b != null && a.description == b.description && a.notes == b.notes
+
+    /** 只把明确不是效果的模块排除；空名 / 自定义名（如「强力支援」）保留给自巧效果 */
+    private fun isNonEffectModule(module: EntryPageModule): Boolean =
+        module.name in setOf(BASIC_INFO_MODULE, SKILL_MODULE, "卡牌故事", "天赋牌", "召唤物")
+
+    private fun isAutoHeading(module: EntryPageModule): Boolean {
+        val raw = module.components?.firstOrNull()?.data ?: return false
+        if (!raw.contains("<h1", ignoreCase = true)) return false
+        return raw.contains("自行巧局") ||
+            raw.contains("Automatic Artistry", ignoreCase = true)
     }
 
     /** 多个 desc.value 片段按空行拼接，注释按 title 去重 */

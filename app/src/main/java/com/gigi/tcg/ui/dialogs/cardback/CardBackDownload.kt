@@ -33,13 +33,13 @@ fun resolveCardBackImageUrl(cardBack: GcgCardBack?): String? {
 }
 
 /**
- * 该卡背可下载的直链，null = 不可下载。
+ * 该卡背可下载的直链，null = 连原图都没有。
  *
- * 🔴 未收集（`has_obtained != true`）一律不可下载：接口回的是**全部**卡背，未收集的只该置灰看，
- * 不该把没拿到的东西存进相册。`hasObtained` 为 null（字段缺失）按未收集处理 —— 宁可少给入口，不可误给。
+ * 未收集（`has_obtained != true`）**不再阻止下载**：卡背接口返回的是全部卡背，图本身来自公开 CDN；
+ * 图鉴置灰只表达“尚未获得”，不应连原图都不给存。`hasObtained` 只影响图鉴展示，不参与下载判定。
  */
 fun resolveDownloadable(cardBack: GcgCardBack?): String? =
-    if (cardBack?.hasObtained != true) null else resolveCardBackImageUrl(cardBack)
+    resolveCardBackImageUrl(cardBack)
 
 /**
  * 落盘基础名（不含扩展名）：`<本地化"卡背">_<id>_<yyyy-MM-dd>`，如 `卡背_101_2026-09-29`。

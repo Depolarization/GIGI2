@@ -264,6 +264,43 @@ class GcgEndpointsUrlTest {
         assertTrue(data.recommendUrl!!.startsWith("https://webstatic.mihoyo.com/"))
     }
 
+    /** 2026-12-09 K30 真实 5 胜样本的最小片段：honor_character 非空，字段名含官方拼写 hornor_cnt */
+    private val honorRecordJson =
+        """
+        {
+          "basic": {"win_cnt": 5, "has_data": true},
+          "honor_character": [
+            {
+              "id": 1409,
+              "card_face": "https://act-webstatic.mihoyo.com/card-face.png",
+              "card_icon": "https://act-webstatic.mihoyo.com/card-icon.png",
+              "kill_cnt": 5,
+              "max_damage": 8,
+              "damage_value": 51,
+              "hurt_value": 36,
+              "hornor_cnt": 1,
+              "name": "丽莎"
+            }
+          ],
+          "deck_list": []
+        }
+        """
+
+    @Test
+    fun `honor_character 解析 5 胜真实字段且不丢官方 hornor 拼写`() {
+        val data = json.decodeFromString(GcgChallengeRecordData.serializer(), honorRecordJson)
+        val honor = data.honorCharacter!!.single()
+        assertEquals(1409, honor.id)
+        assertEquals("丽莎", honor.name)
+        assertEquals("https://act-webstatic.mihoyo.com/card-face.png", honor.cardFace)
+        assertEquals("https://act-webstatic.mihoyo.com/card-icon.png", honor.cardIcon)
+        assertEquals(5, honor.killCnt)
+        assertEquals(8, honor.maxDamage)
+        assertEquals(51, honor.damageValue)
+        assertEquals(36, honor.hurtValue)
+        assertEquals(1, honor.hornorCnt)
+    }
+
     @Test
     fun `cardBackList 解析未收集项 has_obtained 为 false`() {
         val data = json.decodeFromString(GcgCardBackListData.serializer(), cardBackListJson)

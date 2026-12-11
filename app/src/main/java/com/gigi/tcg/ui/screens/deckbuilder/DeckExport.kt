@@ -9,9 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.gigi.tcg.GigiApp
 import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.ui.dialogs.cardcover.exportDateText
 import com.gigi.tcg.ui.export.buildDeckImageSpec
@@ -39,23 +39,38 @@ internal fun rememberDeckExportAction(
     enabled: Boolean,
     deckTitle: String,
     deckLabel: String,
+    /** V72：右下角页脚多行（胜冠卡组 = 「胜冠之试」+「26年10月上」）；空 = 沿用单行 [deckTitle] */
+    footerTitleLines: List<String> = emptyList(),
     onResult: (String, List<Uri>) -> Unit,
 ): DeckExportActionUi {
     val appContext = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
+    // P2：导出挂应用级 scope —— 导出中返回再进来，任务仍会跑完并落相册
+    val scope = (appContext as GigiApp).container.applicationScope
     var exporting by remember { mutableStateOf(false) }
-    val run: () -> Unit = remember(draft, cards, nickname, uid, enabled, deckTitle, deckLabel, exporting) {
+    val run: () -> Unit = remember(
+        draft,
+        cards,
+        nickname,
+        uid,
+        enabled,
+        deckTitle,
+        deckLabel,
+        footerTitleLines,
+        exporting,
+    ) {
         {
             if (enabled && !exporting) {
                 exporting = true
                 scope.launch {
                     try {
+                        // F12：顶部固定「出战阵容 / 出战牌组」，卡组名（三名角色）留在右下角
                         val spec = buildDeckImageSpec(
                             draftToGcgDeck(draft, cards),
                             deckTitle,
                             nickname,
                             uid,
                             exportDateText(),
+                            footerTitleLines = footerTitleLines,
                         )
                         val outcome = exportDeckImage(appContext, spec, deckLabel, uid)
                         onResult(deckExportFeedback(outcome.succeeded, outcome.error), listOfNotNull(outcome.uri))

@@ -1,11 +1,11 @@
-// 卡牌详情全屏页（报告 §4 / §5 / §6）：
+// 卡牌详情全屏页（v69）：
 // ┌ 壳层 TopAppBar：标题「卡牌详情」+ 返回（GigiNavHost 提供，本页不自绘标题栏）
-// ├ TabRow：唯一切换控件（卡面 / 技能或效果），48dp，指示器复用工程内三处同款实现
-// └ HorizontalPager（默认第 0 页 = 卡面，进入即卡面）
-//    ├ 卡面：卡名 titleMedium → 预览（7:12，按可用空间等比缩放）→ 下载按钮
-//    └ 技能 / 效果：基础信息卡 → 章节标题（无数量）→ 技能卡 ×N / 效果卡 ×1
+// ├ 有自巧：TabRow「标准 / 自行巧局」+ HorizontalPager 两页
+// ├ 无自巧：不渲染 TabRow、不创建 Pager，下方锁定标准页
+// └ 每页：CardFaceHeader（卡面 + 右下下载角标）→ 基础信息 → 技能 / 效果
 //
-// 指示器：与 CardWikiRoute/ WikiTabs、RankRoute、CardStatsRoute 完全同构 ——
+// 卡面页已在 v69 删除；两页共用同一张标准卡面与同一个 coverDialog。
+// 指示器：与 CardWikiRoute/WikiTabs、RankRoute、CardStatsRoute 完全同构 ——
 // HorizontalPager + TabRow + TabRowDefaults.SecondaryIndicator，
 // 用 currentPage + currentPageOffsetFraction 连续插值（拖动跟手），点击走 animateScrollToPage。
 // 🔴 不要退回 offset{} 直接跳变（工程内孤例，已被用户实测否决）。
@@ -16,32 +16,28 @@ import android.Manifest
 import android.app.Application
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,13 +45,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -63,7 +56,6 @@ import com.gigi.tcg.R
 import com.gigi.tcg.di.AppContainer
 import com.gigi.tcg.domain.CardDetail
 import com.gigi.tcg.domain.CardSkill
-import com.gigi.tcg.ui.components.AppImage
 import com.gigi.tcg.ui.components.CenteredScrollableContainer
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
@@ -73,16 +65,17 @@ import com.gigi.tcg.ui.dialogs.cardcover.hasWriteExternalPermission
 import com.gigi.tcg.ui.dialogs.cardcover.requiresWriteExternalPermission
 import kotlinx.coroutines.launch
 
-/** 官方卡面 420x720 竖版（7:12） */
-private const val CARD_ASPECT_RATIO: Float = 7f / 12f
-private val PREVIEW_MAX_WIDTH = 360.dp
-private const val PAGE_COUNT = 2
-
 @Composable
 fun CardDetailScreen(
     container: AppContainer,
     contentId: Long,
     modifier: Modifier = Modifier,
+    /**
+     * -1 = 读本次启动最后停留页（无记忆→标准）；
+     * 0 = 强制标准（图鉴非自巧筛选）；
+     * 1 = 优先自行巧局（图鉴自巧筛选，且该卡有自巧）。
+     */
+    initialPage: Int = -1,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as Application
@@ -92,19 +85,6 @@ fun CardDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val saving by viewModel.saving.collectAsStateWithLifecycle()
     val showToast = LocalToast.current
-    val scope = rememberCoroutineScope()
-
-    // 默认第 0 页 = 卡面（用户明确要求：进入详情先看卡面）
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { PAGE_COUNT })
-
-    val content = state as? CardDetailUiState.Content
-    val detail = content?.detail
-    val tabTitles = listOf(
-        stringResource(R.string.cover_tab_cover),
-        stringResource(
-            if (detail?.isAction == true) R.string.cover_tab_effect else R.string.cover_tab_skills,
-        ),
-    )
 
     var dialog by remember { mutableStateOf<DownloadDialogState?>(null) }
     var pendingDialog by remember { mutableStateOf<DownloadDialogState?>(null) }
@@ -126,44 +106,44 @@ fun CardDetailScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        DetailTabs(
-            pagerState = pagerState,
-            titles = tabTitles,
-            onTabClick = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-        )
+    val detail = (state as? CardDetailUiState.Content)?.detail
+    // 同一张卡的标准卡面只构造一次；标准 / 自巧两页共用同一个对话框状态。
+    val coverDialog = remember(detail?.info) {
+        detail?.let { CardDownloads.coverDialog(it.info) }
+    }
 
-        Box(modifier = Modifier.weight(1f)) {
-            when (val current = state) {
-                CardDetailUiState.Loading -> CenteredScrollableContainer {
+    Column(modifier = modifier.fillMaxSize()) {
+        when (val current = state) {
+            CardDetailUiState.Loading -> Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                CenteredScrollableContainer {
                     LoadingView(label = stringResource(R.string.state_cover_loading))
                 }
+            }
 
-                is CardDetailUiState.Error -> ErrorState(
-                    modifier = Modifier.align(Alignment.Center),
+            is CardDetailUiState.Error -> Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                ErrorState(
                     message = current.message,
                     onRetry = { viewModel.retry() },
                 )
-
-                is CardDetailUiState.Content -> HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
-                ) { page ->
-                    if (page == 0) {
-                        CoverTab(
-                            detail = current.detail,
-                            onDownload = openDownload,
-                        )
-                    } else {
-                        DetailTab(
-                            detail = current.detail,
-                            onDownloadIcon = { skill ->
-                                openDownload(CardDownloads.iconDialog(skill))
-                            },
-                        )
-                    }
-                }
             }
+
+            is CardDetailUiState.Content -> CardDetailContent(
+                modifier = Modifier.weight(1f),
+                detail = current.detail,
+                initialPage = initialPage,
+                coverDialog = coverDialog,
+                onDownloadCover = { openDownload(coverDialog) },
+                onDownloadIcon = { skill -> openDownload(CardDownloads.iconDialog(skill)) },
+            )
         }
     }
 
@@ -177,6 +157,156 @@ fun CardDetailScreen(
                 viewModel.download(option, showToast) { dialog = null }
             },
         )
+    }
+}
+
+@Composable
+private fun CardDetailContent(
+    detail: CardDetail,
+    initialPage: Int,
+    coverDialog: DownloadDialogState?,
+    onDownloadCover: () -> Unit,
+    onDownloadIcon: (CardSkill) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasAuto = detail.autoChess != null
+    val standardListState = rememberLazyListState()
+    val autoListState = rememberLazyListState()
+
+    if (!hasAuto) {
+        // 单页没有页选择；不写记忆，避免覆盖用户在其他卡上选过的标准/自巧页。
+        ModePage(
+            modifier = modifier,
+            detail = detail,
+            auto = false,
+            listState = standardListState,
+            coverDialog = coverDialog,
+            onDownloadCover = onDownloadCover,
+            onDownloadIcon = onDownloadIcon,
+        )
+        return
+    }
+
+    val pagerState = rememberPagerState(
+        initialPage = resolveInitialPage(
+            requested = initialPage,
+            hasAuto = hasAuto,
+            remembered = CardDetailTabMemory.lastPage,
+        ),
+        pageCount = { cardDetailPageCount(hasAuto) },
+    )
+    LaunchedEffect(pagerState.settledPage) {
+        CardDetailTabMemory.remember(pagerState.settledPage)
+    }
+    val scope = rememberCoroutineScope()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        DetailTabs(
+            pagerState = pagerState,
+            titles = listOf(
+                stringResource(R.string.cover_tab_standard),
+                stringResource(R.string.cover_tab_auto),
+            ),
+            onTabClick = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+        )
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { page ->
+            val auto = page == CARD_DETAIL_PAGE_AUTO
+            ModePage(
+                detail = detail,
+                auto = auto,
+                listState = if (auto) autoListState else standardListState,
+                coverDialog = coverDialog,
+                onDownloadCover = onDownloadCover,
+                onDownloadIcon = onDownloadIcon,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModePage(
+    detail: CardDetail,
+    auto: Boolean,
+    listState: LazyListState,
+    coverDialog: DownloadDialogState?,
+    onDownloadCover: () -> Unit,
+    onDownloadIcon: (CardSkill) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val action = detail.isAction
+    val mode = detail.autoChess.takeIf { auto }
+    // 行动牌基础信息只有一套；角色自巧第二套基础信息可能缺失（5 张）。
+    val info = when {
+        !auto -> detail.info
+        action -> detail.info
+        else -> mode?.info
+    }
+    val inheritedChips = if (auto && !action) identityChips(detail.info.attr.orEmpty()) else emptyList()
+    val emptyHint = if (auto && !action && mode?.info == null) {
+        stringResource(R.string.cover_mode_no_info)
+    } else {
+        null
+    }
+    val skills = if (auto) mode?.skills.orEmpty() else detail.skills
+    val effect = if (auto) mode?.effect else detail.effect
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
+    ) {
+        item(key = "face-$auto") {
+            CardFaceHeader(
+                info = detail.info,
+                onDownload = if (coverDialog != null) onDownloadCover else null,
+            )
+        }
+        item(key = "basic-$auto") {
+            CardBasicInfoHeader(
+                info = info,
+                isAction = action,
+                fallbackName = detail.info.name,
+                extraChips = inheritedChips,
+                emptyHint = emptyHint,
+            )
+        }
+        item(key = "section-$auto") {
+            CardSectionLabel(
+                // 距信息卡 16dp、距首张卡 8dp（报告 §5.4）
+                title = stringResource(
+                    if (action) R.string.cover_section_effect else R.string.cover_section_skills,
+                ),
+                modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+            )
+        }
+        when {
+            action -> effect?.let { cardEffect ->
+                item(key = "effect-$auto") {
+                    CardEffectCard(effect = cardEffect, element = detail.element)
+                }
+            }
+
+            skills.isEmpty() -> item(key = "empty-$auto") {
+                EmptyState(title = stringResource(R.string.cover_skills_empty))
+            }
+
+            else -> itemsIndexed(
+                items = skills,
+                key = { index, skill -> "skill-$auto-$index-${skill.name}" },
+            ) { index, skill ->
+                CardSkillCard(
+                    skill = skill,
+                    element = detail.element,
+                    onDownloadIcon = onDownloadIcon,
+                    // 卡片之间 12dp（最后一张不占）
+                    modifier = Modifier.padding(bottom = if (index == skills.lastIndex) 0.dp else 12.dp),
+                )
+            }
+        }
     }
 }
 
@@ -208,7 +338,7 @@ private fun DetailTabs(
                     Modifier
                         .fillMaxWidth()
                         .wrapContentSize(Alignment.BottomStart)
-                        .offset { IntOffset(leftDp.roundToPx(), 0) }
+                        .offset(x = leftDp)
                         .width(rightDp - leftDp),
                 )
             }
@@ -220,125 +350,6 @@ private fun DetailTabs(
                 onClick = { onTabClick(index) },
                 text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
-        }
-    }
-}
-
-/**
- * 卡面 Tab（报告 §5.3）：卡名 → 预览 → 下载。
- * 格式选择（普通 / 动态）只放在下载对话框里：页面固定预览普通卡面，
- * 用户在对话框里切换并保存（V39-H 用户拍板回滚页面级 SegmentedButton）。
- */
-@Composable
-private fun CoverTab(
-    detail: CardDetail,
-    onDownload: (DownloadDialogState?) -> Unit,
-) {
-    val info = detail.info
-    val name = info.name?.takeIf { it.isNotBlank() }
-    val previewUrl = info.commonImg?.takeIf { it.isNotBlank() }
-        ?: info.goldImg?.takeIf { it.isNotBlank() }
-    val dialogState = remember(info) { CardDownloads.coverDialog(info) }
-
-    Column(modifier = Modifier
-        .fillMaxSize()
-        .padding(16.dp)) {
-        if (name != null) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (previewUrl == null) {
-                EmptyState(title = stringResource(R.string.cover_empty_format))
-            } else {
-                // 宽 = min(可用宽, 360dp, 可用高 × 7/12)，高 = 宽 × 12/7 ⇒ 永远整图可见
-                val cardWidth = minOf(maxWidth, PREVIEW_MAX_WIDTH, maxHeight * CARD_ASPECT_RATIO)
-                Box(
-                    modifier = Modifier
-                        .width(cardWidth)
-                        .aspectRatio(CARD_ASPECT_RATIO)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                ) {
-                    AppImage(
-                        model = previewUrl,
-                        contentDescription = name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(
-            onClick = { onDownload(dialogState) },
-            enabled = dialogState != null,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.action_download))
-        }
-    }
-}
-
-/** 技能 / 效果 Tab（报告 §5.4–5.6） */
-@Composable
-private fun DetailTab(
-    detail: CardDetail,
-    onDownloadIcon: (CardSkill) -> Unit,
-) {
-    val action = detail.isAction
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
-    ) {
-        item(key = "basic") {
-            CardBasicInfoHeader(info = detail.info, isAction = action)
-        }
-        item(key = "section") {
-            CardSectionLabel(
-                // 距信息卡 16dp、距首张卡 8dp（报告 §5.4）
-                title = stringResource(
-                    if (action) R.string.cover_section_effect else R.string.cover_section_skills,
-                ),
-                modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
-            )
-        }
-        when {
-            action -> detail.effect?.let { effect ->
-                item(key = "effect") {
-                    CardEffectCard(effect = effect, element = detail.element)
-                }
-            }
-
-            detail.skills.isEmpty() -> item(key = "empty") {
-                EmptyState(title = stringResource(R.string.cover_skills_empty))
-            }
-
-            else -> itemsIndexed(
-                items = detail.skills,
-                key = { index, skill -> "skill-$index-${skill.name}" },
-            ) { index, skill ->
-                CardSkillCard(
-                    skill = skill,
-                    element = detail.element,
-                    onDownloadIcon = onDownloadIcon,
-                    // 卡片之间 12dp（最后一张不占）
-                    modifier = Modifier.padding(bottom = if (index == detail.skills.lastIndex) 0.dp else 12.dp),
-                )
-            }
         }
     }
 }

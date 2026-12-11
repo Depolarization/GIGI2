@@ -51,6 +51,12 @@ data class CategoryVm(
     val cards: List<CardVm>,
 )
 
+/** 待打开详情：contentId + 是否从「自行巧局」筛选点入 */
+data class PendingCardOpen(
+    val contentId: Long,
+    val autoMode: Boolean,
+)
+
 data class WikiUiState(
     val loading: Boolean = true,
     val error: String? = null,
@@ -59,8 +65,8 @@ data class WikiUiState(
     val keyword: String = "",
     /** 每个筛选维度选中子项：缺省/空串表示"全部" */
     val selections: Map<String, String> = emptyMap(),
-    /** 待打开详情的 contentId（本 VM 只持有，由 UI 回调上抛后置空） */
-    val pendingCardId: Long? = null,
+    /** 待打开详情（本 VM 只持有，由 UI 回调上抛后置空） */
+    val pendingOpen: PendingCardOpen? = null,
 ) {
     val activeCategory: CategoryVm? get() = categories.find { it.id == activeCatId }
 
@@ -160,12 +166,12 @@ class CardWikiViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { it.copy(selections = it.selections + (label to value)) }
     }
 
-    fun openCard(contentId: Long) {
-        _uiState.update { it.copy(pendingCardId = contentId) }
+    fun openCard(contentId: Long, autoMode: Boolean) {
+        _uiState.update { it.copy(pendingOpen = PendingCardOpen(contentId, autoMode)) }
     }
 
     fun closeCard() {
-        _uiState.update { it.copy(pendingCardId = null) }
+        _uiState.update { it.copy(pendingOpen = null) }
     }
 
     private fun parseCategories(data: WikiListData): List<CategoryVm> {

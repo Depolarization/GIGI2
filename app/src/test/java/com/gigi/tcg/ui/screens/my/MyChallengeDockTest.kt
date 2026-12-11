@@ -192,9 +192,10 @@ class MyChallengeDockTest {
         assertFalse("页面不得改变 sheet 档位", src.contains(mutation))
         assertTrue("dock 状态只在 scaffold 处建立一次", src.contains("rememberBottomSheetScaffoldState("))
         assertTrue("常驻 dock：默认 skipHiddenState=true，拖不没", src.contains("rememberStandardBottomSheetState("))
-        // 选中态只写 selectedIndex，不与 sheet 状态发生任何耦合
+        // 选中态只写 selectedIndex；sheet 档位只允许读数（预取用），不得写
         assertTrue(src.contains("onSelect = { selectedIndex = it }"))
-        assertFalse(src.contains("dockState."))
+        assertTrue("允许读当前档位以触发 Sheet 预取", src.contains("dockState.bottomSheetState.currentValue"))
+        assertFalse("不得调用 sheet 档位写方法", mutation.containsMatchIn(src))
     }
 
     @Test
@@ -207,12 +208,30 @@ class MyChallengeDockTest {
     }
 
     @Test
-    fun `medal icon next to win count is gone`() {
-        // 🔴 用户明确要求移除「胜场 X」右侧图标
-        val body = pageSource().substringAfter("private fun ChallengeBody").substringBefore("private fun ScheduleRow")
-        assertFalse("主体不得再画奖牌 AppImage", body.contains("AppImage"))
-        assertFalse("主体不得再引用 medal 字段", body.contains("medal"))
-        assertTrue("胜场文本仍在", body.contains("my_challenge_win_count"))
+    fun `body leads with summary then deck rail then honors`() {
+        val body = pageSource().substringAfter("private fun ChallengeBody").substringBefore("private fun ChallengeSummaryHero")
+        val summaryAt = body.indexOf("ChallengeSummaryHero(")
+        val deckAt = body.indexOf("ChallengeDeckCard(")
+        val honorAt = body.indexOf("HonorSection(")
+        assertTrue("摘要 Hero 必须先出现", summaryAt >= 0)
+        assertTrue("参赛卡组横轨在摘要之后", deckAt > summaryAt)
+        assertTrue("荣誉网格在卡组之后", honorAt > deckAt)
+        assertTrue("主面板不再画日期区间", !body.contains("formatGcgDate"))
+        assertTrue("无战绩不再画重复的空态文案", !body.contains("my_challenge_no_data"))
+        assertTrue("胜场/连胜走摘要", body.contains("challengeWinSummaryOf"))
+    }
+
+    @Test
+    fun `summary hero only shows period outcome and schedule`() {
+        val hero = pageSource()
+            .substringAfter("private fun ChallengeSummaryHero")
+            .substringBefore("private fun SectionHead")
+        assertTrue("摘要眉题改为「本期战绩」", hero.contains("my_challenge_summary_period"))
+        assertFalse("不再重复「最高胜场」", hero.contains("my_challenge_best_run"))
+        assertFalse("两个计数胶囊收成一行普通文本", hero.contains("InfoChip("))
+        assertFalse("顶部卡片不再重复卡组/荣誉数量", hero.contains("my_challenge_deck_count"))
+        assertFalse("顶部卡片不再重复卡组/荣誉数量", hero.contains("my_challenge_honor_count_chip"))
+        assertTrue("旬名只在右上角出现一次", hero.contains("text = scheduleName"))
     }
 
     @Test
@@ -242,13 +261,38 @@ class MyChallengeDockTest {
     }
 
     @Test
+    fun `honor section hides when empty and opens card by name`() {
+        val src = pageSource()
+        assertTrue("荣誉数据从 record.honorCharacter 读取", src.contains("record?.honorCharacter.orEmpty()"))
+        assertTrue("空数组不得画空标题", src.contains("if (honors.isNotEmpty())"))
+        assertTrue("必须有角色荣誉小节", src.contains("R.string.my_challenge_honor_title"))
+        assertTrue("荣誉改为三列网格", src.contains("HonorTile("))
+        assertTrue("选中后内联详情", src.contains("HonorDetail("))
+        assertTrue("点详情按牌名走图鉴索引", src.contains("onOpenCardName(honors.getOrNull(selectedSafe)?.name)"))
+        assertTrue("详情点击语义", src.contains("R.string.my_challenge_detail_link"))
+        assertTrue("N>3 用「展开详情」式按钮", src.contains("FilledTonalButton("))
+        assertTrue("页面消费图鉴索引待办", src.contains("pendingCardContentId"))
+        assertTrue("页面预装图鉴索引", src.contains("loadWikiCardIndex()"))
+        assertTrue("进详情返回不得丢选中旬", src.contains("var selectedIndex by rememberSaveable"))
+    }
+
+    @Test
     fun `viewmodel coalesces period switches before hitting the api`() {
         val src = codeOnly(File("src/main/java/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText())
-        val body = src.substringAfter("fun loadChallengeRecord(").substringBefore("companion object")
+        val body = src.substringAfter("fun loadChallengeRecord(").substringBefore("fun loadChallengeWinCounts(")
         assertTrue("读在途标记", body.contains("jobs[_challengeRecord]?.isActive == true"))
         assertTrue("在途时才延迟取数", body.contains("if (fetchDelayMs > 0) delay(fetchDelayMs)"))
         assertTrue("换旬仍必须先清 null", body.contains("_challengeRecord.value = null"))
         assertFalse("不得改成并发预取 9 旬", body.contains("forEach"))
+    }
+
+    @Test
+    fun `sheet prefetch is capped and writes an independent map`() {
+        val src = codeOnly(File("src/main/java/com/gigi/tcg/ui/screens/my/MyViewModel.kt").readText())
+        val body = src.substringAfter("fun loadChallengeWinCounts(").substringBefore("companion object")
+        assertTrue("并发上限 2", src.contains("challengeWinSemaphore = Semaphore(2)"))
+        assertTrue("只写独立摘要 map", body.contains("_challengeWinCounts.update"))
+        assertFalse("不得污染当前单旬 record", body.contains("_challengeRecord.value ="))
     }
 
     @Test

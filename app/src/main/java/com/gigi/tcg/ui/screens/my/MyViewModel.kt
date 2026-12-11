@@ -33,14 +33,17 @@ import com.gigi.tcg.data.model.GcgDeckListData
 import com.gigi.tcg.data.model.GcgMatchListData
 import com.gigi.tcg.data.repo.WikiListData
 import com.gigi.tcg.di.AppContainer
-import com.gigi.tcg.domain.stripTitleSuffix
+import com.gigi.tcg.domain.buildWikiCardNameIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * 账户归属守卫（纯状态机，JVM 单测钉死）：只有 uid **变化**（含首次装载与登出置 null）才返回 true，
@@ -152,6 +155,13 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
     val challengeRecord: StateFlow<GcgChallengeRecordData?> = _challengeRecord.asStateFlow()
 
     /**
+     * 旬列表右侧「N 连胜 / 0 胜 / 未参赛」（V72）：只存轻量摘要，不把整份 record 塞进 Sheet 状态。
+     * key = scheduleId；缺失 = 尚未回包或请求失败，行尾显示「—」。
+     */
+    private val _challengeWinCounts = MutableStateFlow<Map<Int, ChallengeWinSummary>>(emptyMap())
+    internal val challengeWinCounts: StateFlow<Map<Int, ChallengeWinSummary>> = _challengeWinCounts.asStateFlow()
+
+    /**
      * 下拉刷新指示器（V39-D）：🔴 **只由用户主动下拉置位**，绝不从「是否在装载」派生。
      * 进页装载（LaunchedEffect(activeUid)）走的是 loadAllStaggered，不碰这里 ⇒ 首屏顶部圈不亮，
      * 不与页面内 loading 同转（口径同 HomeRoute / RankRoute，判据见 StatsLoadingGateTest）。
@@ -176,6 +186,11 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
     private var challengeRecordUid: String? = null
     private val challengeRecordCache = mutableMapOf<Int, GcgChallengeRecordData>()
 
+    /** Sheet 连胜预取的账户归属与在途任务（失败不自动重试，重新展开时再入队） */
+    private var challengeWinUid: String? = null
+    private val challengeWinJobs = mutableMapOf<Int, Job>()
+    private val challengeWinSemaphore = Semaphore(2)
+
     /** 单旬战绩当前归属的旬；换旬必须先清 null（预览区不能残留上一旬的数字） */
     private var challengeRecordScheduleId: Int? = null
 
@@ -198,7 +213,11 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
         _matchList.value = null
         _challengeSchedule.value = null
         _challengeRecord.value = null
+        _challengeWinCounts.value = emptyMap()
         challengeRecordScheduleId = null
+        challengeWinUid = null
+        challengeWinJobs.values.forEach { it.cancel() }
+        challengeWinJobs.clear()
     }
 
     /**
@@ -478,6 +497,51 @@ class MyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Sheet 连胜预取（V72）：展开时选中旬 + 可视前 3 行先入队；随后每个被 LazyColumn 组合到的行
+     * 也会各自触发一次，滚动到哪补到哪。并发上限 2。
+     * 结果写独立的 [challengeWinCounts]，**不碰** [_challengeRecord] —— 用户没点某行时，
+     * 主体不应被预取结果替换。失败保持缺失（行尾「—」），下次展开再试。
+     */
+    fun loadChallengeWinCounts(scheduleIds: List<Int>, force: Boolean = false) {
+        val uid = container.activeAccountUid.value ?: return
+        if (uid != challengeWinUid) {
+            challengeWinUid = uid
+            _challengeWinCounts.value = emptyMap()
+            challengeWinJobs.values.forEach { it.cancel() }
+            challengeWinJobs.clear()
+        }
+        val targets = scheduleIds.distinct().filter { id ->
+            force || !_challengeWinCounts.value.containsKey(id)
+        }
+        if (targets.isEmpty()) return
+
+        targets.forEach { scheduleId ->
+            if (challengeWinJobs[scheduleId]?.isActive == true) return@forEach
+            challengeWinJobs[scheduleId] = viewModelScope.launch {
+                challengeWinSemaphore.withPermit {
+                    val record = try {
+                        container.repository.fetchGcgChallengeRecordCached(
+                            uid = uid,
+                            server = container.currentServer.value,
+                            scheduleId = scheduleId,
+                            force = force,
+                        )
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (record != null && container.activeAccountUid.value == uid) {
+                        _challengeWinCounts.update {
+                            it + (scheduleId to challengeWinSummaryOf(record))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     companion object {
         /** 摘要串行装载的错峰间隔，取值钉住首页 `HomeViewModel.FIRST_LOAD_STAGGER_MS`（home/ 归 V36-3，不跨包引符号） */
         const val MY_LOAD_STAGGER_MS: Long = 400L
@@ -506,16 +570,7 @@ private const val AVATAR_BACKFILL_LOG_TAG = "GigiAvatar"
 
 /**
  * 图鉴列表 → 「牌名 → contentId」索引（纯函数，JVM 单测可钉死）。
- * 标题先过 [stripTitleSuffix]：图鉴角色牌带「【角色牌】」后缀，卡组接口里的牌名没有。
- * 同名重复时先到先得（图鉴角色/行动/魔物三频道里重名极少，即使重名也不影响打开任意一张同名详情）。
+ * 逻辑已上移到 [buildWikiCardNameIndex]（卡牌统计 / 玩家详情也要用，避免三处各写一遍）。
  */
-internal fun buildWikiCardIndex(data: WikiListData?): Map<String, Long> {
-    val entries = data?.list?.firstOrNull()?.children.orEmpty().flatMap { it.list.orEmpty() }
-    val index = mutableMapOf<String, Long>()
-    entries.forEach { entry ->
-        val id = entry.contentId?.toLong() ?: return@forEach
-        val title = entry.title?.let(::stripTitleSuffix)?.trim().orEmpty()
-        if (title.isNotEmpty() && index[title] == null) index[title] = id
-    }
-    return index
-}
+internal fun buildWikiCardIndex(data: WikiListData?): Map<String, Long> =
+    buildWikiCardNameIndex(data)

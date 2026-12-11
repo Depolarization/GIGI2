@@ -132,6 +132,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // V9-A: Theme.Material3.* 主题 parent 由 Material Components 库提供
     implementation("com.google.android.material:material:1.12.0")
+    // V61: 行动牌 / 角色池的首字母排序。数据源没有拼音字段，pinyin4j 体积小、无 Android 依赖。
+    implementation("com.belerweb:pinyin4j:2.5.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-tooling-preview")

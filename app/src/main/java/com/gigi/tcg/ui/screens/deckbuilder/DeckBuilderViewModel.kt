@@ -14,16 +14,16 @@ import androidx.lifecycle.viewModelScope
 import com.gigi.tcg.GigiApp
 import com.gigi.tcg.di.AppContainer
 import com.gigi.tcg.domain.deck.DECK_ACTION_LIMIT
-import com.gigi.tcg.domain.deck.DECK_ROLE_LIMIT
 import com.gigi.tcg.domain.deck.DeckDraft
+import com.gigi.tcg.domain.deck.DeckHistory
+import com.gigi.tcg.domain.deck.DeckImportInvalid
 import com.gigi.tcg.domain.deck.DeckImportResult
 import com.gigi.tcg.domain.deck.actionCount
-import com.gigi.tcg.domain.deck.maxCopiesOf
+import com.gigi.tcg.domain.deck.cycleAction
 import com.gigi.tcg.domain.deck.reconcileActions
 import com.gigi.tcg.domain.deck.removeAllOfAction
 import com.gigi.tcg.domain.deck.removeOneAction
 import com.gigi.tcg.domain.deck.sortActionIdsForShare
-import com.gigi.tcg.domain.deck.toggleAction
 import com.gigi.tcg.domain.deck.toggleRole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +47,8 @@ internal data class DeckBuilderUiState(
     val draft: DeckDraft = DeckDraft(),
     /** 已知卡牌资料：roles / actions / decode 响应的并集，键是卡牌 id */
     val cards: Map<Int, DeckCard> = emptyMap(),
+    /** V72：胜冠战绩注入的只读态；所有编辑入口在 VM 层直接拒绝 */
+    val readOnly: Boolean = false,
     /** 分享码解码在途 */
     val busy: Boolean = false,
     /** 草稿恢复后补卡面资料在途 */
@@ -57,6 +59,12 @@ internal data class DeckBuilderUiState(
     val poolTab: PoolTab = PoolTab.Roles,
     /** 角色池全量（服务端 roles 的 148 个角色） */
     val rolePool: List<DeckCard> = emptyList(),
+    /** P2：角色牌名 → 图鉴 content id（角色接口没有 wiki_url，长按详情按名称兜底） */
+    val roleWikiIndex: Map<String, Long> = emptyMap(),
+    /** V61：图鉴列表原始下标（0 = 最新）与角色武器 / 阵营，默认排序与筛选都用它 */
+    val roleWikiRank: Map<String, Int> = emptyMap(),
+    val actionWikiRank: Map<String, Int> = emptyMap(),
+    val roleWikiMeta: Map<String, RoleWikiMeta> = emptyMap(),
     /** 行动牌池：随草稿角色组合变化（天赋 / 共鸣只对该组合返回） */
     val actionPool: List<DeckCard> = emptyList(),
     val poolLoading: Boolean = false,
@@ -65,45 +73,66 @@ internal data class DeckBuilderUiState(
     val poolStale: Boolean = false,
     /** 角色目录的 stale 单独记：重取行动牌时只会更新行动牌那一路，不能把角色侧的提示抹掉 */
     val roleStale: Boolean = false,
-    // 筛选（null = 不限）：角色池只有元素；行动牌池有类型 / 标签 / 花费，三条件 AND
-    val elementFilter: Int? = null,
-    val typeFilter: Int? = null,
-    val tagFilter: Int? = null,
-    val costFilter: Int? = null,
+    // 筛选（空集合 = 该维度不限）：同一维度 OR、跨维度 AND；两个 Tab 的「仅看已选」分开
+    val elementFilters: Set<Int> = emptySet(),
+    val weaponFilters: Set<String> = emptySet(),
+    val campFilters: Set<String> = emptySet(),
+    val typeFilters: Set<Int> = emptySet(),
+    val tagFilters: Set<Int> = emptySet(),
+    val costFilters: Set<Int> = emptySet(),
+    val roleOnlySelected: Boolean = false,
+    val actionOnlySelected: Boolean = false,
+    // V61 卡池搜索 / 排序：搜索只匹配牌名；两个 Tab 都有默认 / 首字母两档排序
+    val roleQuery: String = "",
+    val actionQuery: String = "",
+    val roleSort: DeckSort = DeckSort.Default,
+    val actionSort: DeckSort = DeckSort.Default,
+    // V61 草稿历史（内存）：只有玩家编辑才入栈，角色变更后的服务端剔除不单独成步
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    /** 角色组合变化后剔除的行动牌数量：抽屉里给一行说明，不弹 Snackbar */
+    val autoRemovedCount: Int = 0,
 ) {
     val isBlank: Boolean get() = !hasCards(draft)
 
     /** V59：能否产出（生成分享码 / 导出卡组图）——3 角色 + 30 张 + 每种不超上限 */
     val canProduce: Boolean get() = canProduceDeck(draft, cards)
+
+    val hasRoleFilter: Boolean
+        get() = elementFilters.isNotEmpty() || weaponFilters.isNotEmpty() || campFilters.isNotEmpty() || roleOnlySelected
+
+    val hasActionFilter: Boolean
+        get() = typeFilters.isNotEmpty() || tagFilters.isNotEmpty() || costFilters.isNotEmpty() || actionOnlySelected
 }
 
 /** 一次性提示：只带语义，文案由 UI 层按当前语言取 */
 internal sealed interface DeckNotice {
-    /** 导入成功；[filterType] 非 FT_DEFAULT 表示服务端剔除过卡牌 */
-    data class Imported(val filterType: String?) : DeckNotice
+    /** 导入成功；[filterType] 非 FT_DEFAULT 表示服务端剔除过卡牌，V61 起不再弹出任何文案 */
+    data class Imported(
+        val filterType: String?,
+        val removedNames: List<String> = emptyList(),
+        val removedCount: Int = 0,
+    ) : DeckNotice
 
-    /** 导入被拒：[invalid] = true 表示码能解出内容但不是合法牌组，false 表示无法识别 */
-    data class ImportRejected(val invalid: Boolean) : DeckNotice
+    /** 导入被拒：[reason] = null 表示无法识别；否则是本地牌组校验的具体原因 */
+    data class ImportRejected(val reason: DeckImportInvalid? = null) : DeckNotice
 
     data class Failed(val throwable: Throwable) : DeckNotice
 
-    data object Cleared : DeckNotice
-
-    /** 角色已满 3 个时点了未选中的角色 */
-    data object RoleLimitReached : DeckNotice
-
-    /** 行动牌已满 30 张时点了未选中的牌 */
-    data object ActionLimitReached : DeckNotice
-
-    /** 角色组合变化后按服务端可选项剔除了 [count] 张（天赋 / 共鸣不再适用） */
-    data class RemovedAfterRoleChange(val count: Int) : DeckNotice
-
-    /** V59：分享码生成成功（UI 复制到剪贴板并给「分享」action） */
+    /** V59：分享码生成成功（UI 打开分享码面板，复制 / 分享都在面板里做） */
     data class CodeReady(val code: String) : DeckNotice
 }
 
-internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
+/** 多选筛选 chip 的 toggle：在集合里就移除，不在就加入 */
+private fun <T> Set<T>.toggled(value: T): Set<T> = if (value in this) this - value else this + value
+
+internal class DeckBuilderViewModel(
+    app: Application,
+    private val readOnlySeed: ReadOnlyDeckSeed? = null,
+) : AndroidViewModel(app) {
     private val container: AppContainer = (app as GigiApp).container
+
+    private val readOnly: Boolean get() = readOnlySeed != null
 
     /** 草稿落盘的串行锁（见 [setDraft]） */
     private val persistMutex = Mutex()
@@ -114,6 +143,15 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var poolGeneration = 0L
 
+    /** V61：草稿撤销 / 重做只存内存；自动剔除不单独入栈 */
+    private val history = DeckHistory()
+
+    /** 当前处于「2→1→0」下降段的行动牌 id；只用于卡池点击循环，不落盘 */
+    private val cycleDescending = mutableSetOf<Int>()
+
+    /** 分享码缓存：(roleIds, sortedActionIds) → code；同一份牌组重复点「分享码」不再打网络 */
+    private var cachedShareCode: Pair<String, String>? = null
+
     private val _uiState = MutableStateFlow(DeckBuilderUiState())
     val uiState: StateFlow<DeckBuilderUiState> = _uiState.asStateFlow()
 
@@ -121,16 +159,59 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
     val notices: SharedFlow<DeckNotice> = _notices.asSharedFlow()
 
     init {
-        // 草稿只存 id：恢复后要再用目录资料把卡面补全；卡池（V58）无论有无草稿都要加载
-        viewModelScope.launch {
-            val draft = withContext(Dispatchers.IO) { container.deckDraftStore.load() }
-            if (hasCards(draft)) _uiState.update { it.copy(draft = draft) }
-            loadCatalog()
+        val seed = readOnlySeed
+        if (seed != null) {
+            // 只读：直接从战绩注入，不读 DeckDraftStore、不持久化。
+            // 卡池仍要加载：标准组牌器的搜索 / 筛选 / 排序与卡面详情都依赖目录；
+            // loadCatalog 只 merge 卡面，不会回写草稿。
+            _uiState.update {
+                it.copy(
+                    draft = seed.draft,
+                    cards = seed.cards,
+                    readOnly = true,
+                    canUndo = false,
+                    canRedo = false,
+                )
+            }
+            viewModelScope.launch { loadRoleWikiIndex() }
+            viewModelScope.launch { loadCatalog() }
+        } else {
+            // 草稿只存 id：恢复后要再用目录资料把卡面补全；卡池（V58）无论有无草稿都要加载
+            viewModelScope.launch {
+                val draft = withContext(Dispatchers.IO) { container.deckDraftStore.load() }
+                if (hasCards(draft)) _uiState.update { it.copy(draft = draft) }
+                loadCatalog()
+            }
+            // 图鉴索引与卡池并行：失败只意味着角色牌没有详情入口，不影响组牌
+            viewModelScope.launch { loadRoleWikiIndex() }
+        }
+    }
+
+    /** 公开图鉴频道树 → 名称索引 + 推出顺序 + 武器 / 阵营；失败只影响详情入口与默认排序的精度 */
+    private suspend fun loadRoleWikiIndex() {
+        try {
+            val wiki = container.repository.fetchCardWikiListCached()
+            val index = buildWikiIndex(wiki.list.orEmpty())
+            if (index.nameToContentId.isNotEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        roleWikiIndex = index.nameToContentId,
+                        roleWikiRank = index.roleRank,
+                        actionWikiRank = index.actionRank,
+                        roleWikiMeta = index.roleMeta,
+                    )
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // 公开数据，失败不提示
         }
     }
 
     /** 导入分享码：解码 → 本地合法性校验 → 覆盖草稿并落盘 */
     fun importCode(rawCode: String) {
+        if (readOnly) return
         val code = normalizeShareCode(rawCode) ?: return
         if (_uiState.value.busy) return
         _uiState.update { it.copy(busy = true) }
@@ -144,20 +225,20 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
                         // decode 响应自带整套卡面资料：此前恢复草稿时留下的「资料加载失败」重试行不再成立
                         _uiState.update { it.copy(resolveFailed = false) }
                         // 导入通常换掉了角色组合 ⇒ 行动牌池要按新组合重取（否则卡池里没有这套角色的天赋 / 共鸣）。
-                        // 剔除照做，但不再额外提示：一条导入 Snackbar 就够了（notifyRemoval = false）。
-                        reloadActionsForRoles(result.draft.roleIds, notifyRemoval = false)
-                        _notices.tryEmit(DeckNotice.Imported(outcome.filterType))
+                        reloadActionsForRoles(result.draft.roleIds, showAutoRemoved = false)
+                        // V61：导入成功零提示，UI 收到后只关对话框 / 展开抽屉；剔除名单也不再展示。
+                        _notices.tryEmit(DeckNotice.Imported(filterType = outcome.filterType))
                     }
                     // 68 个相同字符这类「假码」：官方 retcode=0 但返回空牌组，对玩家就是无法识别
-                    DeckImportResult.NotRecognized -> _notices.tryEmit(DeckNotice.ImportRejected(invalid = false))
-                    is DeckImportResult.Invalid -> _notices.tryEmit(DeckNotice.ImportRejected(invalid = true))
+                    DeckImportResult.NotRecognized -> _notices.tryEmit(DeckNotice.ImportRejected())
+                    is DeckImportResult.Invalid -> _notices.tryEmit(DeckNotice.ImportRejected(result.reason))
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (e: Exception) {
                 // 截短 / 乱改的码官方回 -501111：按「无法识别」提示，不落到通用接口错误
                 _notices.tryEmit(
-                    if (isUnrecognizedCodeError(e)) DeckNotice.ImportRejected(invalid = false) else DeckNotice.Failed(e),
+                    if (isUnrecognizedCodeError(e)) DeckNotice.ImportRejected() else DeckNotice.Failed(e),
                 )
             } finally {
                 _uiState.update { it.copy(busy = false) }
@@ -166,62 +247,190 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clear() {
-        if (_uiState.value.isBlank) return
+        if (readOnly) return
+        if (_uiState.value.busy || _uiState.value.isBlank) return
         setDraft(DeckDraft())
-        // 角色清空 ⇒ 行动牌池回到「无角色过滤」的全量通用牌
-        reloadActionsForRoles(emptyList())
-        _notices.tryEmit(DeckNotice.Cleared)
+        // 角色清空 ⇒ 行动牌池回到「无角色过滤」的全量通用牌；清空成功不再弹提示
+        reloadActionsForRoles(emptyList(), showAutoRemoved = false)
     }
 
     fun retryResolveCards() {
         if (!_uiState.value.resolving) viewModelScope.launch { loadCatalog(force = true) }
     }
 
-    // ---- V58 卡池：分段 / 筛选 / 选牌 / 移除 ----
+    // ---- V61 卡池：分段 / 多选筛选 / 搜索 / 排序 / 选牌 / 移除 / 历史 ----
 
     fun selectTab(tab: PoolTab) = _uiState.update { it.copy(poolTab = tab) }
 
-    /** 筛选一律先回落分段：元素只作用于角色池，类型 / 标签 / 花费只作用于行动牌池 */
-    fun setElementFilter(elementId: Int?) = _uiState.update { it.copy(elementFilter = elementId) }
+    fun toggleElementFilter(elementId: Int) =
+        _uiState.update { it.copy(elementFilters = it.elementFilters.toggled(elementId)) }
 
-    fun setTypeFilter(typeId: Int?) = _uiState.update { it.copy(typeFilter = typeId) }
+    fun clearElementFilters() = _uiState.update { it.copy(elementFilters = emptySet()) }
 
-    fun setTagFilter(tagId: Int?) = _uiState.update { it.copy(tagFilter = tagId) }
+    fun toggleWeaponFilter(weapon: String) =
+        _uiState.update { it.copy(weaponFilters = it.weaponFilters.toggled(weapon)) }
 
-    fun setCostFilter(costId: Int?) = _uiState.update { it.copy(costFilter = costId) }
+    fun clearWeaponFilters() = _uiState.update { it.copy(weaponFilters = emptySet()) }
+
+    fun toggleCampFilter(camp: String) =
+        _uiState.update { it.copy(campFilters = it.campFilters.toggled(camp)) }
+
+    fun clearCampFilters() = _uiState.update { it.copy(campFilters = emptySet()) }
+
+    fun toggleTypeFilter(typeId: Int) =
+        _uiState.update { it.copy(typeFilters = it.typeFilters.toggled(typeId)) }
+
+    fun clearTypeFilters() = _uiState.update { it.copy(typeFilters = emptySet()) }
+
+    fun toggleTagFilter(tagId: Int) =
+        _uiState.update { it.copy(tagFilters = it.tagFilters.toggled(tagId)) }
+
+    fun clearTagFilters() = _uiState.update { it.copy(tagFilters = emptySet()) }
+
+    fun toggleCostFilter(costId: Int) =
+        _uiState.update { it.copy(costFilters = it.costFilters.toggled(costId)) }
+
+    fun clearCostFilters() = _uiState.update { it.copy(costFilters = emptySet()) }
+
+    fun setRoleOnlySelected(value: Boolean) = _uiState.update { it.copy(roleOnlySelected = value) }
+
+    fun setActionOnlySelected(value: Boolean) = _uiState.update { it.copy(actionOnlySelected = value) }
+
+    fun setRoleQuery(query: String) = _uiState.update { it.copy(roleQuery = query) }
+
+    fun setActionQuery(query: String) = _uiState.update { it.copy(actionQuery = query) }
+
+    fun setRoleSort(sort: DeckSort) = _uiState.update { it.copy(roleSort = sort) }
+
+    fun setActionSort(sort: DeckSort) = _uiState.update { it.copy(actionSort = sort) }
+
+    /** 筛选面板的「清除」：只清当前 Tab 的筛选 + 仅看已选，不动搜索与排序 */
+    fun clearFilters(tab: PoolTab) = _uiState.update {
+        if (tab == PoolTab.Roles) {
+            it.copy(elementFilters = emptySet(), weaponFilters = emptySet(), campFilters = emptySet(), roleOnlySelected = false)
+        } else {
+            it.copy(typeFilters = emptySet(), tagFilters = emptySet(), costFilters = emptySet(), actionOnlySelected = false)
+        }
+    }
+
+    /** 空结果页的「清除筛选」：两池筛选全清 + 两个搜索词一起清空（回到完整池子），排序保留 */
+    fun resetPoolFilters() = _uiState.update {
+        it.copy(
+            elementFilters = emptySet(),
+            weaponFilters = emptySet(),
+            campFilters = emptySet(),
+            typeFilters = emptySet(),
+            tagFilters = emptySet(),
+            costFilters = emptySet(),
+            roleOnlySelected = false,
+            actionOnlySelected = false,
+            roleQuery = "",
+            actionQuery = "",
+        )
+    }
 
     /**
-     * 角色池点击：选中 / 取消。满员时点未选中的角色给提示（不静默无反应）；选满第 3 个自动切到行动牌屏。
+     * 角色池点击：选中 / 取消。满员时点未选中的角色给卡池内联提示（不静默无反应）；选满第 3 个**不自动切 Tab**，
+     * 用户自己决定何时去看行动牌（F5）。
      * 角色组合变化 ⇒ 行动牌池必须按新组合重取（天赋 / 共鸣只对该组合返回），并按新可选集合剔除草稿里不再可用的牌。
      */
     fun toggleRoleCard(roleId: Int) {
-        val before = _uiState.value.draft
+        if (readOnly) return
+        val state = _uiState.value
+        if (state.busy || state.resolving) return
+        val before = state.draft
         val after = toggleRole(before, roleId)
         if (after == before) {
-            if (before.roleIds.size >= DECK_ROLE_LIMIT) _notices.tryEmit(DeckNotice.RoleLimitReached)
+            // 满编后点未选角色：静默 no-op；卡面淡化/长按详情仍在
             return
         }
         setDraft(after)
-        if (after.roleIds.size == DECK_ROLE_LIMIT) _uiState.update { it.copy(poolTab = PoolTab.Actions) }
         reloadActionsForRoles(after.roleIds)
     }
 
-    /** 行动牌池点击：+1；达上限再点清空；满 30 张时点未选中的牌给提示 */
-    fun toggleActionCard(card: DeckCard) {
-        val draft = _uiState.value.draft
-        val maxed = actionCount(draft, card.id) >= maxCopiesOf(card.maxCount)
-        if (!maxed && draft.actionIds.size >= DECK_ACTION_LIMIT) {
-            _notices.tryEmit(DeckNotice.ActionLimitReached)
+    /**
+     * 行动牌池点击：0→1→2→1→0。满 30 张时未选中的牌只给内联提示；已选中的牌仍可先减。
+     * 单牌上限由 [cycleAction] 内部处理，到达上限后自动转入下降段。
+     */
+    fun cycleActionCard(card: DeckCard) {
+        if (readOnly) return
+        val state = _uiState.value
+        if (state.busy || state.resolving) return
+        val before = state.draft
+        val result = cycleAction(
+            draft = before,
+            actionId = card.id,
+            maxCount = card.maxCount,
+            descending = card.id in cycleDescending,
+        )
+        if (result.draft == before) {
+            // 满 30 后点未选行动牌：静默 no-op；卡面淡化/长按详情仍在
             return
         }
-        val after = toggleAction(draft, card.id, card.maxCount)
-        if (after != draft) setDraft(after)
+        setDraft(result.draft)
+        if (result.descending) cycleDescending.add(card.id) else cycleDescending.remove(card.id)
     }
 
-    /** 抽屉里长按移除一张（G7） */
+    /** 抽屉里点卡面移除一张；历史由统一快照栈负责 */
     fun removeOneActionCard(actionId: Int) {
-        val after = removeOneAction(_uiState.value.draft, actionId)
-        if (after != _uiState.value.draft) setDraft(after)
+        if (readOnly) return
+        val state = _uiState.value
+        if (state.busy || state.resolving) return
+        val after = removeOneAction(state.draft, actionId)
+        if (after != state.draft) setDraft(after)
+    }
+
+    /** 抽屉里点张数角标清空整叠 */
+    fun removeAllActionCards(actionId: Int) {
+        if (readOnly) return
+        val state = _uiState.value
+        if (state.busy || state.resolving) return
+        val count = actionCount(state.draft, actionId)
+        if (count == 0) return
+        setDraft(removeAllOfAction(state.draft, actionId))
+    }
+
+    /** 抽屉里点角色卡面移出角色（只减不增，避免 toggle 在已移除时反向加回） */
+    fun removeRoleCard(roleId: Int) {
+        if (readOnly) return
+        val state = _uiState.value
+        if (state.busy || state.resolving) return
+        val before = state.draft
+        if (roleId !in before.roleIds) return
+        val after = before.copy(roleIds = before.roleIds.filter { it != roleId })
+        setDraft(after)
+        // 角色组合变了 ⇒ 重取行动牌池；自动剔除用抽屉内一行说明
+        reloadActionsForRoles(after.roleIds)
+    }
+
+    fun undo() {
+        if (readOnly) return
+        val state = _uiState.value
+        if (state.busy || state.resolving) return
+        val previous = history.undo(state.draft) ?: return
+        applyHistory(previous, rolesChanged = previous.roleIds != state.draft.roleIds)
+    }
+
+    fun redo() {
+        if (readOnly) return
+        val state = _uiState.value
+        if (state.busy || state.resolving) return
+        val next = history.redo(state.draft) ?: return
+        applyHistory(next, rolesChanged = next.roleIds != state.draft.roleIds)
+    }
+
+    private fun applyHistory(snapshot: DeckDraft, rolesChanged: Boolean) {
+        cycleDescending.clear()
+        _uiState.update {
+            it.copy(
+                draft = snapshot,
+                canUndo = history.canUndo,
+                canRedo = history.canRedo,
+                autoRemovedCount = 0,
+            )
+        }
+        persistDraft(snapshot)
+        if (rolesChanged) reloadActionsForRoles(snapshot.roleIds, showAutoRemoved = false)
     }
 
     /** 导出图页脚用的当前会话 UID（读容器镜像；未登录时为 null，导出仍可用但页脚不画 UID） */
@@ -243,17 +452,25 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * V59：生成分享码。🔴 服务端 encode 不校验，先本地 isDeckComplete 把关（按钮禁用只是第一道，
      * 这里再判一次防止状态竞态）。行动牌按 id 升序后编码 —— 官方分享码内就是升序（设计 §2.4）。
+     * V60/P0：同一份 (roleIds, sortedActionIds) 成功过一次就缓存，重复点「分享码」不再打网络。
      */
     fun generateShareCode() {
         val state = _uiState.value
         if (!state.canProduce || state.busy) return
+        val draft = state.draft
+        val key = shareCacheKey(draft)
+        cachedShareCode?.takeIf { it.first == key }?.let { cached ->
+            _notices.tryEmit(DeckNotice.CodeReady(cached.second))
+            return
+        }
         _uiState.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
                 val code = container.cardsquareRepository.encodeCode(
-                    roleIds = state.draft.roleIds,
-                    actionIds = sortActionIdsForShare(state.draft.actionIds),
+                    roleIds = draft.roleIds,
+                    actionIds = sortActionIdsForShare(draft.actionIds),
                 )
+                cachedShareCode = key to code
                 _notices.tryEmit(DeckNotice.CodeReady(code))
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -263,12 +480,6 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update { it.copy(busy = false) }
             }
         }
-    }
-
-    /** 抽屉里张数角标点掉整叠（G7） */
-    fun removeAllActionCards(actionId: Int) {
-        val after = removeAllOfAction(_uiState.value.draft, actionId)
-        if (after != _uiState.value.draft) setDraft(after)
     }
 
     /**
@@ -286,12 +497,14 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
             val roleCards = roles.data.roles.orEmpty().mapNotNull { it.toDeckCard() }
             mergeCards(roleCards)
             _uiState.update { it.copy(rolePool = roleCards, roleStale = roles.stale) }
+            warmCardNames(roleCards)
             val requested = _uiState.value.draft.roleIds
             val actions = container.cardsquareRepository.actionCards(requested, force)
             // 请求在途时用户改了角色 ⇒ 丢弃本次 actions（新的 reload 会写正确的池子并复位 resolving）
             if (generation != poolGeneration) return
             val actionCards = actions.data.actions.orEmpty().mapNotNull { it.toDeckCard() }
             mergeCards(actionCards)
+            warmCardNames(actionCards)
             _uiState.update {
                 it.copy(
                     actionPool = actionCards,
@@ -311,9 +524,9 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * 角色组合变化后重取行动牌池，并按新可选集合剔除草稿里不再可用的牌（设计 §6.3，照官方 initSelectedActionCards）。
      * 🔴 用 [poolGeneration] 防旧结果覆盖：请求期间角色又变了 ⇒ 整份结果丢弃。
-     * [notifyRemoval] 为 false 时只剔除不提示（导入路径自己已有 Snackbar，避免一次操作两条提示）。
+     * [showAutoRemoved] 为 false 时只剔除不展示说明（导入 / 撤销路径自己已经表达了完整变化）。
      */
-    private fun reloadActionsForRoles(requestedRoleIds: List<Int>, notifyRemoval: Boolean = true) {
+    private fun reloadActionsForRoles(requestedRoleIds: List<Int>, showAutoRemoved: Boolean = true) {
         val generation = ++poolGeneration
         viewModelScope.launch {
             _uiState.update { it.copy(poolLoading = true, poolFailed = false) }
@@ -322,12 +535,17 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
                 if (generation != poolGeneration) return@launch
                 val actionCards = catalog.data.actions.orEmpty().mapNotNull { it.toDeckCard() }
                 mergeCards(actionCards)
+                warmCardNames(actionCards)
                 val selectable = actionCards.mapTo(mutableSetOf()) { it.id }
                 val current = _uiState.value.draft
                 val reconciled = reconcileActions(current, selectable)
                 val removed = current.actionIds.size - reconciled.actionIds.size
-                if (reconciled != current) setDraft(reconciled)
-                if (removed > 0 && notifyRemoval) _notices.tryEmit(DeckNotice.RemovedAfterRoleChange(removed))
+                if (reconciled != current) {
+                    setDraft(reconciled, recordHistory = false, clearAutoRemoved = false)
+                }
+                if (removed > 0 && showAutoRemoved) {
+                    _uiState.update { it.copy(autoRemovedCount = removed) }
+                }
                 _uiState.update {
                     it.copy(
                         actionPool = actionCards,
@@ -353,14 +571,49 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 草稿每次变化即落盘：中途被系统回收也不丢（小文件，IO 线程写）。
-     * 🔴 V58 起选牌会高频触发 ⇒ 用一把 [persistMutex] 串行化：并发写同一份 SharedPreferences 既可能乱序
-     * （后发先至把旧草稿盖上去），也让「最终状态」变得不确定。锁内再套 [NonCancellable]：
-     * 视图销毁导致协程被取消时，已开始的这一次写仍会完成（否则最后一次点击会白丢）。
-     * ⚠ 协程若在启动前就被取消，这次写会跳过 —— 此时磁盘上是更早的一次草稿，属可接受的最小损失。
+     * 拼音键预热（V67）：卡池数据到齐就在后台把每个名字的拼音键算好。
+     * 否则首次切「首字母」排序、或首次在搜索框输入拼音时，要在主线程上现算几百个名字（K30 上约 100ms+），
+     * 表现就是「一切换就卡一下」。
      */
-    private fun setDraft(draft: DeckDraft) {
-        _uiState.update { it.copy(draft = draft) }
+    private fun warmCardNames(cards: List<DeckCard>) {
+        if (cards.isEmpty()) return
+        viewModelScope.launch(Dispatchers.Default) {
+            cards.forEach { cardNameKeys(it.name) }
+        }
+    }
+
+    /** 分享码缓存的 key：角色顺序 + 分享码内行动牌顺序（升序），与 encode 入参一致 */
+    private fun shareCacheKey(draft: DeckDraft): String =
+        draft.roleIds.joinToString(",") + "|" + sortActionIdsForShare(draft.actionIds).joinToString(",")
+
+    /**
+     * 草稿变更入口：默认记一步历史、清空行动牌循环的下降方向与内联提示；
+     * 服务端剔除 / 撤销重做回放用 recordHistory = false，避免把同一次角色变更拆成两步。
+     */
+    private fun setDraft(
+        draft: DeckDraft,
+        recordHistory: Boolean = true,
+        clearAutoRemoved: Boolean = true,
+    ) {
+        if (readOnly) return
+        val current = _uiState.value.draft
+        if (draft == current) return
+        if (recordHistory) history.record(current)
+        cycleDescending.clear()
+        _uiState.update {
+            it.copy(
+                draft = draft,
+                canUndo = history.canUndo,
+                canRedo = history.canRedo,
+                autoRemovedCount = if (clearAutoRemoved) 0 else it.autoRemovedCount,
+            )
+        }
+        persistDraft(draft)
+    }
+
+    /** 草稿落盘（串行 + NonCancellable，见上方说明） */
+    private fun persistDraft(draft: DeckDraft) {
+        if (readOnly) return
         viewModelScope.launch(Dispatchers.IO) {
             persistMutex.withLock {
                 withContext(NonCancellable) { container.deckDraftStore.save(draft) }
@@ -382,6 +635,14 @@ internal class DeckBuilderViewModel(app: Application) : AndroidViewModel(app) {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
                     DeckBuilderViewModel(app) as T
+            }
+
+        /** V72：胜冠战绩只读态工厂；seed 不落盘、不读本地草稿 */
+        fun readOnlyFactory(app: Application, seed: ReadOnlyDeckSeed): ViewModelProvider.Factory =
+            object : ViewModelProvider.AndroidViewModelFactory(app) {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    DeckBuilderViewModel(app, seed) as T
             }
     }
 }

@@ -1,6 +1,6 @@
 // V38-D：卡背下载纯逻辑层单测（纯 JVM，🔴 不碰 android.graphics / Context / MediaStore）。
 // 钉死四件事：① 取图只认 image_v2 优先（image 实测 21/28 才有，不可当首选）；
-// ② 未收集（has_obtained=false / 字段缺失=null）一律不给下载直链；
+// ② 未收集（has_obtained=false / 字段缺失=null）仍可下载原图，仅“有没有图”决定直链；
 // ③ 文件名 = 本地化称谓 + id + 日期，清洗/截断走卡面那套同一口径（coverFileName）；
 // ④ 落盘目录与卡面/卡组同源（buildAlbumRelativePath），且卡背不分 UID 时不产生空层级。
 
@@ -57,23 +57,24 @@ class CardBackDownloadTest {
     }
 
     @Test
-    fun `未收集的卡背不给下载直链`() {
-        assertNull(resolveDownloadable(card(imageV2 = V2_URL, hasObtained = false)))
+    fun `未收集的卡背仍可下载原图`() {
+        assertEquals(V2_URL, resolveDownloadable(card(imageV2 = V2_URL, hasObtained = false)))
     }
 
     @Test
-    fun `has_obtained 字段缺失按未收集处理`() {
-        assertNull(resolveDownloadable(card(imageV2 = V2_URL, hasObtained = null)))
+    fun `has_obtained 字段缺失不影响下载`() {
+        assertEquals(V2_URL, resolveDownloadable(card(imageV2 = V2_URL, hasObtained = null)))
     }
 
     @Test
-    fun `已收集且有图才给出直链`() {
+    fun `已收集且有图时给出直链`() {
         assertEquals(V2_URL, resolveDownloadable(card(imageV2 = V2_URL)))
     }
 
     @Test
-    fun `已收集但无图仍然不给下载`() {
+    fun `无论是否收集，无图都仍然不给下载`() {
         assertNull(resolveDownloadable(card()))
+        assertNull(resolveDownloadable(card(hasObtained = false)))
     }
 
     @Test

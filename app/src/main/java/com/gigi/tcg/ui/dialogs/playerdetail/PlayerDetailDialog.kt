@@ -73,7 +73,12 @@ data class PlayerDetailTarget(
 )
 
 @Composable
-fun PlayerDetailDialog(target: PlayerDetailTarget?, onClose: () -> Unit) {
+fun PlayerDetailDialog(
+    target: PlayerDetailTarget?,
+    onClose: () -> Unit,
+    /** 点「展示角色」→ 打开卡牌详情（先收弹窗再导航） */
+    onOpenCard: (Long) -> Unit = {},
+) {
     if (target == null) return
     val uid = target.uid
 
@@ -86,6 +91,16 @@ fun PlayerDetailDialog(target: PlayerDetailTarget?, onClose: () -> Unit) {
     val semantic = LocalSemanticColors.current
 
     LaunchedEffect(uid) { viewModel.openPlayerDetail(uid) }
+
+    // 角色名解析出 contentId 后：先收弹窗（它盖在导航之上），再进详情
+    val openCardId by viewModel.openCardId.collectAsStateWithLifecycle()
+    LaunchedEffect(openCardId) {
+        openCardId?.let {
+            viewModel.consumeOpenCard()
+            onClose()
+            onOpenCard(it)
+        }
+    }
 
     val content = (state as? DetailUiState.Content)?.takeIf { it.uid == uid }
     val isSelf = sessionUid != null && sessionUid == uid
@@ -103,7 +118,12 @@ fun PlayerDetailDialog(target: PlayerDetailTarget?, onClose: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
             ) {
                 when {
-                    content != null -> PlayerDetailBody(content, semantic, fallbackAvatarUrl = target.avatarUrl)
+                    content != null -> PlayerDetailBody(
+                        content = content,
+                        semantic = semantic,
+                        fallbackAvatarUrl = target.avatarUrl,
+                        onRoleClick = { name -> viewModel.requestOpenCard(name) },
+                    )
                     state is DetailUiState.Error -> {
                         val e = state as DetailUiState.Error
                         ErrorState(message = e.message, onRetry = if (e.canRetry) viewModel::retry else null)
@@ -137,6 +157,7 @@ private fun PlayerDetailBody(
     content: DetailUiState.Content,
     semantic: SemanticColors,
     fallbackAvatarUrl: String?,
+    onRoleClick: (String?) -> Unit,
 ) {
     val pageInfo = content.data.pageInfo
     when {
@@ -178,7 +199,7 @@ private fun PlayerDetailBody(
                 peak = pageInfo.peakScore ?: 0,
                 semantic = semantic,
             )
-            RolesSection(pageInfo.roles.orEmpty())
+            RolesSection(pageInfo.roles.orEmpty(), onRoleClick)
             EntriesSection(pageInfo.entryExperience.orEmpty(), semantic)
         }
     }
@@ -288,7 +309,10 @@ private fun ScoreItem(label: String, value: Int, color: Color, modifier: Modifie
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RolesSection(roles: List<com.gigi.tcg.data.model.RoleInfo>) {
+private fun RolesSection(
+    roles: List<com.gigi.tcg.data.model.RoleInfo>,
+    onRoleClick: (String?) -> Unit,
+) {
     SectionTitle(stringResource(R.string.detail_roles_section), roles.size)
     if (roles.isEmpty()) {
         Text(stringResource(R.string.detail_roles_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -300,7 +324,13 @@ private fun RolesSection(roles: List<com.gigi.tcg.data.model.RoleInfo>) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         roles.forEach { role ->
-            Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp) {
+            // Surface 的 onClick 重载自带水波纹与点击语义（角色名可能为空 ⇒ 空名不挂点击）
+            Surface(
+                onClick = { onRoleClick(role.name) },
+                enabled = !role.name.isNullOrBlank(),
+                shape = RoundedCornerShape(16.dp),
+                tonalElevation = 1.dp,
+            ) {
                 Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
                     Text(
                         text = role.name ?: stringResource(R.string.common_unknown),

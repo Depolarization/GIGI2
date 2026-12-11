@@ -3,8 +3,7 @@
 // ① 没有 format / selectFormat —— 格式选择收进下载对话框，页面不再有格式态；
 // ② 解析结果缓存上移到 AppContainer.cardDetailCache（页面 VM 随回退栈销毁）；
 // ③ 下载按「资源」而不是「当前格式」：卡面 / 技能图标共用一条保存链路。
-// 默认 Tab 不在这里：页签由 HorizontalPager 的 initialPage = 0（卡面）承担，
-// 每次新进页面都是新的 NavBackStackEntry ⇒ 新的 VM ⇒ 天然复位。
+// 默认页不在这里：页签由 CardDetailScreen 的 resolveInitialPage + CardDetailTabMemory 决定。
 
 package com.gigi.tcg.ui.screens.carddetail
 
@@ -81,9 +80,9 @@ class CardDetailViewModel(
             try {
                 val name = when (option.dir) {
                     DownloadDir.AlbumRoot -> detail.info.name
-                    DownloadDir.SkillIcon -> detail.skills
-                        .firstOrNull { it.iconUrl == option.url }
-                        ?.name
+                    DownloadDir.SkillIcon -> (
+                        detail.skills + detail.autoChess?.skills.orEmpty()
+                    ).firstOrNull { it.iconUrl == option.url }?.name
                 }?.takeIf { it.isNotBlank() } ?: LocaleStrings.get(R.string.cover_title_fallback)
                 saver.save(
                     url = option.url,

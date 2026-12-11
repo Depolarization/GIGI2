@@ -28,6 +28,9 @@ import com.gigi.tcg.domain.CardDetailCache
 import com.gigi.tcg.i18n.LocaleStrings
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,6 +79,8 @@ internal fun planAccountRefresh(
 }
 
 class AppContainer(private val appContext: Context) {
+    /** 应用级作用域：导出等「离开页面也要跑完」的动作挂这里，不随 Composable 销毁取消 */
+    val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val json: Json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true

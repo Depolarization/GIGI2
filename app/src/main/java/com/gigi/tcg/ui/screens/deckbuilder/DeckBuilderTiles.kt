@@ -28,27 +28,30 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gigi.tcg.R
 import com.gigi.tcg.ui.components.AppImage
-import com.gigi.tcg.ui.screens.my.CARD_FACE_ASPECT_RATIO
-import com.gigi.tcg.ui.screens.my.DeckCardShape
-import com.gigi.tcg.ui.screens.my.cardCountLabel
+import com.gigi.tcg.ui.components.CARD_FACE_ASPECT_RATIO
+import com.gigi.tcg.ui.components.DeckCardShape
 
 private val SLOT_CORNER = 8.dp
 private val SLOT_DASH = 6.dp
 private val SLOT_STROKE = 1.dp
 
 /**
- * 一张牌的卡面。[count] 为携带张数（> 1 才画角标，口径同「我的卡组」）；[onClick] 为 null 表示卡面不可点。
- * [onLongClick] 与 [onClick] 可以只给一个：只给长按时点按不做事（角色槽 = 长按取消，角色牌没有详情入口）。
+ * 一张牌的卡面。[badgeText] 是左上角角标（卡池 = `n/max`，抽屉 = `×n`；null 不画）。
+ * [onClick] 为 null 表示卡面不可点；[onLongClick] 与 [onClick] 可以只给一个。
+ * [enabled] = false 时点击 / 长按都不触发（导入 / 产出在途时锁住卡池）。
  * 资料缺失（[DeckCard.name] 为 null）时盖一层「未知卡牌」：缩略图为空会让 AppImage 画破图占位，对玩家没有信息量。
  */
 @Composable
 internal fun DeckCardFace(
     card: DeckCard,
     modifier: Modifier = Modifier,
-    count: Int? = null,
+    badgeText: String? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     onCountClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    animateImage: Boolean = true,
+    shimmer: Boolean = true,
 ) {
     // clip 在 clickable 之前：点击水波纹才会被圆角裁掉（反过来会溢出成直角）
     val base = modifier
@@ -56,9 +59,13 @@ internal fun DeckCardFace(
         .background(MaterialTheme.colorScheme.surfaceVariant)
     val interactive = when {
         onClick == null && onLongClick == null -> base
-        onLongClick == null -> base.clickable(onClick = onClick!!)
+        onLongClick == null -> base.clickable(enabled = enabled, onClick = onClick!!)
         // 长按与点击同时存在：combinedClickable 才有两个手势位；点按语义不变
-        else -> base.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick)
+        else -> base.combinedClickable(
+            enabled = enabled,
+            onClick = { onClick?.invoke() },
+            onLongClick = onLongClick,
+        )
     }
     Box(
         modifier = interactive,
@@ -69,6 +76,8 @@ internal fun DeckCardFace(
             contentDescription = card.name,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit,
+            crossfade = animateImage,
+            shimmer = shimmer,
         )
         if (card.name == null) {
             Box(
@@ -86,12 +95,12 @@ internal fun DeckCardFace(
                 )
             }
         }
-        val countLabel = cardCountLabel(count, stringResource(R.string.my_deck_card_count_prefix))
-        if (countLabel != null) {
+        if (badgeText != null) {
             CountBadge(
-                text = countLabel,
+                text = badgeText,
                 modifier = Modifier.align(Alignment.TopStart),
                 onClick = onCountClick,
+                enabled = enabled,
             )
         }
     }
@@ -130,13 +139,18 @@ internal fun Modifier.cardFaceAspectRatio(): Modifier = aspectRatio(CARD_FACE_AS
  * V58：抽屉里可点 ⇒ 清空这一叠（卡面本身的点按仍走详情，互不冲突）。
  */
 @Composable
-private fun CountBadge(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+private fun CountBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+) {
     val base = modifier
         .padding(3.dp)
         .clip(RoundedCornerShape(4.dp))
         .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f))
         // clickable 放在内层 padding 之前：可见角标整块都算热区（否则边缘 5dp/1dp 会落到卡面的详情点击）
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        .let { if (onClick != null) it.clickable(enabled = enabled, onClick = onClick) else it }
         .padding(horizontal = 5.dp, vertical = 1.dp)
     Text(
         text = text,

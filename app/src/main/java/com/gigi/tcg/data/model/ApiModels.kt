@@ -2,7 +2,6 @@ package com.gigi.tcg.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -326,12 +325,30 @@ data class GcgSchedule(
 data class GcgChallengeRecordData(
     @SerialName("basic") val basic: GcgChallengeBasic? = null,
     @SerialName("deck_list") val deckList: List<GcgChallengeDeck>? = null,
-    /**
-     * 🔴 11 份样本恒为 `[]` ⇒ 元素结构未知，用 [JsonElement] 无损保留（不消费），
-     * 拿到真实样本再展开成具体类型。声明成 Any? 会让 kotlinx.serialization 直接报错。
-     */
-    @SerialName("honor_character") val honorCharacter: List<JsonElement>? = null,
+    /** 5 胜牌组的角色荣誉；非 5 胜旬为 `[]`（2026-12-09 真实样本已确认元素结构） */
+    @SerialName("honor_character") val honorCharacter: List<GcgHonorCharacter>? = null,
     @SerialName("recommend_url") val recommendUrl: String? = null,
+)
+
+/**
+ * 胜冠之试「角色荣誉」单条（gcg/challenge/record 的 honor_character[]）。
+ *
+ * 字段来自 2026-12-09 K30 真实 5 胜响应；`id/card_face/card_icon/name` 与
+ * `deck_list[].deck.avatar_cards[]` 同名字段逐字一致。注意官方把「胜冠牌次数」
+ * 拼成 [hornorCnt]（`hornor`，不是 `honor`），不能按常规拼写改名。
+ */
+@Serializable
+data class GcgHonorCharacter(
+    /** 游戏内角色牌 ID，不是米游社 Wiki 的 entry_page_id */
+    @SerialName("id") val id: Int? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("card_face") val cardFace: String? = null,
+    @SerialName("card_icon") val cardIcon: String? = null,
+    @SerialName("kill_cnt") val killCnt: Int? = null,
+    @SerialName("max_damage") val maxDamage: Int? = null,
+    @SerialName("damage_value") val damageValue: Int? = null,
+    @SerialName("hurt_value") val hurtValue: Int? = null,
+    @SerialName("hornor_cnt") val hornorCnt: Int? = null,
 )
 
 @Serializable

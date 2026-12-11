@@ -54,8 +54,16 @@ internal object CardsquareFilterIds {
     const val COST_OTHER = 8
 }
 
-/** 角色牌筛选用的最小字段：[element] 即 common_conf role_element 的 id */
-internal data class RoleRef(val id: Int, val element: Int?)
+/**
+ * 角色牌筛选用的最小字段：[element] 即 common_conf role_element 的 id；
+ * [weapon] / [camp] 是图鉴 `filter.text` 里的「武器/…」「阵营/…」原值（数据源没有稳定字段时保持 null）。
+ */
+internal data class RoleRef(
+    val id: Int,
+    val element: Int?,
+    val weapon: String? = null,
+    val camp: String? = null,
+)
 
 /**
  * 行动牌筛选用的最小字段。
@@ -98,3 +106,30 @@ internal fun filterActionCards(cards: List<ActionCardRef>, typeId: Int?, tagId: 
             (tagId == null || actionTagId(card.primaryTag) == tagId) &&
             (costId == null || costFilterId(card.cost) == costId)
     }
+
+/**
+ * 多选版：同一维度内 OR、跨维度 AND；空集合表示该维度「不限」。
+ * 角色筛选把元素 / 武器 / 阵营都走这一条，和行动牌的类型 / 标签 / 花费保持同一套语义。
+ */
+internal fun filterRolesMulti(
+    roles: List<RoleRef>,
+    elementIds: Set<Int>,
+    weapons: Set<String>,
+    camps: Set<String>,
+): List<RoleRef> = roles.filter { role ->
+    (elementIds.isEmpty() || role.element in elementIds) &&
+        (weapons.isEmpty() || role.weapon in weapons) &&
+        (camps.isEmpty() || role.camp in camps)
+}
+
+/** 多选版行动牌筛选；空集合表示该维度「不限」 */
+internal fun filterActionCardsMulti(
+    cards: List<ActionCardRef>,
+    typeIds: Set<Int>,
+    tagIds: Set<Int>,
+    costIds: Set<Int>,
+): List<ActionCardRef> = cards.filter { card ->
+    (typeIds.isEmpty() || card.cardType in typeIds) &&
+        (tagIds.isEmpty() || actionTagId(card.primaryTag) in tagIds) &&
+        (costIds.isEmpty() || costFilterId(card.cost) in costIds)
+}

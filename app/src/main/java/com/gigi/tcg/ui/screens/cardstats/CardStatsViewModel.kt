@@ -33,6 +33,7 @@ import com.gigi.tcg.domain.CARD_TYPE_MODIFY
 import com.gigi.tcg.domain.GcgCard
 import com.gigi.tcg.domain.GcgSummary
 import com.gigi.tcg.domain.WikiCardTotals
+import com.gigi.tcg.domain.buildWikiCardNameIndex
 import com.gigi.tcg.domain.calcPercent
 import com.gigi.tcg.domain.computeGcgSummary
 import com.gigi.tcg.domain.formatTier
@@ -168,6 +169,41 @@ class CardStatsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** uiState 里的内容归属哪个会话（null = 还没装过）：变了才清空，见 [load] 的内容归属闸门 */
     private var contentUid: String? = null
+
+    /**
+     * 点统计行 → 打开卡牌详情：统计接口只给牌名，contentId 要回查图鉴索引。
+     * 索引随图鉴列表一起缓存（1h），VM 内只建一次；装载中再次点击直接排队等同一个结果。
+     */
+    private val _openCardId = MutableStateFlow<Long?>(null)
+    val openCardId: StateFlow<Long?> = _openCardId.asStateFlow()
+    private var cardNameIndex: Map<String, Long>? = null
+    private var cardNameIndexJob: Job? = null
+
+    fun requestOpenCard(name: String?) {
+        val key = name?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        cardNameIndex?.let { index ->
+            index[key]?.let { _openCardId.value = it }
+            return
+        }
+        if (cardNameIndexJob?.isActive == true) return
+        cardNameIndexJob = viewModelScope.launch {
+            val index = try {
+                buildWikiCardNameIndex(container.repository.fetchCardWikiListCached())
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // 图鉴不可用：本次点击静默失败（与卡组详情点卡面同一口径）
+                emptyMap()
+            }
+            cardNameIndex = index
+            index[key]?.let { _openCardId.value = it }
+        }
+    }
+
+    /** UI 完成导航后清空，保证再次点击同一行也能触发 */
+    fun consumeOpenCard() {
+        _openCardId.value = null
+    }
 
     init {
         load(force = false)

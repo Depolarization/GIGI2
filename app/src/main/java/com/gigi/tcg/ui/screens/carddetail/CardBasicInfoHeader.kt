@@ -1,12 +1,11 @@
-// 详情「技能 / 效果」Tab 顶部的基础信息卡（报告 §5.4）：
-// OutlinedCard：surface + 1dp outlineVariant，12dp 圆角，16dp 内边距；
-// 缩略图 88 × 151（7:12）、8dp 圆角；卡名 titleMedium；徽章 / 标签 24dp、labelMedium；
+// 详情页基础信息卡（v69）：卡名 → 徽章 FlowRow → 属性 chips FlowRow。
+// 不再放 88×151 缩略图：卡图统一由每页顶部的 CardFaceHeader 承担，避免同页两张卡图。
+// 支持 info == null（5 张角色有自巧技能、但官方没有第二套基础信息）：
+// 此时显示 fallbackName + extraChips（从标准继承的身份 chips）+ emptyHint。
+//
 // 字段全部来自 entry_page 基础信息 attr，缺字段整行隐藏。
-//
 // 2026-11-18 用户拍板：不再展示「获取方式」（获取途径是运营信息，图鉴页不承载）。
-//
-// 冒号修复（报告 §8.2）：attr 的 key / value 冒号位置官方不统一，
-// 所有上屏文本都先过 normalizeAttrValue。
+// 冒号修复（报告 §8.2）：attr 的 key / value 冒号位置官方不统一，所有上屏文本先过 normalizeAttrValue。
 
 package com.gigi.tcg.ui.screens.carddetail
 
@@ -18,13 +17,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,17 +39,14 @@ import com.gigi.tcg.R
 import com.gigi.tcg.data.model.CardAttr
 import com.gigi.tcg.data.model.CardBasicInfo
 import com.gigi.tcg.domain.CardDetailParser
-import com.gigi.tcg.ui.components.AppImage
-
-private val THUMB_WIDTH = 88.dp
-private val THUMB_HEIGHT = 151.dp
 
 /** 静态标签统一 24dp 高（报告 §5.1：非交互标签不用 M3 Chip） */
 private val PILL_HEIGHT = 24.dp
 
-/** 徽章数据：生命/充能/花费要套三语文案，类型直接展示 */
+/** 徽章数据：生命 / 攻击力 / 充能 / 花费 / 类型 */
 private sealed interface BadgeData {
     data class Life(val amount: Int) : BadgeData
+    data class Attack(val amount: Int) : BadgeData
     data class Energy(val amount: Int) : BadgeData
     data class Cost(val text: String) : BadgeData
     data class Plain(val text: String) : BadgeData
@@ -63,14 +55,20 @@ private sealed interface BadgeData {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CardBasicInfoHeader(
-    info: CardBasicInfo,
+    info: CardBasicInfo?,
     isAction: Boolean,
     modifier: Modifier = Modifier,
+    fallbackName: String? = null,
+    extraChips: List<String> = emptyList(),
+    emptyHint: String? = null,
 ) {
-    val attrs = info.attr.orEmpty()
-    val name = info.name?.takeIf { it.isNotBlank() }
-    val chips = chipTexts(attrs)
-    val badges = badgeData(info, attrs, isAction)
+    val attrs = info?.attr.orEmpty()
+    val name = info?.name?.takeIf { it.isNotBlank() }
+        ?: fallbackName?.takeIf { it.isNotBlank() }
+    val chips = (chipTexts(attrs) + extraChips).distinct()
+    val badges = info?.let { badgeData(it, attrs, isAction) }.orEmpty()
+
+    if (name == null && badges.isEmpty() && chips.isEmpty() && emptyHint == null) return
 
     OutlinedCard(
         modifier = modifier.fillMaxWidth(),
@@ -80,69 +78,51 @@ internal fun CardBasicInfoHeader(
         ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(THUMB_WIDTH)
-                    .height(THUMB_HEIGHT)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            ) {
-                // 少数卡只有动态卡面（common_img 为空），缩略图回退到 gold_img，
-                // 否则基础信息卡左侧只剩灰底占位。
-                val url = info.commonImg?.takeIf { it.isNotBlank() }
-                    ?: info.goldImg?.takeIf { it.isNotBlank() }
-                if (url != null) {
-                    AppImage(
-                        model = url,
-                        contentDescription = name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+        Column(modifier = Modifier.padding(16.dp)) {
+            if (name != null) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (badges.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    badges.forEach { InfoBadge(it) }
                 }
             }
-
-            Column(modifier = Modifier.weight(1f)) {
-                if (name != null) {
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            if (chips.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    chips.forEach { AttrChip(it) }
                 }
-                if (badges.isNotEmpty()) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        badges.forEach { InfoBadge(it) }
-                    }
-                }
-                if (chips.isNotEmpty()) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        chips.forEach { AttrChip(it) }
-                    }
-                }
+            }
+            if (emptyHint != null) {
+                Text(
+                    text = emptyHint,
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
 }
 
-/** 生命/充能（角色、魔物）或类型/花费（行动牌） */
+/** 生命 → 攻击力 → 充能（角色）/ 类型、花费（行动牌）；攻击力只来自自巧第二套基础信息 */
 private fun badgeData(
     info: CardBasicInfo,
     attrs: List<CardAttr>,
@@ -157,6 +137,10 @@ private fun badgeData(
 } else {
     buildList {
         info.life?.takeIf { it > 0 }?.let { add(BadgeData.Life(it)) }
+        attrValues(attrs, "攻击").firstOrNull()
+            ?.toIntOrNull()
+            ?.takeIf { it > 0 }
+            ?.let { add(BadgeData.Attack(it)) }
         info.energy?.takeIf { it > 0 }?.let { add(BadgeData.Energy(it)) }
     }
 }
@@ -165,6 +149,7 @@ private fun badgeData(
 private fun InfoBadge(data: BadgeData) {
     val text = when (data) {
         is BadgeData.Life -> stringResource(R.string.cover_badge_life, data.amount)
+        is BadgeData.Attack -> stringResource(R.string.cover_badge_atk, data.amount)
         is BadgeData.Energy -> stringResource(R.string.cover_badge_energy, data.amount)
         is BadgeData.Cost -> stringResource(R.string.cover_badge_cost, data.text)
         is BadgeData.Plain -> data.text
@@ -217,12 +202,24 @@ private fun AttrChip(text: String) {
     }
 }
 
-/** 元素/武器/阵营（角色）/ 标签（行动牌）；跳过已做成徽章的键 */
+/** 元素 / 武器 / 阵营（角色身份），用于自巧第二套基础信息继承；不含标签 / 花费 / 攻击 */
+internal fun identityChips(attrs: List<CardAttr>): List<String> {
+    val identityKeys = setOf("元素", "武器", "阵营")
+    return attrs.flatMap { attr ->
+        val key = CardDetailParser.normalizeKey(attr.key)
+        if (key !in identityKeys) return@flatMap emptyList()
+        attr.value.orEmpty().mapNotNull { value ->
+            CardDetailParser.normalizeAttrValue(value).takeIf { it.isNotEmpty() }
+        }
+    }.distinct()
+}
+
+/** 元素 / 武器 / 阵营（角色）/ 标签（行动牌）；跳过已做成徽章的键 */
 private fun chipTexts(attrs: List<CardAttr>): List<String> {
     // 获取途径一律不上屏（用户 2026-11-18 拍板）：官方文档里 key 有「获取方式 / 获取 / 获得方式」等多种写法
     val skip = setOf(
         "获取方式", "获取", "获得方式", "获得", "获取途径", "获得途径",
-        "类型", "花费", "充能",
+        "类型", "花费", "充能", "攻击",
     )
     return attrs.flatMap { attr ->
         val key = CardDetailParser.normalizeKey(attr.key)

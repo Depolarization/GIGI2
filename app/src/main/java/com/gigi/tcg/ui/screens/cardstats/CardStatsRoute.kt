@@ -245,6 +245,8 @@ fun CardStatsRoute(
     container: AppContainer,
     onShowToast: (String) -> Unit,
     onShowExportResult: StatsExportFeedback = { _, _ -> },
+    /** 点列表行 / 玩家信息里的角色 → 打开卡牌详情（按 contentId 导航） */
+    onOpenCard: (Long) -> Unit = {},
     modifier: ComposeModifier = ComposeModifier,
 ) {
     val app = LocalContext.current.applicationContext as Application
@@ -252,6 +254,15 @@ fun CardStatsRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val sessionUid by container.sessionUid.collectAsStateWithLifecycle()
     val uid = sessionUid.orEmpty()
+
+    // 行点击解析出 contentId 后导航，随后清空待办（同一行连点也能再次触发）
+    val openCardId by viewModel.openCardId.collectAsStateWithLifecycle()
+    LaunchedEffect(openCardId) {
+        openCardId?.let {
+            onOpenCard(it)
+            viewModel.consumeOpenCard()
+        }
+    }
 
     // 🔴 换账号自动重拉（V37-G 任务 D，V37-C residual 6-1 / V37-AD residual 7 两名子代理独立点名）：
     // 统计页 VM 侧早已备好归属闸门（load() 里的 contentUid：uid 变了才清内容、页面重入不清）
@@ -772,7 +783,12 @@ private fun CharStatsPage(
                 state.sortedCharList,
                 key = { index, card -> "char-$index-${card.name.orEmpty()}" },
             ) { index, card ->
-                CharCardRow(card, charTotalUse = state.charTotalUse, rank = charRanks[index])
+                CharCardRow(
+                    card = card,
+                    charTotalUse = state.charTotalUse,
+                    rank = charRanks[index],
+                    onClick = { viewModel.requestOpenCard(card.name) },
+                )
             }
         }
     }
@@ -835,7 +851,11 @@ private fun ActionStatsPage(
                 state.filteredActionList,
                 key = { index, card -> "action-$index-${card.name.orEmpty()}" },
             ) { index, card ->
-                ActionCardRow(card, rank = actionRanks[index])
+                ActionCardRow(
+                    card = card,
+                    rank = actionRanks[index],
+                    onClick = { viewModel.requestOpenCard(card.name) },
+                )
             }
         }
     }
@@ -883,7 +903,12 @@ private fun CharTableHeader() {
 }
 
 @Composable
-private fun CharCardRow(card: GcgCard, charTotalUse: Int, rank: Int) {
+private fun CharCardRow(
+    card: GcgCard,
+    charTotalUse: Int,
+    rank: Int,
+    onClick: () -> Unit,
+) {
     val useCount = card.useCount ?: 0
     val wins = card.proficiency ?: 0
     val values = listOf(
@@ -895,6 +920,8 @@ private fun CharCardRow(card: GcgCard, charTotalUse: Int, rank: Int) {
     Row(
         ComposeModifier
             .fillMaxWidth()
+            // clickable 放在 padding 之前：水波纹覆盖整行（含行间留白），不是只覆盖文字那一截
+            .clickable(onClick = onClick)
             .padding(vertical = ListRowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -980,10 +1007,12 @@ private fun ActionTableHeader() {
 }
 
 @Composable
-private fun ActionCardRow(card: GcgCard, rank: Int) {
+private fun ActionCardRow(card: GcgCard, rank: Int, onClick: () -> Unit) {
     Row(
         ComposeModifier
             .fillMaxWidth()
+            // 同角色牌行：整行可点，水波纹覆盖整行留白
+            .clickable(onClick = onClick)
             .padding(vertical = ListRowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {

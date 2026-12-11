@@ -35,6 +35,8 @@ import coil.request.ImageRequest
 /**
  * 全工程统一网络图组件：自带 shimmer 占位、失败兜底、成功图 crossfade。
  * 尺寸/形状由调用方的 modifier 决定（如 .size(40.dp).clip(CircleShape)），本组件只负责铺满该区域。
+ * [shimmer] = false 时占位改为静态底色：卡池这种「一屏几十张、换序时整批重建」的列表里，
+ * 每个占位各跑一条无限动画在 60Hz 上并不划算，静态底色同样能表达「图还没到」。
  */
 @Composable
 fun AppImage(
@@ -42,12 +44,14 @@ fun AppImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    crossfade: Boolean = true,
+    shimmer: Boolean = true,
 ) {
     val context = LocalContext.current
-    val request = remember(model, context) {
+    val request = remember(model, context, crossfade) {
         ImageRequest.Builder(context)
             .data(model)
-            .crossfade(300)
+            .apply { if (crossfade) crossfade(300) }
             .build()
     }
     val painter = rememberAsyncImagePainter(request)
@@ -64,9 +68,19 @@ fun AppImage(
         when (painter.state) {
             is AsyncImagePainter.State.Success -> Unit
             is AsyncImagePainter.State.Error -> LoadFailurePlaceholder()
-            else -> ShimmerPlaceholder()
+            else -> if (shimmer) ShimmerPlaceholder() else StaticPlaceholder()
         }
     }
+}
+
+/** 无动画占位：surfaceVariant 底色，和 shimmer 的基底同色，切换时不会跳色 */
+@Composable
+private fun StaticPlaceholder() {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    )
 }
 
 /** 加载中：surfaceVariant 底色上一条 onSurface 低透明亮带横向扫过，暗/亮两主题下均与底色形成反差，无第三方依赖 */

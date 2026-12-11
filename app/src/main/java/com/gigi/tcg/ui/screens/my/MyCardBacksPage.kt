@@ -5,7 +5,7 @@
 // V38-D：卡背可点开下载弹层（与卡牌图鉴同一套 ModalBottomSheet 体验）。弹层状态**留在页内**
 // （不是像卡面那样提升到 NavHost 的路由参数）：卡面需要它是因为「点任意列表项 ⇒ 全局拉 wiki 详情」，
 // 而卡背的下载数据就在本行 item 里，页内持有少一个跨文件状态、也避开动 GigiNavHost 的导航段。
-// 2026-11-18 用户拍板：未收集的卡背也可点开查看大图（弹层内不可下载）。
+// 2026-11-18 用户拍板：未收集的卡背也可点开查看大图；2026-12-10 起未收集也可直接下载原图。
 
 package com.gigi.tcg.ui.screens.my
 
@@ -123,7 +123,7 @@ private fun CardBackTile(cardBack: GcgCardBack, onClick: () -> Unit) {
                 .aspectRatio(CARD_BACK_ASPECT_RATIO)
                 .clip(CardBackShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                // 未收集的卡背也允许点开查看大图（弹层内下载按钮保持禁用）：
+                // 未收集的卡背也可点开查看大图并下载原图：
                 // 🔴 只有「两个图字段都空、连预览都拿不到」时才不可点。
                 .clickable(enabled = resolveCardBackImageUrl(cardBack) != null, onClick = onClick),
         ) {

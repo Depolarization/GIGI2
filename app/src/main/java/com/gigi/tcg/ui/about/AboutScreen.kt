@@ -13,6 +13,8 @@
 // 不再重复）；数据凭据一条去掉 Keystore 等实现名词，只对用户说「本机加密存储」；
 // 反馈段把 B 站主页链接融进句子（前句 + 链接 + 尾巴 about_feedback_tail）；
 // 致谢链接不再自称「原理讲解视频」，改述为「思路参考 B 站视频」。
+// 2026-12-10 能力矩阵同步：关于本软件补全四类功能；使用要点改为按功能分条，删除已停办的赛事提示；
+// 数据段说明卡背图同样来自公开 Wiki；更新说明明确“仅在打开说明并点检查更新时执行”。
 
 package com.gigi.tcg.ui.about
 
@@ -71,10 +73,12 @@ private val USAGE_TIP_IDS = listOf(
     R.string.about_tip_delay,
     R.string.about_tip_restart,
     R.string.about_tip_recent,
-    R.string.about_tip_uid_query,
+    R.string.about_tip_library,
+    R.string.about_tip_stats,
+    R.string.about_tip_deckbuilder,
+    R.string.about_tip_challenge,
     // V28-D：多账户共存说明从登录页撤到这里——它是「怎么用」的行为说明，不是权限声明
     R.string.about_tip_multi_account,
-    R.string.about_tip_sunset,
 )
 
 private val DATA_SOURCE_BULLET_IDS = listOf(

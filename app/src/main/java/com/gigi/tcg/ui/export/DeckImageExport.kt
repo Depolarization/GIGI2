@@ -155,6 +155,8 @@ data class DeckImageSpec(
     val actionLabel: String,
     /** 品牌行（V38-B 起顶部 banner 已移除，渲染层不再使用，仅保留数据通道兼容） */
     val brandText: String,
+    /** V72：右下角页脚多行；空 = 渲染层沿用单行 [title]（普通卡组） */
+    val footerTitleLines: List<String> = emptyList(),
     val roleCards: List<DeckCardFace>,
     val actionCards: List<DeckCardFace>,
 )
@@ -389,6 +391,7 @@ fun buildDeckImageSpec(
     nickname: String?,
     uid: String?,
     dateText: String,
+    footerTitleLines: List<String> = emptyList(),
 ): DeckImageSpec {
     val roleCards = deck.avatarCards.orEmpty().map { DeckCardFace(it.name, it.image) }
     val actionCards = expandActionCardsByCount(deck.actionCards.orEmpty())
@@ -402,11 +405,12 @@ fun buildDeckImageSpec(
         authorText = author?.let { exportText(R.string.export_deck_author, "分享人：%1\$s", it) }.orEmpty(),
         pills = roleCards.mapNotNull { it.name?.takeIf(String::isNotBlank) },
         descText = desc,
-        // 分区标题照官方参考图文案（「出战阵容」「出战牌组」），不沿用 App 内的
-        // 「角色牌/行动牌」措辞 —— V38 用户要求导出图版式严格参考官方截图。
+        // F12：分区标题恒为官方参考图文案（「出战阵容」「出战牌组」），不再由调用方覆盖；
+        // 这套牌的名字留在卡组名（右下角），不在顶部重复。
         roleLabel = exportText(R.string.export_deck_section_role, "出战阵容"),
         actionLabel = exportText(R.string.export_deck_section_action, "出战牌组"),
         brandText = exportText(R.string.export_footer, "七圣召唤"),
+        footerTitleLines = footerTitleLines.map { it.trim() }.filter { it.isNotEmpty() }.take(2),
         roleCards = roleCards,
         actionCards = actionCards,
     )

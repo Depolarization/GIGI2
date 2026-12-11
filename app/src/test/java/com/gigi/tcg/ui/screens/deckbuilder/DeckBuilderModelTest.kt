@@ -12,6 +12,8 @@ import com.gigi.tcg.data.model.CardsquareActionCard
 import com.gigi.tcg.data.model.CardsquareBasic
 import com.gigi.tcg.data.model.CardsquareDecodeData
 import com.gigi.tcg.data.model.CardsquareRole
+import com.gigi.tcg.data.model.WikiCardEntry
+import com.gigi.tcg.data.model.WikiChannelNode
 import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.domain.deck.DeckImportInvalid
 import com.gigi.tcg.domain.deck.DeckImportResult
@@ -152,9 +154,29 @@ class DeckBuilderModelTest {
     }
 
     @Test
-    fun `cost filter ids are one to seven plus other`() {
-        // 花费 n 的筛选 id = n + 1（n = 0..6），8 = 其他花费（官方 action_cost 实测）
-        assertEquals(listOf<Int?>(null, 1, 2, 3, 4, 5, 6, 7, 8), COST_FILTER_IDS)
+    fun `cost filter ids are zero to six without the always-empty other bucket`() {
+        // V60/P1：花费 n 的筛选 id = n + 1（n = 0..6）；「其他花费」实测恒空，已从面板移除
+        assertEquals(listOf<Int?>(null, 1, 2, 3, 4, 5, 6, 7), COST_FILTER_IDS)
+        assertFalse("不再提供 8 = 其他花费", COST_FILTER_IDS.contains(8))
+    }
+
+    @Test
+    fun `wiki name index walks nested channels and keeps the first content id`() {
+        val nodes = listOf(
+            WikiChannelNode(
+                children = listOf(
+                    WikiChannelNode(
+                        list = listOf(
+                            WikiCardEntry(contentId = 101, title = "甘雨【角色牌】"),
+                            WikiCardEntry(contentId = 102, title = "胡桃"),
+                        ),
+                    ),
+                ),
+            ),
+            WikiChannelNode(list = listOf(WikiCardEntry(contentId = 999, title = "甘雨"))),
+        )
+        // 图鉴标题带「【角色牌】」后缀，必须与卡组接口的无后缀牌名对齐
+        assertEquals(mapOf("甘雨" to 101L, "胡桃" to 102L), buildWikiNameIndex(nodes))
     }
 
     // ---- V59 产出 ----
@@ -275,6 +297,202 @@ class DeckBuilderModelTest {
         assertFalse(hasCards(DeckDraft()))
         assertTrue(hasCards(DeckDraft(roleIds = listOf(1101))))
         assertTrue(hasCards(DeckDraft(actionIds = listOf(321001))))
+    }
+
+    // ---- V60 卡池搜索 / 排序 ----
+
+    @Test
+    fun `pool search trims the query and ignores case`() {
+        val ganyu = role(1101).toDeckCard()!!.copy(name = "Ganyu")
+        val diona = role(1102).toDeckCard()!!.copy(name = "Diona")
+        val pool = listOf(ganyu, diona)
+
+        assertEquals(listOf(1101), searchRolePool(pool, " gan ").map { it.id })
+        assertEquals(listOf(1101, 1102), searchRolePool(pool, "  ").map { it.id })
+        assertTrue("没有名字的未知牌不命中", searchRolePool(listOf(unknownDeckCard(9)), "甘").isEmpty())
+    }
+
+    @Test
+    fun `pool search matches full pinyin and initials`() {
+        val kaiya = role(1101).toDeckCard()!!.copy(name = "凯亚")
+        val ganyu = role(1102).toDeckCard()!!.copy(name = "甘雨")
+        val pool = listOf(kaiya, ganyu)
+
+        assertEquals("全拼", listOf(1101), searchRolePool(pool, "kaiya").map { it.id })
+        assertEquals("全拼前缀", listOf(1101), searchRolePool(pool, "kai").map { it.id })
+        assertEquals("首字母", listOf(1101), searchRolePool(pool, "ky").map { it.id })
+        assertEquals("大小写不敏感", listOf(1101), searchRolePool(pool, "KY").map { it.id })
+        assertEquals("中文仍按子串", listOf(1102), searchRolePool(pool, "甘").map { it.id })
+        assertTrue("无关查询不命中", searchRolePool(pool, "zz").isEmpty())
+    }
+
+    @Test
+    fun `action search matches pinyin with punctuation separators`() {
+        val jiaogei = action(1).toDeckCard()!!.copy(name = "交给我吧")
+        val feng = action(2).toDeckCard()!!.copy(name = "愚人众·风拳前锋军")
+        val pool = listOf(jiaogei, feng)
+
+        assertEquals(listOf(1), searchActionPool(pool, "jgw").map { it.id })
+        assertEquals(listOf(1), searchActionPool(pool, "jiaogei").map { it.id })
+        assertEquals("「·」不参与首字母", listOf(2), searchActionPool(pool, "yrzfq").map { it.id })
+    }
+
+    @Test
+    fun `action search keeps the original order`() {
+        val first = action(1).toDeckCard()!!.copy(name = "交给我吧")
+        val second = action(2).toDeckCard()!!.copy(name = "换班时间")
+        assertEquals(listOf(1), searchActionPool(listOf(first, second), "交给").map { it.id })
+        assertEquals(listOf(2, 1), searchActionPool(listOf(second, first), "").map { it.id })
+    }
+
+    @Test
+    fun `default action sort puts talents first then equipment support event and uses old-to-new rank`() {
+        val talentOld = action(1).toDeckCard()!!.copy(name = "旧天赋", cardType = 2, tags = listOf("6"))
+        val talentNew = action(2).toDeckCard()!!.copy(name = "新天赋", cardType = 2, tags = listOf("6"))
+        val equipment = action(3).toDeckCard()!!.copy(name = "装备", cardType = 2, tags = listOf("3"))
+        val support = action(4).toDeckCard()!!.copy(name = "支援", cardType = 6, tags = listOf("103"))
+        val event = action(5).toDeckCard()!!.copy(name = "事件", cardType = 5, tags = listOf(""))
+        val rank = mapOf("旧天赋" to 9, "新天赋" to 1, "装备" to 2, "支援" to 3, "事件" to 4)
+
+        val groups = actionPoolGroups(
+            listOf(event, support, talentNew, equipment, talentOld),
+            DeckSort.Default,
+            rank,
+        )
+        assertEquals(
+            listOf(ActionSection.Talent, ActionSection.Equipment, ActionSection.Support, ActionSection.Event),
+            groups.map { it.section },
+        )
+        assertEquals(
+            "天赋牌内部也按推出时间旧 → 新",
+            listOf(1, 2),
+            groups.first().cards.map { it.id },
+        )
+    }
+
+    @Test
+    fun `initial sort is global and uses pinyin initials`() {
+        val female = role(1).toDeckCard()!!.copy(name = "女士")
+        val dragon = role(2).toDeckCard()!!.copy(name = "「邪龙」的苏醒")
+        val ganyu = role(3).toDeckCard()!!.copy(name = "甘雨")
+        val kaiya = role(4).toDeckCard()!!.copy(name = "凯亚")
+        val pool = listOf(female, dragon, ganyu, kaiya)
+
+        assertEquals("N", pinyinInitial("女士"))
+        assertEquals("X", pinyinInitial("「邪龙」的苏醒"))
+        assertEquals("G", pinyinInitial("甘雨"))
+        assertEquals("K", pinyinInitial("凯亚"))
+        assertEquals("D", pinyinInitial("迪奥娜"))
+        assertEquals("F", pinyinInitial("芙宁娜"))
+        assertEquals(
+            listOf(3, 4, 1, 2),
+            sortRolePool(pool, DeckSort.Initial, emptyMap()).map { it.id },
+        )
+    }
+
+    @Test
+    fun `initial skips quotes brackets spaces and digits before the first hanzi`() {
+        // S1 算法第 1 步：跳过引号 / 括号 / 空白 / 数字，找第一个汉字
+        assertEquals("N", pinyinInitial("「女士」"))
+        assertEquals("H", pinyinInitial("（海）"))
+        assertEquals("B", pinyinInitial("「3 冰」"))
+        // 只有数字和符号 ⇒ 归 #
+        assertEquals("#", pinyinInitial("123"))
+        // 没有汉字才回落第一个拉丁字母
+        assertEquals("P", pinyinInitial("Paimon"))
+        assertEquals("A", pinyinInitial(" 「abc」"))
+        assertEquals("#", pinyinInitial(""))
+        assertEquals("#", pinyinInitial(null))
+    }
+
+    @Test
+    fun `same initial is broken by full pinyin then by name`() {
+        // 艾琳 ailin < 阿伽娅 ajiaya（第二个字母 i < j）< 安柏 anbo
+        assertEquals("ajiaya", pinyinSortKey("阿伽娅"))
+        assertEquals("ailin", pinyinSortKey("艾琳"))
+        val anbo = role(1).toDeckCard()!!.copy(name = "安柏")
+        val ailin = role(2).toDeckCard()!!.copy(name = "艾琳")
+        val ajia = role(3).toDeckCard()!!.copy(name = "阿伽娅")
+
+        assertEquals(
+            "同首字母 A 内按完整拼音排序",
+            listOf("艾琳", "阿伽娅", "安柏"),
+            sortRolePool(listOf(anbo, ailin, ajia), DeckSort.Initial, emptyMap()).map { it.name },
+        )
+    }
+
+    @Test
+    fun `default role sort groups by official element order and keeps unknown elements last`() {
+        val ice = role(1).toDeckCard()!!.copy(name = "冰", element = 301)
+        val wind = role(2).toDeckCard()!!.copy(name = "风", element = 307)
+        val unknown = role(3).toDeckCard()!!.copy(name = "无", element = null)
+        val groups = rolePoolGroups(listOf(wind, unknown, ice), DeckSort.Default, emptyMap())
+        assertEquals(listOf(301, 307, null), groups.map { it.element })
+    }
+
+    @Test
+    fun `wiki index keeps channel rank and parses role weapon and camp`() {
+        val nodes = listOf(
+            WikiChannelNode(
+                id = 233,
+                list = listOf(
+                    WikiCardEntry(
+                        contentId = 100,
+                        title = "新角色【角色牌】",
+                        ext = """{"c_233":{"filter":{"text":"[\"武器/弓\",\"阵营/璃月\"]"}}}""",
+                    ),
+                    WikiCardEntry(
+                        contentId = 101,
+                        title = "旧角色【角色牌】",
+                        ext = """{"c_233":{"filter":{"text":"[\"武器/单手剑\",\"阵营/蒙德\"]"}}}""",
+                    ),
+                ),
+            ),
+            WikiChannelNode(
+                id = 234,
+                list = listOf(WikiCardEntry(contentId = 200, title = "新行动【行动牌】")),
+            ),
+        )
+        val index = buildWikiIndex(nodes)
+        assertEquals(mapOf("新角色" to 0, "旧角色" to 1), index.roleRank)
+        assertEquals(mapOf("新行动" to 0), index.actionRank)
+        assertEquals(RoleWikiMeta(weapon = "弓", camp = "璃月"), index.roleMeta["新角色"])
+        assertEquals(100L, index.nameToContentId["新角色"])
+    }
+
+    @Test
+    fun `multi-select filters OR within a dimension and AND across dimensions`() {
+        val iceBow = role(1).toDeckCard()!!.copy(name = "冰弓", element = 301)
+        val fireSword = role(2).toDeckCard()!!.copy(name = "火剑", element = 303)
+        val meta = mapOf(
+            "冰弓" to RoleWikiMeta(weapon = "弓", camp = "璃月"),
+            "火剑" to RoleWikiMeta(weapon = "单手剑", camp = "蒙德"),
+        )
+        assertEquals(
+            listOf(1),
+            filterRolePoolMulti(listOf(iceBow, fireSword), setOf(301, 303), setOf("弓"), setOf("璃月"), meta)
+                .map { it.id },
+        )
+        assertEquals(
+            "同维度 OR：冰或火都保留",
+            listOf(1, 2),
+            filterRolePoolMulti(listOf(iceBow, fireSword), setOf(301, 303), emptySet(), emptySet(), meta)
+                .map { it.id },
+        )
+
+        val weapon = action(1).toDeckCard()!!.copy(name = "武器", cardType = 2, primaryTag = "3", cost = 1)
+        val talent = action(2).toDeckCard()!!.copy(name = "天赋", cardType = 2, primaryTag = "6", cost = 1)
+        val event = action(3).toDeckCard()!!.copy(name = "事件", cardType = 5, primaryTag = "", cost = 0)
+        assertEquals(
+            "跨维度 AND",
+            listOf(1),
+            filterActionPoolMulti(listOf(weapon, talent, event), setOf(2), setOf(1), setOf(2)).map { it.id },
+        )
+        assertEquals(
+            "同维度 OR",
+            listOf(1, 2),
+            filterActionPoolMulti(listOf(weapon, talent, event), setOf(2), setOf(1, 3), emptySet()).map { it.id },
+        )
     }
 
     private fun role(id: Int) = CardsquareRole(

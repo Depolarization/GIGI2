@@ -203,19 +203,31 @@ fun renderDeckImageBitmap(
         val originX = footerTextOriginX(layout.footerLeftPx, footerInk.left).toFloat()
         canvas.drawText(line, originX, (layout.footerTopPx + (index + 1) * UID_LINE_HEIGHT_PX).toFloat(), footerPaint)
     }
-    // 卡组名与 UID 行同基线。左行优先 ⇒ 右行预算 = 网格宽 − 左行最宽字宽 − 间隙；
-    // 预算不够（截到空串）就整行不画，两行绝不重叠。
-    val deckName = spec.title.trim()
-    if (deckName.isNotEmpty()) {
+    // 右下角：普通卡组单行牌组名；胜冠卡组两行「胜冠之试」+「26年10月上」。
+    // 两行共享同一预算（网格宽 − 左列最宽行 − 16px 间隙），逐行省略，绝不与 UID 区重叠。
+    val deckNameLines = spec.footerTitleLines.ifEmpty { listOf(spec.title) }
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    if (deckNameLines.isNotEmpty()) {
         val leftLineWidthPx = footerLines.maxOfOrNull { footerPaint.measureText(it) } ?: 0f
         val nameBudgetPx = layout.footerRightPx - layout.footerLeftPx - leftLineWidthPx - FOOTER_LINE_GAP_PX
-        val nameText = ellipsize(deckName, nameBudgetPx.coerceAtLeast(0f)) { footerPaint.measureText(it) }
-        if (nameText.isNotEmpty()) {
-            footerPaint.getTextBounds(nameText, 0, nameText.length, footerInk)
+        deckNameLines.forEachIndexed { index, rawLine ->
+            if (index >= 2) return@forEachIndexed
+            val lineText = ellipsize(rawLine, nameBudgetPx.coerceAtLeast(0f)) { footerPaint.measureText(it) }
+            if (lineText.isEmpty()) return@forEachIndexed
+            footerPaint.getTextBounds(lineText, 0, lineText.length, footerInk)
             val originX = footerTextOriginXRight(layout.footerRightPx, footerInk.right).toFloat()
-            canvas.drawText(nameText, originX, (layout.footerTopPx + UID_LINE_HEIGHT_PX).toFloat(), footerPaint)
-            footerPaint.textAlign = Paint.Align.LEFT
+            // 两行同一正文色：页脚标题不再弱化第一行（用户 V72 反馈）
+            footerPaint.alpha = 255
+            canvas.drawText(
+                lineText,
+                originX,
+                (layout.footerTopPx + (index + 1) * UID_LINE_HEIGHT_PX).toFloat(),
+                footerPaint,
+            )
         }
+        footerPaint.alpha = 255
+        footerPaint.textAlign = Paint.Align.LEFT
     }
     return bitmap
 }

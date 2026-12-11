@@ -47,6 +47,33 @@ class CardDetailParserTest {
         {"rich_text":"<p><strong><u>快速行动</u></strong><span data-type=\"详情\" data-name=\"&lt;p&gt;&lt;strong&gt;快速行动：&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;执行了一次快速行动后，我方可以继续进行其他行动。&lt;/p&gt;\" class=\"wiki-note-text\"><sup class=\"wiki-sup\">[详情]</sup></span>：装备给我方的法尔伽。</p>"}
     """.trimIndent()
 
+    private val autoRoleBasic = """
+        {"name":"天穹之镜·卡维","common_img":"c2.png","gold_img":"g2.gif","life":8,"energy":2,
+         "attr":[{"key":"充能","value":["2"]},{"key":"攻击","value":["2"]}]}
+    """.trimIndent()
+
+    private val autoRoleSkills = """
+        {"list":[
+          {"tab_name":"旋规设距","skill_type":"普通攻击","life":0,"energy":0,
+           "desc":{"key":"技能效果","value":["<p>造成2点<strong>草元素伤害</strong>。</p>"]}},
+          {"tab_name":"繁绘隅穹","skill_type":"元素战技","life":0,"energy":0,
+           "desc":{"key":"技能效果","value":["<p>造成3点<strong>草元素伤害</strong>。</p>"]}}
+        ]}
+    """.trimIndent()
+
+    private val placeholderSkills = """
+        {"list":[{"tab_name":"默认标题","skill_type":"","icon":"","life":0,"energy":0,
+         "desc":{"key":"","value":[]}}]}
+    """.trimIndent()
+
+    private val autoActionHeading = """
+        {"rich_text":"<h1 class=\"custom-heading-cls\">自行巧局</h1>"}
+    """.trimIndent()
+
+    private val autoActionEffect = """
+        {"rich_text":"<p>攻击力+1。</p>"}
+    """.trimIndent()
+
     private fun page(vararg modules: EntryPageModule) = EntryPageData(EntryPage(modules.toList()))
 
     private fun module(name: String?, data: String) =
@@ -107,7 +134,7 @@ class CardDetailParserTest {
     }
 
     @Test
-    fun `重复卡牌技能模块只取第一个`() {
+    fun `第二块技能作为自巧变体，不混入标准`() {
         val variant = """
             {"list":[{"tab_name":"变体技能","skill_type":"元素战技","life":2,
              "desc":{"key":"技能效果","value":["<p>变体</p>"]}}]}
@@ -123,6 +150,109 @@ class CardDetailParserTest {
 
         assertEquals(3, detail!!.skills.size)
         assertFalse(detail.skills.any { it.name == "变体技能" })
+        assertEquals(1, detail.autoChess!!.skills.size)
+        assertEquals("变体技能", detail.autoChess!!.skills[0].name)
+    }
+
+    @Test
+    fun `角色第二套基础信息与技能进入自巧，不覆盖标准`() {
+        val detail = CardDetailParser.parse(
+            json,
+            page(
+                module("基础信息", characterBasic),
+                module("卡牌技能", characterSkills),
+                module("基础信息", autoRoleBasic),
+                module("卡牌技能", autoRoleSkills),
+            ),
+        )!!
+
+        assertEquals(3, detail.skills.size)
+        assertEquals(12, detail.info.life)
+        val auto = detail.autoChess!!
+        assertEquals(8, auto.info!!.life)
+        assertEquals(2, auto.info!!.energy)
+        assertEquals(listOf("2"), auto.info!!.attr!!.first { it.key == "攻击" }.value)
+        assertEquals(2, auto.skills.size)
+        assertEquals("旋规设距", auto.skills[0].name)
+    }
+
+    @Test
+    fun `角色有自巧技能但缺第二套基础信息时 info 为 null`() {
+        val detail = CardDetailParser.parse(
+            json,
+            page(
+                module("基础信息", characterBasic),
+                module("卡牌技能", characterSkills),
+                module("卡牌技能", autoRoleSkills),
+            ),
+        )!!
+
+        assertNotNull(detail.autoChess)
+        assertNull(detail.autoChess!!.info)
+        assertEquals(2, detail.autoChess!!.skills.size)
+    }
+
+    @Test
+    fun `第二套全为默认标题占位时不建自巧`() {
+        val detail = CardDetailParser.parse(
+            json,
+            page(
+                module("基础信息", characterBasic),
+                module("卡牌技能", characterSkills),
+                module("基础信息", autoRoleBasic),
+                module("卡牌技能", placeholderSkills),
+            ),
+        )!!
+
+        assertNull(detail.autoChess)
+    }
+
+    @Test
+    fun `行动牌 h1 后第一个非空 rich_text 成为自巧效果`() {
+        val detail = CardDetailParser.parse(
+            json,
+            page(
+                module("基础信息", actionBasic),
+                module("效果描述", actionEffect),
+                module(null, autoActionHeading),
+                module("强力支援", autoActionEffect),
+                module("效果描述", """{"rich_text":"<p></p>"}"""),
+            ),
+        )!!
+
+        assertTrue(detail.isAction)
+        assertEquals("快速行动：装备给我方的法尔伽。", detail.effect!!.description)
+        assertEquals("攻击力+1。", detail.autoChess!!.effect!!.description)
+    }
+
+    @Test
+    fun `行动牌 h1 后效果为空时不建自巧`() {
+        val detail = CardDetailParser.parse(
+            json,
+            page(
+                module("基础信息", actionBasic),
+                module("效果描述", actionEffect),
+                module(null, autoActionHeading),
+                module("效果描述", """{"rich_text":"<p></p>"}"""),
+            ),
+        )!!
+
+        assertNull(detail.autoChess)
+    }
+
+    @Test
+    fun `行动牌 h1 后效果与标准相同不建自巧`() {
+        val detail = CardDetailParser.parse(
+            json,
+            page(
+                module("基础信息", actionBasic),
+                module("效果描述", actionEffect),
+                module(null, autoActionHeading),
+                module("效果描述", actionEffect),
+            ),
+        )!!
+
+        assertNull(detail.autoChess)
     }
 
     @Test

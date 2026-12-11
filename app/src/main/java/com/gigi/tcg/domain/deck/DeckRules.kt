@@ -36,16 +36,23 @@ internal fun toggleRole(draft: DeckDraft, roleId: Int): DeckDraft {
 }
 
 /**
- * 切换一张行动牌（点击循环：+1 → … → 达上限再点清空）。
- * 该牌张数 >= maxCount → 移除该牌全部；牌组已满 [DECK_ACTION_LIMIT] → 原样返回；否则追加一张到末尾。
- * 🔴 先判「清空」再判「满员」：牌组满 30 张时仍能把已达上限的牌点掉。
+ * 从卡池加一张行动牌（叠放制）：该牌已达 [maxCopiesOf] 上限、或牌组已满 [DECK_ACTION_LIMIT] 时原样返回。
+ * 🔴 到上限只提示、不清零——V57 的「点满再点清空整叠」在真机选牌时极易误删（V60/P0 修正）。
  */
-internal fun toggleAction(draft: DeckDraft, actionId: Int, maxCount: Int): DeckDraft {
-    if (actionCount(draft, actionId) >= maxCopiesOf(maxCount)) {
-        return removeAllOfAction(draft, actionId)
-    }
-    if (draft.actionIds.size >= DECK_ACTION_LIMIT) return draft
-    return draft.copy(actionIds = draft.actionIds + actionId)
+internal fun addAction(draft: DeckDraft, actionId: Int, maxCount: Int): DeckDraft =
+    addActionCopies(draft, actionId, copies = 1, maxCount = maxCount)
+
+/**
+ * 连续补回 [copies] 张同一行动牌（撤销用）：同时受该牌上限与牌组 30 张约束，
+ * 能补几张补几张；一张都补不进 → 原样返回。
+ */
+internal fun addActionCopies(draft: DeckDraft, actionId: Int, copies: Int, maxCount: Int): DeckDraft {
+    if (copies <= 0) return draft
+    val roomInStack = (maxCopiesOf(maxCount) - actionCount(draft, actionId)).coerceAtLeast(0)
+    val roomInDeck = (DECK_ACTION_LIMIT - draft.actionIds.size).coerceAtLeast(0)
+    val add = minOf(copies, roomInStack, roomInDeck)
+    if (add == 0) return draft
+    return draft.copy(actionIds = draft.actionIds + List(add) { actionId })
 }
 
 /** 只移除一张该牌（最后一处）；牌组里没有 → 原样返回 */
@@ -53,6 +60,39 @@ internal fun removeOneAction(draft: DeckDraft, actionId: Int): DeckDraft {
     val lastIndex = draft.actionIds.lastIndexOf(actionId)
     if (lastIndex < 0) return draft
     return draft.copy(actionIds = draft.actionIds.filterIndexed { index, _ -> index != lastIndex })
+}
+
+/**
+ * 卡池点击行动牌的 0→1→2→1→0 循环（V61）。
+ * 单看张数无法区分「0→1 后该加」还是「2→1 后该减」，所以调用方用 [descending] 记住下降方向；
+ * 到达上限后自动转入下降，回到 0 后复位。牌组满 30 张时，未选中的牌不加，已选中的牌仍可先减。
+ */
+internal data class ActionCycleResult(val draft: DeckDraft, val descending: Boolean)
+
+internal fun cycleAction(
+    draft: DeckDraft,
+    actionId: Int,
+    maxCount: Int,
+    descending: Boolean,
+): ActionCycleResult {
+    val max = maxCopiesOf(maxCount)
+    val count = actionCount(draft, actionId)
+    val deckFull = draft.actionIds.size >= DECK_ACTION_LIMIT
+    val next = when {
+        count == 0 -> if (deckFull) draft else addAction(draft, actionId, max)
+        count >= max -> removeOneAction(draft, actionId)
+        descending -> removeOneAction(draft, actionId)
+        deckFull -> removeOneAction(draft, actionId)
+        else -> addAction(draft, actionId, max)
+    }
+    val nextCount = actionCount(next, actionId)
+    val nextDescending = when {
+        nextCount <= 0 -> false
+        nextCount >= max -> true
+        count >= max || descending -> true
+        else -> false
+    }
+    return ActionCycleResult(next, nextDescending)
 }
 
 /** 移除该牌的全部张数（其余保持原顺序）；牌组里没有 → 原样返回 */

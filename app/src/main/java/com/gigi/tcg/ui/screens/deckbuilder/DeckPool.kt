@@ -1,60 +1,82 @@
-// 组牌器卡池（V58）：分段 Tab（角色牌 / 行动牌）+ 筛选下拉 + 卡面网格。
-// 交互照 gitcg-tool、视觉沿用 GIGI：点角色 = 选中 / 取消；点行动牌 = +1，达上限再点清空；长按看详情（仅行动牌有 wiki 入口）。
-// 卡池数据与筛选状态都在 ViewModel（DeckBuilderUiState）；本文件只做「筛 + 画」，筛选规则复用 domain 的纯函数。
-// ⚠ 满员 / 满 30 张的格子只是**变淡**、仍可点：点下去由 ViewModel 给一条明确提示（静默无反应会被当成卡死）。
+// 组牌器卡池（V61）：分段 Tab + 搜索框 + 筛选 / 排序图标 + 分区卡面网格。
+// 排序只有「默认 / 首字母」两档；默认排序在网格里插全宽分区标题（角色按元素，行动牌按天赋/装备/支援/事件）。
+// 筛选只通过图标 tint 表示是否生效，不再显示数字 badge；满编后点未选牌静默 no-op，不占卡池高度。
 
 package com.gigi.tcg.ui.screens.deckbuilder
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import androidx.compose.ui.zIndex
 import com.gigi.tcg.R
 import com.gigi.tcg.domain.deck.CardsquareFilterIds
 import com.gigi.tcg.domain.deck.DECK_ACTION_LIMIT
 import com.gigi.tcg.domain.deck.DECK_ROLE_LIMIT
+import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.domain.deck.actionCount
-import com.gigi.tcg.ui.screens.my.DeckCardShape
-import com.gigi.tcg.ui.screens.my.stableItemKey
+import com.gigi.tcg.ui.components.CompactSearchField
+import com.gigi.tcg.ui.components.DeckCardShape
 
-/** 角色池列数：角色卡是竖版大卡（160:275），一行 3 张与抽屉的角色槽同一节奏 */
-private const val ROLE_POOL_COLUMNS = 3
+/** 角色池列数：148 张角色用 5 列压密度；默认排序按元素分区，搜索负责缩小范围 */
+private const val ROLE_POOL_COLUMNS = 5
 
-/** 行动牌池列数：4 列在 1080px 宽下每张约 250px，卡名与 ×N 角标仍清晰 */
-private const val ACTION_POOL_COLUMNS = 4
+/** 行动牌池列数：600 张行动牌 6 列一屏约 24 张 */
+private const val ACTION_POOL_COLUMNS = 6
 
-/** 下拉筛选项：[id] 为 null = 不限 */
+/** 数字筛选 chip：[id] 为 null = 不限 */
 internal data class PoolFilterOption(val id: Int?, @StringRes val labelRes: Int)
+
+/** 文本筛选 chip（角色武器 / 阵营）：值是图鉴 ext 里的原始中文值 */
+internal data class TextFilterOption(val value: String, @StringRes val labelRes: Int)
 
 /**
  * 元素筛选项：官方 `role_element` 的 id（**301 冰 / 302 水 / 303 火 / 304 雷 / 305 岩 / 306 草 / 307 风**，
@@ -69,6 +91,37 @@ internal val ELEMENT_FILTER_OPTIONS: List<PoolFilterOption> = listOf(
     PoolFilterOption(305, R.string.deckbuilder_element_rock),
     PoolFilterOption(306, R.string.deckbuilder_element_grass),
     PoolFilterOption(307, R.string.deckbuilder_element_wind),
+)
+
+/** 武器筛选值：图鉴 ext 的「武器/…」原值；顺序按角色接口实测的 6 类 */
+internal val WEAPON_FILTER_OPTIONS: List<TextFilterOption> = listOf(
+    TextFilterOption("单手剑", R.string.deckbuilder_weapon_sword),
+    TextFilterOption("法器", R.string.deckbuilder_weapon_catalyst),
+    TextFilterOption("弓", R.string.deckbuilder_weapon_bow),
+    TextFilterOption("其他武器", R.string.deckbuilder_weapon_other),
+    TextFilterOption("双手剑", R.string.deckbuilder_weapon_claymore),
+    TextFilterOption("长柄武器", R.string.deckbuilder_weapon_polearm),
+)
+
+/**
+ * 阵营筛选值：图鉴 ext 的「阵营/…」原值。
+ * 顺序 = 米游社 Wiki 频道 233 `ch_ext.filter` 的「阵营」children 顺序（2026-12-07 核对）；
+ * 「至冬」保留为官方预留项，当前无角色时由 available 自动隐藏。
+ */
+internal val CAMP_FILTER_OPTIONS: List<TextFilterOption> = listOf(
+    TextFilterOption("蒙德", R.string.deckbuilder_camp_mondstadt),
+    TextFilterOption("璃月", R.string.deckbuilder_camp_liyue),
+    TextFilterOption("稻妻", R.string.deckbuilder_camp_inazuma),
+    TextFilterOption("须弥", R.string.deckbuilder_camp_sumeru),
+    TextFilterOption("枫丹", R.string.deckbuilder_camp_fontaine),
+    TextFilterOption("纳塔", R.string.deckbuilder_camp_natlan),
+    TextFilterOption("挪德卡莱", R.string.deckbuilder_camp_nodkrai),
+    TextFilterOption("至冬", R.string.deckbuilder_camp_snezhnaya),
+    TextFilterOption("愚人众", R.string.deckbuilder_camp_fatui),
+    TextFilterOption("镀金旅团", R.string.deckbuilder_camp_eremites),
+    TextFilterOption("魔物", R.string.deckbuilder_camp_monster),
+    TextFilterOption("圣骸兽", R.string.deckbuilder_camp_sacred_beast),
+    TextFilterOption("寰宇劫灭", R.string.deckbuilder_camp_abyss),
 )
 
 /** 类型筛选项：官方 `action_type`（2 装备 / 5 事件 / 6 支援） */
@@ -94,111 +147,298 @@ internal val TAG_FILTER_OPTIONS: List<PoolFilterOption> = listOf(
     PoolFilterOption(CardsquareFilterIds.TAG_OTHER, R.string.deckbuilder_tag_other),
 )
 
-/** 花费筛选项的 id：1..7 = 花费 0..6，8 = 其他花费（文案按 id 现算，不放进 [PoolFilterOption]） */
+/** 花费筛选项的 id：1..7 = 花费 0..6（「其他花费」实测恒空，不提供） */
 internal val COST_FILTER_IDS: List<Int?> =
-    listOf(null) + (CardsquareFilterIds.COST_ZERO..(CardsquareFilterIds.COST_ZERO + 6)).toList() + CardsquareFilterIds.COST_OTHER
+    listOf(null) + (CardsquareFilterIds.COST_ZERO..(CardsquareFilterIds.COST_ZERO + 6)).toList()
 
-/** 花费筛选 id → 文案：null 不限；1..7 → 花费 (id−1)；8 → 其他花费 */
+/** 花费筛选 id → 文案：null 不限；1..7 → 花费 (id−1) */
 @Composable
 internal fun costFilterLabel(id: Int?): String = when {
     id == null -> stringResource(R.string.deckbuilder_filter_all)
-    id == CardsquareFilterIds.COST_OTHER -> stringResource(R.string.deckbuilder_cost_other)
     else -> stringResource(R.string.deckbuilder_cost_value, id - 1)
+}
+
+@Composable
+private fun elementLabel(element: Int?): String = when (element) {
+    null -> stringResource(R.string.deckbuilder_element_other)
+    else -> ELEMENT_FILTER_OPTIONS.firstOrNull { it.id == element }?.let { stringResource(it.labelRes) }
+        ?: stringResource(R.string.deckbuilder_element_other)
+}
+
+@Composable
+private fun actionSectionLabel(section: ActionSection): String = when (section) {
+    ActionSection.Talent -> stringResource(R.string.deckbuilder_section_talent)
+    ActionSection.Equipment -> stringResource(R.string.card_type_modify)
+    ActionSection.Support -> stringResource(R.string.card_type_assist)
+    ActionSection.Event -> stringResource(R.string.card_type_event)
+    ActionSection.Other -> stringResource(R.string.deckbuilder_section_other)
+}
+
+/**
+ * 卡池顶部分段 Tab：放在 BottomSheetScaffold 外，让展开态只覆盖 Tab 以下，
+ * 避免 Scaffold 再扣一次 48dp 手柄后把 Tab 也算进 sheet 容器。
+ */
+@Composable
+internal fun DeckPoolTabRow(selectedTab: PoolTab, onSelectTab: (PoolTab) -> Unit) {
+    TabRow(selectedTabIndex = if (selectedTab == PoolTab.Roles) 0 else 1) {
+        Tab(
+            selected = selectedTab == PoolTab.Roles,
+            onClick = { onSelectTab(PoolTab.Roles) },
+            text = { Text(stringResource(R.string.card_type_character)) },
+        )
+        Tab(
+            selected = selectedTab == PoolTab.Actions,
+            onClick = { onSelectTab(PoolTab.Actions) },
+            text = { Text(stringResource(R.string.card_type_action)) },
+        )
+    }
+}
+
+/**
+ * 排序切换的「换页」过渡：排序是整块内容换人 —— 默认 ↔ 首字母时几乎每张卡都换格子，
+ * 顶部一屏更是整排换成另一批牌。逐卡位移会是「几十张同时飞」，单层淡出再淡入又会在
+ * 换内容那一帧露出空白（新内容的组合与图片解码发生在这帧，屏幕会白一下，看着像卡住）。
+ *
+ * 这里用两层：旧内容原样留在上层淡出，新内容在它下面**先组合好**（这一帧屏幕上仍是完整旧列表），
+ * 旧内容淡到 0 之后新内容再淡入。全程没有空白帧，也没有两层同时半透明造成的重影。
+ * 换页期间新旧两层都关掉逐卡动画（bulk），避免「整块淡入 + 每张卡再淡入」叠成两层。
+ * 只有排序走这条路；搜索、筛选、仅显示已选仍用逐卡位移（那里本来就该看清谁挪到了哪里）。
+ */
+private class PoolTransition(
+    /** 网格当前实际使用的排序：新内容一上来就是 [target]，可见性交给 inAlpha */
+    val applied: DeckSort,
+    /** 正在淡出的旧内容快照；null = 没有换页 */
+    val outgoing: List<PoolEntry>?,
+    val outStartIndex: Int,
+    val outStartOffset: Int,
+    val outAlpha: State<Float>,
+    val inAlpha: State<Float>,
+) {
+    /** 换页中：逐卡动画全关 */
+    val bulk: Boolean get() = outgoing != null
+}
+
+@Composable
+private fun rememberPoolTransition(
+    target: DeckSort,
+    gridState: LazyGridState,
+    /** 按指定排序产出条目：换页开始时用它把「旧排序的整屏内容」原样取出来做淡出层 */
+    entriesFor: (DeckSort) -> List<PoolEntry>,
+): PoolTransition {
+    var applied by remember { mutableStateOf(target) }
+    var outgoing by remember { mutableStateOf<List<PoolEntry>?>(null) }
+    var startIndex by remember { mutableIntStateOf(0) }
+    var startOffset by remember { mutableIntStateOf(0) }
+    val outAlpha = remember { Animatable(1f) }
+    val inAlpha = remember { Animatable(1f) }
+    LaunchedEffect(target) {
+        if (applied == target) return@LaunchedEffect
+        // 先等排序菜单收起：新内容的组合、首帧布局要一次吃掉一百多毫秒（debug 包），
+        // 和菜单退场动画撞在一起会看成「菜单卡住」。这一段屏幕本来就是静止的，等它更划算。
+        delay(POOL_PAGE_SWAP_DELAY_MS)
+        startIndex = gridState.firstVisibleItemIndex
+        startOffset = gridState.firstVisibleItemScrollOffset
+        outgoing = entriesFor(applied)
+        applied = target
+        outAlpha.snapTo(1f)
+        inAlpha.snapTo(0f)
+        outAlpha.animateTo(0f, tween(durationMillis = POOL_PAGE_OUT_MS, easing = LinearOutSlowInEasing))
+        inAlpha.animateTo(1f, tween(durationMillis = POOL_PAGE_IN_MS, easing = FastOutSlowInEasing))
+        // 淡入结束才拆旧层：提前拆会在两层的 0 之间闪一帧空白
+        outgoing = null
+    }
+    return PoolTransition(applied, outgoing, startIndex, startOffset, outAlpha.asState(), inAlpha.asState())
 }
 
 /**
  * 卡池。数据为空且请求失败时给整块错误态；有旧数据时挂一行「加载失败 + 重试」横幅（不影响继续用旧池子）；
- * 目录来自过期缓存时再挂一行 [R.string.deckbuilder_pool_stale]。
- * 长按看详情只对行动牌可用（官方 `wiki_url` 给 content id）；角色牌没有详情入口（V58 不做名称索引兜底）。
+ * 目录来自过期缓存时再挂一行 [R.string.deckbuilder_pool_stale]（右侧带刷新）。
  */
+
 @Composable
 internal fun DeckPool(
     state: DeckBuilderUiState,
-    onSelectTab: (PoolTab) -> Unit,
-    onElementFilter: (Int?) -> Unit,
-    onTypeFilter: (Int?) -> Unit,
-    onTagFilter: (Int?) -> Unit,
-    onCostFilter: (Int?) -> Unit,
-    onToggleRole: (Int) -> Unit,
-    onToggleAction: (DeckCard) -> Unit,
+    onToggleElement: (Int) -> Unit,
+    onClearElements: () -> Unit,
+    onToggleWeapon: (String) -> Unit,
+    onClearWeapons: () -> Unit,
+    onToggleCamp: (String) -> Unit,
+    onClearCamps: () -> Unit,
+    onToggleType: (Int) -> Unit,
+    onClearTypes: () -> Unit,
+    onToggleTag: (Int) -> Unit,
+    onClearTags: () -> Unit,
+    onToggleCost: (Int) -> Unit,
+    onClearCosts: () -> Unit,
+    onSetRoleOnlySelected: (Boolean) -> Unit,
+    onSetActionOnlySelected: (Boolean) -> Unit,
+    onClearCurrentFilters: (PoolTab) -> Unit,
+    onRoleQueryChange: (String) -> Unit,
+    onActionQueryChange: (String) -> Unit,
+    onRoleSortChange: (DeckSort) -> Unit,
+    onActionSortChange: (DeckSort) -> Unit,
+    onResetFilters: () -> Unit,
+    onCycleRole: (Int) -> Unit,
+    onCycleAction: (DeckCard) -> Unit,
     onOpenCard: (DeckCard) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
 ) {
-    val roles = remember(state.rolePool, state.elementFilter) {
-        filterRolePool(state.rolePool, state.elementFilter)
+    val roleBase = remember(
+        state.rolePool,
+        state.elementFilters,
+        state.weaponFilters,
+        state.campFilters,
+        state.roleQuery,
+        state.roleWikiMeta,
+    ) {
+        val base = filterRolePoolMulti(
+            state.rolePool,
+            state.elementFilters,
+            state.weaponFilters,
+            state.campFilters,
+            state.roleWikiMeta,
+        )
+        searchRolePool(base, state.roleQuery)
     }
-    val actions = remember(state.actionPool, state.typeFilter, state.tagFilter, state.costFilter) {
-        filterActionPool(state.actionPool, state.typeFilter, state.tagFilter, state.costFilter)
+    val roles = remember(roleBase, state.roleOnlySelected, state.draft.roleIds) {
+        if (state.roleOnlySelected) roleBase.filter { it.id in state.draft.roleIds } else roleBase
+    }
+    val actionBase = remember(
+        state.actionPool,
+        state.typeFilters,
+        state.tagFilters,
+        state.costFilters,
+        state.actionQuery,
+    ) {
+        val base = filterActionPoolMulti(state.actionPool, state.typeFilters, state.tagFilters, state.costFilters)
+        searchActionPool(base, state.actionQuery)
+    }
+    val actions = remember(actionBase, state.actionOnlySelected, state.draft.actionIds) {
+        if (state.actionOnlySelected) actionBase.filter { it.id in state.draft.actionIds } else actionBase
+    }
+    val roleGridState = rememberLazyGridState()
+    val actionGridState = rememberLazyGridState()
+    val roleFx = rememberPoolTransition(
+        target = state.roleSort,
+        gridState = roleGridState,
+        entriesFor = { sort ->
+            val groups = rolePoolGroups(roles, sort, state.roleWikiRank)
+            roleEntries(groups, duplicatedCardIds(groups.flatMap { it.cards }))
+        },
+    )
+    val actionFx = rememberPoolTransition(
+        target = state.actionSort,
+        gridState = actionGridState,
+        entriesFor = { sort ->
+            val groups = actionPoolGroups(actions, sort, state.actionWikiRank)
+            actionEntries(groups, duplicatedCardIds(groups.flatMap { it.cards }))
+        },
+    )
+    val roleGroups = remember(roles, roleFx.applied, state.roleWikiRank) {
+        rolePoolGroups(roles, roleFx.applied, state.roleWikiRank)
+    }
+    val rolePoolEntries = remember(roleGroups) {
+        roleEntries(roleGroups, duplicatedCardIds(roleGroups.flatMap { it.cards }))
+    }
+    val actionGroups = remember(actions, actionFx.applied, state.actionWikiRank) {
+        actionPoolGroups(actions, actionFx.applied, state.actionWikiRank)
+    }
+    val actionPoolEntries = remember(actionGroups) {
+        actionEntries(actionGroups, duplicatedCardIds(actionGroups.flatMap { it.cards }))
     }
     val showingRoles = state.poolTab == PoolTab.Roles
-    val current = if (showingRoles) roles else actions
+    // 本次启动首次打开卡池：卡面还没进内存，先跑图鉴同款 shimmer；1.5s 或加载结束后收掉
+    val shimmerCards = !DeckPoolImageWarmup.warm
+    LaunchedEffect(shimmerCards, state.poolLoading) {
+        if (shimmerCards && !state.poolLoading) {
+            delay(POOL_IMAGE_SHIMMER_MS)
+            DeckPoolImageWarmup.markWarm()
+        }
+    }
+    val currentCount = if (showingRoles) roles.size else actions.size
+    val query = if (showingRoles) state.roleQuery else state.actionQuery
+    val hasActiveFilter = if (showingRoles) state.hasRoleFilter else state.hasActionFilter
+    // 只在「筛选后为空」的空态里用来给一个「清除筛选」出口，不用于任何数量展示
+    val hasActiveQueryOrFilter = hasActiveFilter || query.isNotBlank()
+    val activeSort = if (showingRoles) state.roleSort else state.actionSort
+    var filterOpen by remember { mutableStateOf(false) }
     // 整块错误态只看未筛选的原始池：筛选后为空是另一回事（「没有符合条件的牌」）
     val unfilteredEmpty = if (showingRoles) state.rolePool.isEmpty() else state.actionPool.isEmpty()
 
+    // 列表换了成员或顺序就回到顶部：requestScrollToItem 是非挂起版本，
+    // 在数据变化这一帧就生效，不会先按旧滚动位置布一次局、再跳一下（那一下看着就像「闪了一下」）
+    LaunchedEffect(
+        state.elementFilters,
+        state.weaponFilters,
+        state.campFilters,
+        state.roleQuery,
+        state.roleOnlySelected,
+        roleFx.applied,
+        state.roleWikiRank,
+    ) {
+        roleGridState.requestScrollToItem(0)
+    }
+    LaunchedEffect(
+        state.typeFilters,
+        state.tagFilters,
+        state.costFilters,
+        state.actionOnlySelected,
+        state.actionQuery,
+        actionFx.applied,
+        state.actionWikiRank,
+    ) {
+        actionGridState.requestScrollToItem(0)
+    }
+
     Column(modifier = modifier) {
-        TabRow(selectedTabIndex = if (showingRoles) 0 else 1) {
-            Tab(
-                selected = showingRoles,
-                onClick = { onSelectTab(PoolTab.Roles) },
-                text = {
-                    Text(stringResource(R.string.deckbuilder_role_count, state.draft.roleIds.size, DECK_ROLE_LIMIT))
-                },
-            )
-            Tab(
-                selected = !showingRoles,
-                onClick = { onSelectTab(PoolTab.Actions) },
-                text = {
-                    Text(stringResource(R.string.deckbuilder_action_count, state.draft.actionIds.size, DECK_ACTION_LIMIT))
-                },
-            )
-        }
-        if (state.poolLoading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (showingRoles) {
-                FilterDropdown(
-                    title = stringResource(R.string.deckbuilder_filter_element),
-                    selected = state.elementFilter,
-                    options = ELEMENT_FILTER_OPTIONS,
-                    onPick = onElementFilter,
-                )
-            } else {
-                FilterDropdown(
-                    title = stringResource(R.string.deckbuilder_filter_type),
-                    selected = state.typeFilter,
-                    options = TYPE_FILTER_OPTIONS,
-                    onPick = onTypeFilter,
-                )
-                FilterDropdown(
-                    title = stringResource(R.string.deckbuilder_filter_tag),
-                    selected = state.tagFilter,
-                    options = TAG_FILTER_OPTIONS,
-                    onPick = onTagFilter,
-                )
-                FilterDropdown(
-                    title = stringResource(R.string.deckbuilder_filter_cost),
-                    selected = state.costFilter,
-                    ids = COST_FILTER_IDS,
-                    label = { id -> costFilterLabel(id) },
-                    onPick = onCostFilter,
+            CompactSearchField(
+                value = query,
+                onValueChange = if (showingRoles) onRoleQueryChange else onActionQueryChange,
+                placeholder = stringResource(R.string.deckbuilder_search_hint),
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { filterOpen = true }) {
+                Icon(
+                    imageVector = Icons.Outlined.FilterAlt,
+                    contentDescription = stringResource(R.string.deckbuilder_filter),
+                    tint = if (hasActiveFilter) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
+            SortMenuButton(
+                selected = activeSort,
+                onPick = if (showingRoles) onRoleSortChange else onActionSortChange,
+            )
         }
         if (state.poolStale) {
-            Text(
-                text = stringResource(R.string.deckbuilder_pool_stale),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.deckbuilder_pool_stale),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text(stringResource(R.string.deckbuilder_refresh), style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
         // 有旧池子时刷新失败：挂一条可重试的横幅（否则玩家会以为眼前是「新角色的池子」）
         if (state.poolFailed && !unfilteredEmpty) {
@@ -219,165 +459,435 @@ internal fun DeckPool(
                 }
             }
         }
-        // 整块错误态只看**未筛选**的原始池：筛选后为空是另一回事（「没有符合条件的牌」）
-        when {            state.poolFailed && unfilteredEmpty -> PoolErrorState(onRetry = onRetry, modifier = Modifier.weight(1f))
-            current.isEmpty() && !state.poolLoading -> {
-                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.deckbuilder_pool_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        // 满编后点未选牌：静默 no-op，不再占一行提示，避免把卡池往下推
+        Box(modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)) {
+            when {
+                state.poolFailed && unfilteredEmpty ->
+                    PoolErrorState(onRetry = onRetry, modifier = Modifier.fillMaxSize())
+                currentCount == 0 && !state.poolLoading -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.deckbuilder_pool_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (hasActiveQueryOrFilter) {
+                            TextButton(onClick = onResetFilters) {
+                                Text(stringResource(R.string.deckbuilder_filter_reset))
+                            }
+                        }
+                    }
                 }
-            }
-            else -> {
-                val rolesFull = state.draft.roleIds.size >= DECK_ROLE_LIMIT
-                val actionsFull = state.draft.actionIds.size >= DECK_ACTION_LIMIT
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(if (showingRoles) ROLE_POOL_COLUMNS else ACTION_POOL_COLUMNS),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    itemsIndexed(current, key = { index, card -> stableItemKey(card.id, index) }) { _, card ->
-                        if (showingRoles) {
-                            val selected = card.id in state.draft.roleIds
-                            PoolCard(
-                                card = card,
-                                count = null,
-                                selected = selected,
-                                dimmed = rolesFull && !selected,
-                                onClick = { onToggleRole(card.id) },
+                else -> {
+                    val rolesFull = state.draft.roleIds.size >= DECK_ROLE_LIMIT
+                    val actionsFull = state.draft.actionIds.size >= DECK_ACTION_LIMIT
+                    // C2：两个网格都保活，只切 alpha/zIndex。切 Tab 不再销毁/重建可见项，
+                    // 代价是两个 LazyGrid 各自保留自己的滚动位置与已组合项。
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        RolePoolGrid(
+                            entries = rolePoolEntries,
+                            draft = state.draft,
+                            busy = state.busy,
+                            resolving = state.resolving,
+                            rolesFull = rolesFull,
+                            wikiId = { card -> state.wikiId(card) },
+                            onCycleRole = onCycleRole,
+                            onOpenCard = onOpenCard,
+                            state = roleGridState,
+                            animateItems = !roleFx.bulk,
+                            cardShimmer = shimmerCards && showingRoles,
+                            readOnly = readOnly,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                // 换页的透明度走 graphicsLayer：逐帧只重绘，不触发重组
+                                .graphicsLayer { alpha = if (showingRoles) roleFx.inAlpha.value else 0f }
+                                .zIndex(if (showingRoles) 1f else 0f)
+                                .then(if (showingRoles) Modifier else Modifier.clearAndSetSemantics {}),
+                        )
+                        ActionPoolGrid(
+                            entries = actionPoolEntries,
+                            draft = state.draft,
+                            busy = state.busy,
+                            resolving = state.resolving,
+                            actionsFull = actionsFull,
+                            wikiId = { card -> state.wikiId(card) },
+                            onCycleAction = onCycleAction,
+                            onOpenCard = onOpenCard,
+                            state = actionGridState,
+                            animateItems = !actionFx.bulk,
+                            cardShimmer = shimmerCards && !showingRoles,
+                            readOnly = readOnly,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = if (showingRoles) 0f else actionFx.inAlpha.value }
+                                .zIndex(if (showingRoles) 0f else 1f)
+                                .then(if (showingRoles) Modifier.clearAndSetSemantics {} else Modifier),
+                        )
+                        // 旧排序的整屏内容留在上层淡出：新内容在下面已经组合好，换内容那一帧不会露白
+                        roleFx.outgoing?.let { outgoing ->
+                            val frozen = remember(outgoing, roleFx.outStartIndex, roleFx.outStartOffset) {
+                                LazyGridState(roleFx.outStartIndex, roleFx.outStartOffset)
+                            }
+                            RolePoolGrid(
+                                entries = outgoing,
+                                draft = state.draft,
+                                // busy = 点在淡出层上也不动手牌
+                                busy = true,
+                                resolving = true,
+                                rolesFull = rolesFull,
+                                wikiId = { null },
+                                onCycleRole = {},
+                                onOpenCard = {},
+                                state = frozen,
+                                animateItems = false,
+                                cardShimmer = false,
+                                readOnly = readOnly,
+                                userScrollEnabled = false,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = if (showingRoles) roleFx.outAlpha.value else 0f }
+                                    .zIndex(if (showingRoles) 2f else 0f)
+                                    // 淡出层只是给眼睛看的旧画面，不进无障碍树（否则同一屏会读两遍）
+                                    .clearAndSetSemantics {},
                             )
-                        } else {
-                            val count = actionCount(state.draft, card.id)
-                            PoolCard(
-                                card = card,
-                                count = count,
-                                selected = count > 0,
-                                // 满 30 张时只有「已选中的牌」还能点（点掉一张 / 清空一叠），未选中的变淡但仍可点（给提示）
-                                dimmed = actionsFull && count == 0,
-                                onClick = { onToggleAction(card) },
-                                onLongClick = card.wikiContentId?.let { { onOpenCard(card) } },
+                        }
+                        actionFx.outgoing?.let { outgoing ->
+                            val frozen = remember(outgoing, actionFx.outStartIndex, actionFx.outStartOffset) {
+                                LazyGridState(actionFx.outStartIndex, actionFx.outStartOffset)
+                            }
+                            ActionPoolGrid(
+                                entries = outgoing,
+                                draft = state.draft,
+                                busy = true,
+                                resolving = true,
+                                actionsFull = actionsFull,
+                                wikiId = { null },
+                                onCycleAction = {},
+                                onOpenCard = {},
+                                state = frozen,
+                                animateItems = false,
+                                cardShimmer = false,
+                                readOnly = readOnly,
+                                userScrollEnabled = false,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = if (showingRoles) 0f else actionFx.outAlpha.value }
+                                    .zIndex(if (showingRoles) 0f else 2f)
+                                    .clearAndSetSemantics {},
+                            )
+                        }
+                        if (state.poolLoading) {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopCenter),
                             )
                         }
                     }
                 }
-                // 满员提示放在网格底部一行极短说明之外不再加：点击时由 Snackbar 给明确文案
-                if (!showingRoles && actionsFull) {
-                    // 让「满 30」这件事在界面上也可见，而不是只在点击时才提示
-                    Text(
-                        text = stringResource(R.string.deckbuilder_action_limit_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
-                    )
-                }
             }
         }
-    }
-}
-
-/** 筛选按钮 + 下拉：按钮文字 = 「维度 · 当前值」 */
-@Composable
-private fun FilterDropdown(
-    title: String,
-    selected: Int?,
-    options: List<PoolFilterOption>,
-    onPick: (Int?) -> Unit,
-) {
-    val selectedLabel = stringResource(options.firstOrNull { it.id == selected }?.labelRes ?: R.string.deckbuilder_filter_all)
-    FilterDropdownShell(title = title, selectedLabel = selectedLabel) { dismiss ->
-        options.forEach { option ->
-            DropdownMenuItem(
-                text = { Text(stringResource(option.labelRes)) },
-                onClick = {
-                    onPick(option.id)
-                    dismiss()
-                },
+        if (filterOpen) {
+            DeckFilterSheet(
+                state = state,
+                showingRoles = showingRoles,
+                onToggleElement = onToggleElement,
+                onClearElements = onClearElements,
+                onToggleWeapon = onToggleWeapon,
+                onClearWeapons = onClearWeapons,
+                onToggleCamp = onToggleCamp,
+                onClearCamps = onClearCamps,
+                onToggleType = onToggleType,
+                onClearTypes = onClearTypes,
+                onToggleTag = onToggleTag,
+                onClearTags = onClearTags,
+                onToggleCost = onToggleCost,
+                onClearCosts = onClearCosts,
+                onOnlySelected = if (showingRoles) onSetRoleOnlySelected else onSetActionOnlySelected,
+                onClearFilters = { onClearCurrentFilters(if (showingRoles) PoolTab.Roles else PoolTab.Actions) },
+                onDismiss = { filterOpen = false },
             )
-        }
-    }
-}
-
-/** 花费下拉：选项文案带数字，不能走 [PoolFilterOption] 的 @StringRes */
-@Composable
-private fun FilterDropdown(
-    title: String,
-    selected: Int?,
-    ids: List<Int?>,
-    label: @Composable (Int?) -> String,
-    onPick: (Int?) -> Unit,
-) {
-    FilterDropdownShell(title = title, selectedLabel = label(selected)) { dismiss ->
-        ids.forEach { id ->
-            DropdownMenuItem(
-                text = { Text(label(id)) },
-                onClick = {
-                    onPick(id)
-                    dismiss()
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun FilterDropdownShell(
-    title: String,
-    selectedLabel: String,
-    items: @Composable (dismiss: () -> Unit) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(
-            onClick = { open = true },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Text(text = "$title · $selectedLabel", style = MaterialTheme.typography.labelLarge)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            items { open = false }
         }
     }
 }
 
 /**
- * 一格卡池卡面：选中描边 + 张数角标；[dimmed] 只是视觉变淡（仍可点，由 ViewModel 给提示）。
+ * 卡池网格的一行内容：分区标题或一张卡。
+ * 两个网格都只用**一次 items 调用**（而不是按分区多次 items）：排序切换会改变分区数量，
+ * 多次 items 会换掉 LazyGrid 的区间结构，整屏已组合的卡面被迫重建 —— 表现就是换序瞬间
+ * 一整屏灰色占位、图片重新解码、动画期间掉帧。摊平成一条带 key 的列表后，结构不变，
+ * 只有 key 重排，Compose 能复用原来的卡面与 Coil painter，换序就只剩下位移动画。
+ */
+private sealed interface PoolEntry {
+    val key: String
+
+    data class Header(
+        override val key: String,
+        val element: Int? = null,
+        val section: ActionSection? = null,
+    ) : PoolEntry
+
+    data class Card(override val key: String, val card: DeckCard) : PoolEntry
+}
+
+private fun roleEntries(groups: List<RolePoolGroup>, duplicatedIds: Set<Int>): List<PoolEntry> =
+    buildList {
+        groups.forEach { group ->
+            if (group.element != null) {
+                add(PoolEntry.Header("role-section-${group.element}", element = group.element))
+            }
+            group.cards.forEachIndexed { index, card ->
+                add(PoolEntry.Card(poolCardKey(card, index, duplicatedIds), card))
+            }
+        }
+    }
+
+private fun actionEntries(groups: List<ActionPoolGroup>, duplicatedIds: Set<Int>): List<PoolEntry> =
+    buildList {
+        groups.forEach { group ->
+            if (group.section != null) {
+                add(PoolEntry.Header("action-section-${group.section}", section = group.section))
+            }
+            group.cards.forEachIndexed { index, card ->
+                add(PoolEntry.Card(poolCardKey(card, index, duplicatedIds), card))
+            }
+        }
+    }
+
+private fun duplicatedCardIds(cards: List<DeckCard>): Set<Int> =
+    cards.groupingBy { it.id }.eachCount().filterValues { it > 1 }.keys
+
+@Composable
+private fun RolePoolGrid(
+    entries: List<PoolEntry>,
+    draft: DeckDraft,
+    busy: Boolean,
+    resolving: Boolean,
+    rolesFull: Boolean,
+    wikiId: (DeckCard) -> Long?,
+    onCycleRole: (Int) -> Unit,
+    onOpenCard: (DeckCard) -> Unit,
+    state: LazyGridState,
+    /** false = 排序换页中，逐卡动画全关（此时整块在淡出/淡入，逐卡再动就是三层叠加） */
+    animateItems: Boolean,
+    /** 本次启动首次打开卡池时为 true：未加载的卡面跑 shimmer（同图鉴页） */
+    cardShimmer: Boolean,
+    readOnly: Boolean,
+    modifier: Modifier = Modifier,
+    userScrollEnabled: Boolean = true,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(ROLE_POOL_COLUMNS),
+        modifier = modifier,
+        state = state,
+        userScrollEnabled = userScrollEnabled,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(
+            items = entries,
+            key = { it.key },
+            span = { entry -> if (entry is PoolEntry.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+            contentType = { entry -> if (entry is PoolEntry.Header) "role-section" else "role" },
+        ) { entry ->
+            when (entry) {
+                is PoolEntry.Header -> PoolSectionHeader(
+                    elementLabel(entry.element!!),
+                    modifier = if (animateItems) poolHeaderMotion() else Modifier,
+                )
+                is PoolEntry.Card -> {
+                    val card = entry.card
+                    val selected = card.id in draft.roleIds
+                    PoolCard(
+                        card = card,
+                        selected = selected,
+                        dimmed = if (readOnly) false else rolesFull && !selected,
+                        enabled = !busy && !resolving,
+                        onClick = if (readOnly) { { onOpenCard(card) } } else { { onCycleRole(card.id) } },
+                        onLongClick = wikiId(card)?.let { { onOpenCard(card) } },
+                        modifier = if (animateItems) poolCardMotion() else Modifier,
+                        shimmer = cardShimmer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionPoolGrid(
+    entries: List<PoolEntry>,
+    draft: DeckDraft,
+    busy: Boolean,
+    resolving: Boolean,
+    actionsFull: Boolean,
+    wikiId: (DeckCard) -> Long?,
+    onCycleAction: (DeckCard) -> Unit,
+    onOpenCard: (DeckCard) -> Unit,
+    state: LazyGridState,
+    /** false = 排序换页中，逐卡动画全关 */
+    animateItems: Boolean,
+    /** 本次启动首次打开卡池时为 true：未加载的卡面跑 shimmer（同图鉴页） */
+    cardShimmer: Boolean,
+    readOnly: Boolean,
+    modifier: Modifier = Modifier,
+    userScrollEnabled: Boolean = true,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(ACTION_POOL_COLUMNS),
+        modifier = modifier,
+        state = state,
+        userScrollEnabled = userScrollEnabled,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(
+            items = entries,
+            key = { it.key },
+            span = { entry -> if (entry is PoolEntry.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+            contentType = { entry -> if (entry is PoolEntry.Header) "action-section" else "action" },
+        ) { entry ->
+            when (entry) {
+                is PoolEntry.Header -> PoolSectionHeader(
+                    actionSectionLabel(entry.section!!),
+                    modifier = if (animateItems) poolHeaderMotion() else Modifier,
+                )
+                is PoolEntry.Card -> {
+                    val card = entry.card
+                    val count = actionCount(draft, card.id)
+                    PoolCard(
+                        card = card,
+                        badgeText = if (count > 0) "${count}/${card.maxCount}" else null,
+                        selected = count > 0,
+                        dimmed = if (readOnly) false else actionsFull && count == 0,
+                        enabled = !busy && !resolving,
+                        onClick = if (readOnly) { { onOpenCard(card) } } else { { onCycleAction(card) } },
+                        onLongClick = wikiId(card)?.let { { onOpenCard(card) } },
+                        modifier = if (animateItems) poolCardMotion() else Modifier,
+                        shimmer = cardShimmer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PoolSectionHeader(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 2.dp, top = 4.dp, bottom = 2.dp),
+    )
+}
+
+/**
+ * LazyGrid 的 key：默认只用卡 id，排序/筛选后同一张牌能被认出来并播放位移 + 淡入淡出；
+ * 只有 id 真重复（兜底）时才拼下标，避免 key 冲突崩溃。
+ */
+private fun poolCardKey(card: DeckCard, index: Int, duplicatedIds: Set<Int>): String =
+    if (card.id in duplicatedIds) "card-${card.id}-$index" else "card-${card.id}"
+
+/** 排序图标 + 下拉：默认 / 首字母；图标 tint 恒定，当前排序只由菜单表达 */
+@Composable
+private fun SortMenuButton(selected: DeckSort, onPick: (DeckSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val selectedBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(
+                imageVector = Icons.Outlined.SwapVert,
+                contentDescription = stringResource(R.string.deckbuilder_sort),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DeckSort.entries.forEach { sort ->
+                DropdownMenuItem(
+                    // 选中态只用底色表达；不加勾选图标，避免菜单左侧出现「跳动的一列」
+                    modifier = if (sort == selected) Modifier.background(selectedBg) else Modifier,
+                    text = { Text(sortLabel(sort)) },
+                    onClick = {
+                        onPick(sort)
+                        open = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun sortLabel(sort: DeckSort): String = when (sort) {
+    DeckSort.Default -> stringResource(R.string.deckbuilder_sort_default)
+    DeckSort.Initial -> stringResource(R.string.deckbuilder_sort_initial)
+}
+
+/**
+ * 一格卡池卡面：卡图 + 牌名 + 张数角标（`n/max`）；[dimmed] 只是视觉变淡（仍可点，由 ViewModel 给提示）。
  * 长按回调只在给了 [onLongClick] 时挂上（行动牌才有详情入口）。
  */
 @Composable
 private fun PoolCard(
     card: DeckCard,
-    count: Int?,
     selected: Boolean,
     dimmed: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badgeText: String? = null,
     onLongClick: (() -> Unit)? = null,
+    /** 本次启动首次打开卡池时才跑 shimmer；之后静态占位（省一屏几十条无限动画） */
+    shimmer: Boolean = false,
 ) {
-    Box(modifier = Modifier.alpha(if (dimmed) 0.45f else 1f)) {
-        DeckCardFace(
-            card = card,
+    Column(modifier = modifier.alpha(if (dimmed) 0.45f else 1f)) {
+        Box {
+            DeckCardFace(
+                card = card.copy(thumbUrl = card.poolThumbUrl ?: card.thumbUrl),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cardFaceAspectRatio(),
+                badgeText = badgeText,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                enabled = enabled,
+                animateImage = false,
+                // 首开用图鉴同款 shimmer；热了以后静态底色，避免一屏几十条无限动画
+                shimmer = shimmer,
+            )
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .border(2.dp, MaterialTheme.colorScheme.primary, DeckCardShape),
+                )
+            }
+        }
+        Text(
+            text = card.name ?: stringResource(R.string.deckbuilder_unknown_card),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .cardFaceAspectRatio(),
-            count = count,
-            onClick = onClick,
-            onLongClick = onLongClick,
+                .padding(top = 2.dp, start = 2.dp, end = 2.dp),
         )
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .border(2.dp, MaterialTheme.colorScheme.primary, DeckCardShape),
-            )
-        }
     }
 }
 
@@ -402,3 +912,6 @@ private fun PoolErrorState(onRetry: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 }
+
+
+

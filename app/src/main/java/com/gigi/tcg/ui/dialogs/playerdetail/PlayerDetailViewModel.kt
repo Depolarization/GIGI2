@@ -18,7 +18,10 @@ import com.gigi.tcg.i18n.apiErrorText
 import com.gigi.tcg.data.model.OtherHomePageData
 import com.gigi.tcg.di.AppContainer
 import com.gigi.tcg.domain.Throttle
+import com.gigi.tcg.domain.buildWikiCardNameIndex
 import com.gigi.tcg.domain.generateCode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +47,40 @@ class PlayerDetailViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 弹窗靠它判定"是否本人"：查询码只在本人详情里展示 */
     val sessionUid: StateFlow<String?> = container.sessionUid
+
+    /**
+     * 点「展示角色」→ 打开卡牌详情：玩家详情只给角色名，contentId 回查图鉴索引（1h 缓存）。
+     * 索引只建一次，失败静默（与卡组详情点卡面同一口径）。
+     */
+    private val _openCardId = MutableStateFlow<Long?>(null)
+    val openCardId: StateFlow<Long?> = _openCardId.asStateFlow()
+    private var cardNameIndex: Map<String, Long>? = null
+    private var cardNameIndexJob: Job? = null
+
+    fun requestOpenCard(name: String?) {
+        val key = name?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        cardNameIndex?.let { index ->
+            index[key]?.let { _openCardId.value = it }
+            return
+        }
+        if (cardNameIndexJob?.isActive == true) return
+        cardNameIndexJob = viewModelScope.launch {
+            val index = try {
+                buildWikiCardNameIndex(container.repository.fetchCardWikiListCached())
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                emptyMap()
+            }
+            cardNameIndex = index
+            index[key]?.let { _openCardId.value = it }
+        }
+    }
+
+    /** UI 完成导航后清空，保证再次点击同一角色也能触发 */
+    fun consumeOpenCard() {
+        _openCardId.value = null
+    }
 
     private var lastUid: String? = null
 
