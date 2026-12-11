@@ -1,0 +1,119 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    id("com.android.library")
+    id("org.jetbrains.kotlin.multiplatform")
+    id("org.jetbrains.compose")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+kotlin {
+    // JVM 族两端对齐 :app 的 jvmTarget 17（不启 toolchain，本机只有 JDK 11/21）
+    androidTarget {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+            freeCompilerArgs.add("-Xexpect-actual-classes")
+        }
+    }
+    jvm("desktop") {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+            freeCompilerArgs.add("-Xexpect-actual-classes")
+        }
+    }
+
+    sourceSets {
+        val commonMain by getting
+        val commonTest by getting
+
+        // jvmShared* = androidMain / desktopMain 共同 dependsOn 的 JVM 族中间源集。
+        // 🔴 默认层级模板不为 android+jvm 建共享层（androidTarget 与 jvm() 不同组），故手动建；
+        //    并必须显式 dependsOn(commonMain/commonTest)，否则看不到 common 声明。
+        //    （kotlin.mpp.applyDefaultHierarchyTemplate=false 的来由，见根 gradle.properties）
+        val jvmSharedMain by creating { dependsOn(commonMain) }
+        val jvmSharedTest by creating { dependsOn(commonTest) }
+        val androidMain by getting { dependsOn(jvmSharedMain) }
+        val desktopMain by getting { dependsOn(jvmSharedMain) }
+        val androidUnitTest by getting { dependsOn(jvmSharedTest) }
+        val desktopTest by getting {
+            dependsOn(jvmSharedTest)
+            dependencies {
+                // 🔴 desktopTest 要真解码 Skia 图（P0-E 单测）就得拿桌面运行时同一份原生栈：
+                //    compose.desktop.currentOs 是 CMP 插件管的坐标，与 :desktop 运行时同一 artifact。
+                implementation(compose.desktop.currentOs)
+            }
+        }
+
+        commonMain.dependencies {
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+            // 满足 Compose 编译器插件的 runtime 前置（P0 暂不迁 UI，先占位铺路）
+            implementation(compose.runtime)
+            implementation(compose.foundation)
+            implementation(compose.material3)
+            implementation(compose.materialIconsExtended)
+            // 🔴 资源库必须用 api：未来 :app/:desktop 原地改调用点后要直接 import
+            api(compose.components.resources)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+        jvmSharedMain.dependencies {
+            implementation("com.squareup.okhttp3:okhttp:4.12.0")
+            // 二维码编码（ZXing 纯 JVM 库，版本与 :app 逐字一致，不新增版本轴）
+            implementation("com.google.zxing:core:3.5.3")
+            // DataStore 偏好设置核心：缓存落点由 PlatformEnv 提供文件路径。
+            // 版本与 :app 一致（1.1.1），不新增版本轴。
+            implementation("androidx.datastore:datastore-core:1.1.1")
+            implementation("androidx.datastore:datastore-preferences-core:1.1.1")
+            // ViewModel：P1 迁 UI 的 9 个 AndroidViewModel 会用 viewModel()/collectAsStateWithLifecycle()。
+            // 2.9.0 = :app 经 compose-bom 2025.09.00 实际解析到的 lifecycle 版本，共享侧同值 ⇒ 不产生第二套 lifecycle。
+            implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
+            implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
+        }
+        jvmSharedTest.dependencies {
+            implementation(kotlin("test"))
+        }
+        desktopMain.dependencies {
+            // P0-C 桌面平台层：DPAPI 凭据存储（Crypt32Util）
+            implementation("net.java.dev.jna:jna-platform:5.19.1")
+        }
+    }
+}
+
+android {
+    namespace = "com.gigi.tcg.shared"
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 24
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// jvmTarget 已锁 17，但 KMP 的 desktop JavaCompile 默认取运行 JDK（21）⇒ 校验报
+// "Inconsistent JVM-target compatibility"，显式钉回 17。（照 Arco）
+tasks.withType<JavaCompile>().configureEach {
+    sourceCompatibility = "17"
+    targetCompatibility = "17"
+}
+
+// 把 Res 类的生成包钉死为 com.gigi.tcg.shared.generated —— 未来 :app 与 :shared UI
+// 都 import 这一个名字，不依赖默认推导（默认推导随 module 名变化，改名会打断所有调用点）。
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.gigi.tcg.shared.generated"
+}
+
+// 🔴 排除 androidx 的 *-jvmstubs 桩家族：桩 jar 以「同包同签名顶级函数」静默遮蔽 CMP 真实现，
+//    编译期零告警、运行期崩（Arco 实测：ui-graphics-jvmstubs 的 Path_commonStubsKt 与 CMP 的
+//    ui-graphics-desktop 真实现同包同签名；navigation 同理）。:shared 不引用 navigation 的桌面侧代码，
+//    整 jar 排除，桩代码不进包。
+configurations.configureEach {
+    exclude(group = "androidx.compose.ui", module = "ui-graphics-jvmstubs")
+    exclude(group = "androidx.navigation", module = "navigation-compose-jvmstubs")
+}

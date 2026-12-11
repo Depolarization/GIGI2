@@ -20,3 +20,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "GIGI"
 include(":app")
+include(":shared")
+include(":desktop")
