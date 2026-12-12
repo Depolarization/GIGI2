@@ -22,13 +22,14 @@ class AppImageDrawOrderTest {
         return line!!.takeWhile { c -> c == ' ' }.length
     }
 
-    /** 不变量 1：painter 的绘制（Image(painter = painter)）出现在状态分支 when (painter.state) 之前 */
+    /** 不变量 1：painter 的绘制（Image(painter = painter)）出现在状态分支 when (state) 之前 */
     @Test
     fun painterIsDrawnBeforeStateBranch() {
         val drawPos = src.indexOf("painter = painter")
-        val branchPos = src.indexOf("when (painter.state)")
+        // P2-3：coil3 的 painter.state 是 StateFlow ⇒ 先 collectAsState() 再 when (state)
+        val branchPos = src.indexOf("when (state)")
         assertTrue("应存在 painter = painter 绘制", drawPos >= 0)
-        assertTrue("应存在 when (painter.state) 状态分支", branchPos >= 0)
+        assertTrue("应存在 when (state) 状态分支", branchPos >= 0)
         assertTrue(
             "绘制必须早于状态分支（A1 死锁回归：painter@$drawPos, when@$branchPos）",
             drawPos < branchPos,
@@ -70,5 +71,13 @@ class AppImageDrawOrderTest {
     fun deadlockCauseCommentIsKept() {
         assertTrue("注释应说明 drawSize 只在 onDraw 更新", src.contains("drawSize"))
         assertTrue("注释应说明必须无条件绘制", src.contains("无条件"))
+    }
+
+    /** 不变量 6（P2-3）：Android 侧已迁 coil3，不得再残留 coil2 的 import（双栈回归） */
+    @Test
+    fun noCoil2ImportsLeft() {
+        val coil2 = Regex("""^import coil\.""", RegexOption.MULTILINE).findAll(src).count()
+        assertTrue("不得再 import coil.*（coil2），实际=$coil2", coil2 == 0)
+        assertTrue("应 import coil3.*", src.contains("import coil3."))
     }
 }

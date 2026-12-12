@@ -1,7 +1,12 @@
-// 桌面侧取图：Coil 3（shared desktopMain 已引 coil3 coil-compose 3.2.0 + coil-network-okhttp，
-// 与 P0 桌面壳同一套栈；ImageLoader 的单例工厂由壳根 DesktopAppRoot 的 setSingletonImageLoaderFactory 装好）。
-// coil3 的 AsyncImage 本身就无条件绘制、State 由内部 LaunchedEffect 推进，等价于 Android 侧那条
-// 「先绘制再叠占位」的约束，故这里直接用它 + onState 上报相位。
+// 桌面侧取图（P2-3：静态图统一走 Coil 3，GIF 因 coil-gif 无 JVM 产物走 Skia）。
+//
+// 单栈边界：
+// - 静态图：coil3 AsyncImage（与 Android 同一套 KMP 栈、同一 SingletonImageLoader 工厂），
+//   State 由内部 LaunchedEffect 推进，等价于 Android 侧「先绘制再叠占位」的约束。
+// - 动图：`isAnimatedImageUrl(model)` 为真时交给 [SkiaAnimatedGif]（Skia Codec 逐帧解码），
+//   相位由它自报，HTTP 复用壳根的同一个 OkHttpClient（[LocalDesktopHttp]）。
+//   ⚠️ 这不是第二套静态图实现：GIF 只有这一处，且 coil-gif 在 Maven Central 无 jvm variant
+//   （3.2.0/3.3.0/3.5.0/3.6.0/3.7.0 逐个核过 .module，见 .task/progress/P2-3.md）。
 package com.gigi.tcg.ui.components
 
 import androidx.compose.runtime.Composable
@@ -19,8 +24,18 @@ actual fun PlatformRemoteImage(
     crossfade: Boolean,
     onPhase: (RemoteImagePhase) -> Unit,
 ) {
-    // 🔴 crossfade 在桌面侧暂不接线：coil3 的 crossfade 要经 ImageRequest.Builder 构造请求，
-    // 而 P0 桌面壳用的是 model 直传路径。P1-4a 只验证跨模块可编译可运行，保留参数以对齐签名。
+    if (isAnimatedImageUrl(model)) {
+        SkiaAnimatedGif(
+            url = model as String,
+            http = LocalDesktopHttp.current,
+            modifier = modifier,
+            contentScale = contentScale,
+            onPhase = onPhase,
+        )
+        return
+    }
+    // 🔴 crossfade 在桌面侧暂不接线（coil3 的 crossfade 要经 ImageRequest.Builder 构造请求，
+    // 桌面壳走 model 直传路径）；参数保留以对齐签名。
     AsyncImage(
         model = model,
         contentDescription = contentDescription,

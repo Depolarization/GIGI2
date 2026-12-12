@@ -1,29 +1,28 @@
 package com.gigi.tcg
 
 import android.app.Application
-import coil.ImageLoader
-import coil.ImageLoaderFactory
-import coil.decode.GifDecoder
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.gif.GifDecoder
 import com.gigi.tcg.di.AppContainer
 import com.gigi.tcg.i18n.LocaleStrings
 import com.gigi.tcg.i18n.attach
 
 /**
- * V10-D：卡面图鉴的卡面含 GIF 动图，必须给 ImageLoader 显式装 GifDecoder。
+ * V10-D → P2-3：卡面图鉴的卡面含官方 GIF 动图，必须给 ImageLoader 显式装 GifDecoder。
  *
- * coil 2.x **不走 ServiceLoader**（1.x 才有）——coil-gif artifact 只提供
- * `coil.decode.GifDecoder.Factory`，不会被自动发现。不显式注册的话，
- * 遇到 GIF 时没有任何 DecoderFactory 能处理，AsyncImagePainter 直接走
- * State.Error，卡面显示为加载失败占位图。
+ * coil3 同样**不走 ServiceLoader**——`coil-gif` 只提供 `coil3.gif.GifDecoder.Factory`，
+ * 不显式注册时没有任何 Decoder 能处理 GIF，AsyncImagePainter 直接走 State.Error，
+ * 卡面显示为加载失败占位图。
  *
- * 实现 ImageLoaderFactory 后，全工程（包括 Compose 侧的
- * rememberAsyncImagePainter）都会拿到这个带 GIF 解码器的实例。
+ * P2-3 起实现 coil3 的 [SingletonImageLoader.Factory]：全工程（AppImage / PlatformRemoteImage /
+ * 导出取图）共用这一个实例，与桌面侧 `setSingletonImageLoaderFactory` 是同一套 KMP 栈。
  */
-class GigiApp : Application(), ImageLoaderFactory {
+class GigiApp : Application(), SingletonImageLoader.Factory {
     val container: AppContainer by lazy { AppContainer(this) }
 
-    override fun newImageLoader(): ImageLoader =
-        ImageLoader.Builder(this)
+    override fun newImageLoader(context: coil3.PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
             .components { add(GifDecoder.Factory()) }
             .build()
 

@@ -18,6 +18,7 @@ import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.gigi.tcg.di.LocalContainer
+import com.gigi.tcg.ui.components.LocalDesktopHttp
 import com.gigi.tcg.ui.export.DesktopDeckExporter
 import com.gigi.tcg.ui.export.DesktopStatsExporter
 import com.gigi.tcg.ui.export.LocalDeckExporter
@@ -49,6 +50,7 @@ fun DesktopAppRoot(appContainer: DesktopAppContainer) {
         CompositionLocalProvider(
             LocalContainer provides container,
             LocalPlatform provides platform,
+            LocalDesktopHttp provides appContainer.http,
             LocalDeckExporter provides DesktopDeckExporter,
             LocalStatsExporter provides DesktopStatsExporter,
         ) {

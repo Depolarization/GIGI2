@@ -1,7 +1,7 @@
 // P0-D：桌面 GIF 解码的最小验证（风险①）。
 // 用内联的 1×1 透明 GIF（Base64，68 字节）驱动真实 Skia Codec，不依赖网络/文件。
 
-package com.gigi.tcg.ui.p0
+package com.gigi.tcg.ui.components
 
 import java.util.Base64
 import kotlin.test.Test

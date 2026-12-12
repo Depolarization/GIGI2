@@ -23,8 +23,10 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.content.res.Resources
 import android.net.Uri
-import coil.imageLoader
-import coil.request.ImageRequest
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.toBitmap
 import com.gigi.tcg.R
 import com.gigi.tcg.ui.dialogs.cardcover.CardImageSaver
 import com.gigi.tcg.ui.dialogs.cardcover.exportDateText
@@ -388,7 +390,8 @@ private fun baselineInBox(paint: Paint, boxHeight: Float): Float =
 
 /**
  * 拉一组卡图。**并发**提交给 coil（一副牌 25 张，串行会拖到数秒），任何一张失败都只让它自己变占位块。
- * 🔴 `allowHardware(false)`：硬件位图不能画进软件 Canvas，直画路线必须强制软件位图。
+ * 🔴 必须拿软件位图：硬件位图不能画进软件 Canvas。coil3 去掉了 coil2 的 `allowHardware(false)`，
+ *    故在拿到 Bitmap 后显式降级（[toSoftwareBitmap]）。
  */
 private suspend fun fetchDeckCardImages(context: Context, faces: List<DeckCardFace>): List<Bitmap?> =
     coroutineScope {
@@ -400,10 +403,10 @@ private suspend fun decodeCardImage(context: Context, url: String?): Bitmap? =
         null
     } else {
         try {
-            val result = context.imageLoader.execute(
-                ImageRequest.Builder(context).data(url).allowHardware(false).build()
+            val result = SingletonImageLoader.get(context).execute(
+                ImageRequest.Builder(context).data(url).build()
             )
-            result.drawable?.toSoftwareBitmap()
+            (result as? SuccessResult)?.image?.toBitmap()?.toSoftwareBitmap()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Throwable) {
@@ -412,15 +415,9 @@ private suspend fun decodeCardImage(context: Context, url: String?): Bitmap? =
         }
     }
 
-/** coil 命中内存缓存时一般就是 BitmapDrawable；矢量/动画一类兜底自绘成软件位图 */
-private fun Drawable.toSoftwareBitmap(): Bitmap? = when (this) {
-    is BitmapDrawable -> bitmap?.takeIf { !it.isRecycled }
-    else -> runCatching {
-        val w = intrinsicWidth.coerceAtLeast(1)
-        val h = intrinsicHeight.coerceAtLeast(1)
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        setBounds(0, 0, w, h)
-        draw(Canvas(out))
-        out
-    }.getOrNull()
+/** 硬件位图（API 26+ 的 HARDWARE config）不能进软件 Canvas，复制成 ARGB_8888 软件位图 */
+private fun Bitmap.toSoftwareBitmap(): Bitmap? {
+    if (isRecycled) return null
+    if (config != Bitmap.Config.HARDWARE) return this
+    return runCatching { copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
 }

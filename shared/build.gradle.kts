@@ -103,10 +103,13 @@ kotlin {
             // 包名仍是 androidx.navigation.*（JB fork 保持 androidx 包名）⇒ 迁移后的 import 与 Android 侧同形。
             implementation("org.jetbrains.androidx.navigation:navigation-compose:2.9.0")
         }
-        // P1-4a：AppImage 迁入 commonMain 后取图走 PlatformRemoteImage，Android 侧实现用 Coil 2
-        // （与 :app 同一套栈、同一版本 2.7.0，不新增版本轴；桌面侧才是 coil3）。
+        // P2-3：Android 侧也走 Coil 3（与 desktopMain 同一套栈、同一版本 3.2.0），
+        // 全工程静态图只剩一份实现（AppImage → PlatformRemoteImage）。
+        // 🔴 coil-gif 3.2.0 只有 Android aar（Maven Central 无 jvm variant），桌面 GIF 仍走 Skia。
         androidMain.dependencies {
-            implementation("io.coil-kt:coil-compose:2.7.0")
+            implementation("io.coil-kt.coil3:coil-compose:3.2.0")
+            implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
+            implementation("io.coil-kt.coil3:coil-gif:3.2.0")
             // P1-4c：Android 侧导航实现（版本与 :app 逐字一致 2.9.8，由 compose-bom 添的同一轴解析）。
             implementation("androidx.navigation:navigation-compose:2.9.8")
             // P1-4c：平台侧 BackHandler / 运行时权限 launcher（AndroidGigiPlatform、MainActivity）。

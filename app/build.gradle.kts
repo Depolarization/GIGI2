@@ -137,10 +137,14 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    // V10-D: 卡面图鉴的卡面资源含 GIF（官方卡面动图），coil-compose 不含 GIF 解码器，
-    // 缺失时 AppImage 的 AsyncImagePainter 走 State.Error，卡面显示为加载失败占位图。
-    implementation("io.coil-kt:coil-gif:2.7.0")
+    // P2-3：图片栈升级到 Coil 3（KMP），与 :shared 桌面侧同一套栈、同一版本轴 3.2.0。
+    // 🔴 coil-compose / coil-network-okhttp / coil-gif 三件必须同版本：coil3 的解码器与
+    //    fetcher 按 ImageLoader 的 components 装配，混版会在运行期 NoSuchMethod。
+    implementation("io.coil-kt.coil3:coil-compose:3.2.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
+    // V10-D → P2-3：卡面图鉴含官方 GIF 卡面；coil3 的 GifDecoder 必须在 ImageLoader 里显式注册
+    // （GigiApp 实现 SingletonImageLoader.Factory）。
+    implementation("io.coil-kt.coil3:coil-gif:3.2.0")
     implementation("com.google.zxing:core:3.5.3")
     // V9-A: Theme.Material3.* 主题 parent 由 Material Components 库提供
     implementation("com.google.android.material:material:1.12.0")
