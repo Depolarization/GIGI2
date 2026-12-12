@@ -12,6 +12,7 @@ import com.gigi.tcg.shared.generated.query_title
 import com.gigi.tcg.shared.generated.query_uid_hint
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -23,7 +24,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import com.gigi.tcg.ui.components.desktopKeyHandling
 
 @Composable
 fun PlayerQueryDialog(onSubmit: (String) -> Unit, onClose: () -> Unit) {
@@ -55,6 +58,17 @@ fun PlayerQueryDialog(onSubmit: (String) -> Unit, onClose: () -> Unit) {
                         text = it.filter(Char::isDigit).take(9)
                         error = ""
                     },
+                    // P2-7：桌面硬件 Enter = 查询（与 IME「完成」同一入口）、Esc = 取消关闭；
+                    // 手机上 desktopKeyHandling 直接返回原 Modifier，IME 行为不变
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .desktopKeyHandling(
+                            onSubmit = { submit() },
+                            onClear = {
+                                error = ""
+                                onClose()
+                            },
+                        ),
                     label = { Text(stringResource(Res.string.query_uid_hint)) },
                     singleLine = true,
                     isError = error.isNotEmpty(),

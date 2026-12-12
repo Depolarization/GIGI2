@@ -8,7 +8,14 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.gigi.tcg.platform.installDesktopPlatform
 import java.awt.Dimension
+import java.awt.EventQueue
 import java.awt.GraphicsEnvironment
+import java.awt.Toolkit
+import java.awt.Window as AwtWindow
+import java.nio.file.Files
+import java.nio.file.Paths
+import javax.swing.JOptionPane
+import kotlin.system.exitProcess
 
 // P1-4c：桌面入口只负责窗口装配；壳根（AppGate + GigiNavHost + DesktopGigiContainer）
 // 在 :shared 的 desktopMain（com.gigi.tcg.desktop.DesktopAppRoot）——与 Android 同一份页面。
@@ -18,33 +25,147 @@ import java.awt.GraphicsEnvironment
 //    roundToInt() 后**直接当 AWT 单位**喂 setSize，「dp」与 AWT 单位 1:1、与密度无关。
 //    ⇒ 裁剪 = state 尺寸 ≤ 工作区单位数；maximumWindowBounds 与 frame 同一坐标空间可直接比较。
 //    系数 0.9 一次覆盖「窗框 insets + 任务栏」；必须在 rememberWindowState 之前算好（改后会被 show 打回）。
-private const val DEFAULT_WIDTH_DP = 1280
-private const val DEFAULT_HEIGHT_DP = 800
+//
+// P2-7 新增：单实例（先抢 mutex 再进 Compose）、关窗确认 + 等在写任务、两个无窗口探针。
+// 真窗视觉（125/150/200% DPI、深色切换手感）按「勿操作主屏」留 P3 干净机。
 
-private fun clampedDefaultSize(): DpSize {
-    return try {
-        val ge = GraphicsEnvironment.getLocalGraphicsEnvironment()
-        val bounds = ge.maximumWindowBounds
-        DpSize(
-            minOf(DEFAULT_WIDTH_DP.dp, (bounds.width * 0.9f).dp),
-            minOf(DEFAULT_HEIGHT_DP.dp, (bounds.height * 0.9f).dp),
-        )
-    } catch (_: Throwable) {
-        DpSize(DEFAULT_WIDTH_DP.dp, DEFAULT_HEIGHT_DP.dp) // headless/异常环境按原样开
-    }
+/** 持有 mutex 到进程结束；shutdown hook 负责 CloseHandle */
+private var heldMutex: InstanceMutex? = null
+
+private fun defaultWindowSize(): DpSize {
+    val bounds = runCatching {
+        GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    }.getOrNull()
+    val size = clampWindowSize(bounds?.width ?: 0, bounds?.height ?: 0)
+    return DpSize(size.width.dp, size.height.dp)
 }
 
 fun main(args: Array<String>) {
+    // 探针分支：完全不建窗、不碰用户数据目录
+    when {
+        "--ui-probe" in args -> exitProcess(runUiProbe(args))
+        "--instance-probe" in args -> exitProcess(runInstanceProbe(args))
+    }
+
+    // 🔴 单实例判定必须在 application{} 之前：第二个进程连 Compose 都不该进
+    when (val result = DesktopSingleInstance().acquire()) {
+        is SingleInstanceResult.Secondary -> {
+            println("[GIGI] 已有实例在运行，已尝试聚焦原窗（focused=${result.focused}），本进程退出")
+            return
+        }
+        is SingleInstanceResult.Primary -> {
+            heldMutex = result.mutex
+            Runtime.getRuntime().addShutdownHook(Thread { runCatching { heldMutex?.close() } })
+        }
+    }
+
     installDesktopPlatform()
     application {
+        var closing = false
+        val windowRef = arrayOfNulls<AwtWindow>(1)
         Window(
-            onCloseRequest = ::exitApplication,
-            state = rememberWindowState(size = clampedDefaultSize()),
-            title = "GIGI",
+            onCloseRequest = close@{
+                if (closing) return@close
+                closing = true
+                // 确认框必须在 EDT（Swing 弹窗），等待写盘放后台线程 —— 否则关窗那几秒界面冻住
+                Thread({
+                    val approved = confirmAndDrainClose(
+                        registry = DesktopWork,
+                        confirm = { labels -> askExitOnEdt(labels) },
+                        timeoutMs = CLOSE_DRAIN_TIMEOUT_MS,
+                        onApproved = {
+                            // 禁用窗口 = 视觉上「正在关闭」，也避免用户再点到导出按钮
+                            windowRef[0]?.let { w ->
+                                if (EventQueue.isDispatchThread()) w.isEnabled = false
+                                else EventQueue.invokeLater { w.isEnabled = false }
+                            }
+                        },
+                    )
+                    if (approved) {
+                        EventQueue.invokeLater { exitApplication() }
+                    } else {
+                        closing = false
+                    }
+                }, "gigi-close").apply { isDaemon = true }.start()
+            },
+            state = rememberWindowState(size = defaultWindowSize()),
+            title = GIGI_WINDOW_TITLE,
         ) {
             // 桌面 WindowState 无 min/max ⇒ 最小尺寸落到 AWT 窗口（CMP 1.8.2 语义：裸 dp 整数值直接当 AWT 单位）。
-            window.minimumSize = Dimension(960, 640)
+            window.minimumSize = Dimension(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
+            windowRef[0] = window
             DesktopAppRoot(remember { DesktopAppContainer() })
+        }
+    }
+}
+
+/** 有导出/下载在跑时问一句；Yes 才关窗。必须在 EDT 调用。 */
+private fun askExitOnEdt(labels: List<String>): Boolean {
+    var answer = JOptionPane.NO_OPTION
+    fun ask() {
+        answer = JOptionPane.showConfirmDialog(
+            null,
+            "有导出/下载正在进行：\n${labels.joinToString("、")}\n\n退出会取消未完成的部分，确定退出？",
+            GIGI_WINDOW_TITLE,
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.WARNING_MESSAGE,
+        )
+    }
+    if (EventQueue.isDispatchThread()) ask() else EventQueue.invokeAndWait { ask() }
+    return answer == JOptionPane.YES_OPTION
+}
+
+// ---------------------------------------------------------------- 探针（不建窗）
+
+/** `--ui-probe [--out=<path>]`：打印 DPI / 工作区 / 算出的默认窗口尺寸，写日志文件后退出 0 */
+private fun runUiProbe(args: Array<String>): Int {
+    val ge = runCatching { GraphicsEnvironment.getLocalGraphicsEnvironment() }.getOrNull()
+    val bounds = runCatching { ge?.maximumWindowBounds }.getOrNull()
+    val screen = runCatching { Toolkit.getDefaultToolkit().screenSize }.getOrNull()
+    val size = clampWindowSize(bounds?.width ?: 0, bounds?.height ?: 0)
+    val lines = listOf(
+        "[GIGI] ui-probe (P2-7): no window is created, size math only",
+        "java.version            = ${System.getProperty("java.version")}",
+        "os.name                 = ${System.getProperty("os.name")}",
+        "headless                = ${GraphicsEnvironment.isHeadless()}",
+        "maximumWindowBounds     = ${bounds?.width ?: -1}x${bounds?.height ?: -1}",
+        "screenResolution        = ${screen?.width ?: -1}x${screen?.height ?: -1}",
+        "sun.java2d.uiScale      = ${System.getProperty("sun.java2d.uiScale") ?: "<auto>"}",
+        "scaleX/scaleY           = ${ge?.defaultScreenDevice?.defaultConfiguration?.defaultTransform?.let { "%.3f/%.3f".format(it.scaleX, it.scaleY) } ?: "<n/a>"}",
+        "clampWindowSize.default = ${size.width}x${size.height}",
+        "minimumSize             = ${MIN_WINDOW_WIDTH}x${MIN_WINDOW_HEIGHT}",
+        "clampedWithinWorkArea   = ${bounds == null || (size.width <= bounds.width && size.height <= bounds.height)}",
+    )
+    val text = lines.joinToString(System.lineSeparator())
+    println(text)
+    val out = args.firstOrNull { it.startsWith("--out=") }?.substringAfter('=')
+        ?.let { Paths.get(it) }
+        ?: Paths.get(System.getProperty("user.dir")).resolve(".task/evidence/P2-7/ui-probe.log")
+    runCatching {
+        out.parent?.let { Files.createDirectories(it) }
+        Files.writeString(out, text + System.lineSeparator())
+        println("written: ${out.toAbsolutePath()}")
+    }.onFailure { println("write probe log failed: ${it.message}") }
+    return 0
+}
+
+/**
+ * `--instance-probe [--hold=5000]`：首进程持锁并睡 holdMs 后退出 0；
+ * 期间第二个进程应当拿到「已存在」⇒ 退出码 17（不再开窗）。
+ */
+private fun runInstanceProbe(args: Array<String>): Int {
+    val holdMs = args.firstOrNull { it.startsWith("--hold=") }?.substringAfter('=')?.toLongOrNull() ?: 5_000L
+    return when (val result = DesktopSingleInstance().acquire()) {
+        is SingleInstanceResult.Secondary -> {
+            println("[instance-probe] secondary focused=${result.focused} ⇒ exit $INSTANCE_PROBE_SECONDARY_EXIT_CODE")
+            INSTANCE_PROBE_SECONDARY_EXIT_CODE
+        }
+        is SingleInstanceResult.Primary -> {
+            println("[instance-probe] primary held, sleeping ${holdMs}ms")
+            runCatching { Thread.sleep(holdMs) }
+            runCatching { result.mutex?.close() }
+            println("[instance-probe] primary releasing ⇒ exit 0")
+            0
         }
     }
 }

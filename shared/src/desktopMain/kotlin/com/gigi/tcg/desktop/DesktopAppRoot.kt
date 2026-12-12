@@ -6,11 +6,11 @@
 package com.gigi.tcg.desktop
 
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -28,6 +28,8 @@ import com.gigi.tcg.ui.login.factory
 import com.gigi.tcg.ui.platform.DesktopGigiPlatform
 import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.ui.screens.cardstats.LocalStatsExporter
+import com.gigi.tcg.ui.theme.GigiTheme
+import kotlinx.coroutines.delay
 
 /**
  * 桌面根：容器 → CompositionLocal（LocalContainer / LocalPlatform / 导出插槽）→ 与 Android 同一份 AppGate。
@@ -46,7 +48,16 @@ fun DesktopAppRoot(appContainer: DesktopAppContainer) {
     val container = remember { DesktopGigiContainer(appContainer) }
     val platform = remember { DesktopGigiPlatform() }
 
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    // P2-7：跟 Windows「选择默认应用模式」实时走（注册表 AppsUseLightTheme），2s 轮询即切换即变色。
+    // 导出图不读这里：渲染器用固定色板，深浅只影响屏幕外壳。
+    val dark by produceState(initialValue = DesktopSystemTheme.isDark()) {
+        while (true) {
+            value = DesktopSystemTheme.isDark()
+            delay(DesktopSystemTheme.POLL_INTERVAL_MS)
+        }
+    }
+
+    GigiTheme(darkTheme = dark) {
         CompositionLocalProvider(
             LocalContainer provides container,
             LocalPlatform provides platform,

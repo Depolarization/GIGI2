@@ -28,6 +28,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import com.gigi.tcg.AppConfig
 import com.gigi.tcg.data.cache.DesktopAtomicFile
+import com.gigi.tcg.desktop.DesktopWork
 import com.gigi.tcg.domain.GcgCard
 import com.gigi.tcg.domain.GcgSummary
 import com.gigi.tcg.export.stats.SkiaTextMeasurer
@@ -83,9 +84,13 @@ class StatsPngExporter(
     fun save(title: String, pngBytes: ByteArray): StatsSaveResult {
         val defaultName = StatsExportFileNames.defaultFileName(title, now())
         val target = chooseTarget(defaultName, dialogTitle) ?: return StatsSaveResult.Cancelled
+        // P2-7：写盘期间登记为活跃任务，关窗确认框据此提示「有导出正在进行」
+        // （原子写不可中途取消：这里只是让关窗等待它写完，不登记 cancel）
         return try {
-            DesktopAtomicFile.writeBytes(target, pngBytes)
-            StatsSaveResult.Saved(target)
+            DesktopWork.begin(title).use {
+                DesktopAtomicFile.writeBytes(target, pngBytes)
+                StatsSaveResult.Saved(target)
+            }
         } catch (t: Throwable) {
             StatsSaveResult.Failed(t.message ?: t::class.simpleName ?: "未知错误")
         }

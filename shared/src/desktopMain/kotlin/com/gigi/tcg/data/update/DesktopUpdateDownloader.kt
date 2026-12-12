@@ -15,6 +15,7 @@
 package com.gigi.tcg.data.update
 
 import com.gigi.tcg.data.github.UpdateUrlPolicy
+import com.gigi.tcg.desktop.DesktopWork
 import com.gigi.tcg.di.UpdateDownloaderPort
 import com.gigi.tcg.platform.DesktopReveal
 import com.gigi.tcg.platform.GigiLog
@@ -27,8 +28,10 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,6 +113,10 @@ class DesktopUpdateDownloader(
         versionName: String?,
         expectedSha256: String?,
     ): UpdateDownloadResult = withContext(Dispatchers.IO) {
+        // P2-7：整段下载登记为活跃任务。关窗确认后 cancelAll() 取消本协程，下面的
+        // CancellationException 分支会删掉 .part —— 用户不会在 Downloads 里看到一个半成品。
+        val job = coroutineContext[Job]
+        DesktopWork.begin("更新包下载", cancel = { job?.cancel() }).use {
         val dir = albumDir()
         val expected = expectedSha256?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         if (expected == null) {
@@ -151,6 +158,7 @@ class DesktopUpdateDownloader(
         val message = "更新包下载失败：${errors.joinToString("；").ifEmpty { "没有可用候选" }}"
         GigiLog.e(TAG, message)
         UpdateDownloadResult.Failed(message)
+        }
     }
 
     /** 下载目录：`<downloadsRoot>/GIGI`，建不出来就回落 downloadsRoot */

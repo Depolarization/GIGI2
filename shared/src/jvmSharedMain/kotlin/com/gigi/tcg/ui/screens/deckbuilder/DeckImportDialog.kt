@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.gigi.tcg.ui.components.desktopKeyHandling
 
 /**
  * [onConfirm] 只在输入去空白后恰好 68 字符时才会被调用（[normalizeShareCode]）。
@@ -97,7 +98,11 @@ internal fun DeckImportDialog(
                     attempted = false
                     onTextChange()
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // P2-7：桌面硬件 Enter = 导入（与 IME「完成」同一 submit 入口）、Esc = 关闭；
+                    // 手机不挂该修饰符，IME 行为逐字不变
+                    .desktopKeyHandling(onSubmit = { submit() }, onClear = onDismiss),
                 // 占位符写清长度要求，输入后由支持文本承担同一件事，两者不会同时出现
                 placeholder = { Text(hint) },
                 singleLine = true,

@@ -41,6 +41,8 @@ fun CompactSearchField(
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    /** P2-7：桌面上按硬件 Enter 的语义（不传 = 只把焦点交还给页面）；Android 不受影响 */
+    onSubmit: (() -> Unit)? = null,
 ) {
     val shape = CircleShape
     Row(
@@ -62,7 +64,10 @@ fun CompactSearchField(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.weight(1f),
+            // P2-7：桌面加硬件 Enter（提交）/ Esc（清空并离开输入框）；手机上本修饰符原样返回
+            modifier = Modifier
+                .weight(1f)
+                .desktopKeyHandling(onSubmit = onSubmit, onClear = { onValueChange("") }),
             singleLine = true,
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
