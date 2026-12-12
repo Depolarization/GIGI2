@@ -73,17 +73,18 @@ $env:GRADLE_USER_HOME="C:\Users\<你>\.gradle"
 | app-image（ZIP 的源目录，不入库） | `desktop/build/compose/binaries/main/app/GIGI/` |
 | 图标子集 | `desktop/build/iconSubset/material-icons-extended-subset.jar` |
 
-`:desktop:verifyGreenZip` 五道闸，任一道红都**不要发版**：
+`:desktop:verifyGreenZip` 六道闸，任一道红都**不要发版**：
 
 | 闸 | 断言什么 | 失败意味着 |
 | --- | --- | --- |
 | 体积 | ZIP ≤ 90 × 1024 × 1024 B（并打印最大的几个 jar） | 包体失控（多为误把完整 material-icons 打进去） |
 | 图标子集 | 子集 < 2MB 且类数 > 0；ZIP 内恰好一个图标 jar，且大小等于子集 | 子集没生成 / 同名替换漏了（`GIGI.cfg` classpath 会找不到类） |
+| 随包许可 | ZIP 顶层有非空 `LICENSE`、`NOTICE`，且 `README.txt` 仍提到这两个名字 | 随包 README 的许可承诺与包内容脱节（用户找不到许可证） |
 | exe 图标 | `gigi.ico` 的 PNG 载荷原样出现在 `GIGI.exe` 里 | jpackage 忽略了 `iconFile`，exe 会是默认图标 |
 | 无桩绑定 | `app/*.jar` 与 ZIP 里没有 `commonstubs` / `jvmstubs` | 把 Google 版 lifecycle/navigation 的桩打进了包（同包同名遮蔽真实现） |
 | 运行时模块 | `app/*.jar` 引用的 JDK 模块都在 `runtime/release` 的 MODULES 里 | jlink 精简运行时缺模块 ⇒ 用户侧 `NoClassDefFoundError` |
 
-当前基线（1.0.5）：ZIP 69,265,439 B、图标子集 57,315 B / 18 类、MODULES 9 个（含 `java.instrument`）。
+当前基线（1.0.5，P3-6 重打包后）：ZIP 69,270,549 B、图标子集 57,315 B / 18 类、随包 `LICENSE` 11,357 B + `NOTICE` 972 B、MODULES 9 个（含 `java.instrument`）；测试 1260 个（app 534 + shared 726），0 失败。
 
 ---
 
@@ -151,7 +152,7 @@ python scripts/generate_update_manifest.py --assets-dir .manifest --tag v1.0.5 `
     "downloadUrl": "https://github.com/<owner>/<repo>/releases/download/v1.0.5/app-release.apk",
     "publishedAt": "2026-12-12T10:00:00Z",
     "sha256": "<APK 的 64 位小写 hex>",
-    "size": 4403017,
+    "size": 4403121,
     "platforms": {
       "android": { "…": "与顶层同值" },
       "windows": {
@@ -161,7 +162,7 @@ python scripts/generate_update_manifest.py --assets-dir .manifest --tag v1.0.5 `
         "downloadUrl": "https://github.com/<owner>/<repo>/releases/download/v1.0.5/GIGI-1.0.5-windows-x64.zip",
         "publishedAt": "2026-12-12T10:00:00Z",
         "sha256": "<ZIP 的 64 位小写 hex>",
-        "size": 69265439
+        "size": 69270549
       }
     }
   }
@@ -183,7 +184,7 @@ python scripts/generate_update_manifest.py --assets-dir .manifest --tag v1.0.5 `
 在一台**没装过 GIGI、PATH 里没有 Java** 的干净 Windows 10/11 x64 上：
 
 - [ ] `%APPDATA%\GIGI` 不存在（空账户）
-- [ ] 解压 ZIP，目录名是 `GIGI-<version>-windows-x64`，里面能看到 `GIGI.exe` / `app\` / `runtime\`
+- [ ] 解压 ZIP，目录名是 `GIGI-<version>-windows-x64`，里面能看到 `GIGI.exe` / `app\` / `runtime\` / `LICENSE` / `NOTICE` / `README.txt`
 - [ ] 双击 `GIGI.exe` 正常启动（无「缺少 JDK / 缺少 DLL」报错）；首次有 SmartScreen 提示
 - [ ] 扫码登录成功；重启程序免扫码
 - [ ] 五个 tab 都能进：首页 / 排行榜 / 图鉴 / 卡牌统计 / 我的

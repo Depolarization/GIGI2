@@ -393,22 +393,22 @@
     <string name="about_data_bullet_credential">登入憑證僅儲存在本機加密儲存區，不會上傳至任何伺服器。</string>
     <string name="about_data_bullet_qr">掃碼 QR Code 由米哈游通行證簽發，確認後即依目前選擇的伺服器自動完成憑證交換。</string>
     <string name="about_section_thanks">原理與致謝</string>
-    <string name="about_thanks_intro">"本專案最早借助七聖賽事官網查詢對手資訊，思路參考 "</string>
+    <string name="about_thanks_intro">本專案最早借助七聖賽事官網查詢對手資訊，思路參考 </string>
     <string name="about_thanks_link">B 站影片</string>
     <string name="about_thanks_period">。</string>
     <string name="about_thanks_body">專案基於米遊社公開介面與官方賽事資料建構。感謝所有提供公開資料與介面研究資料的社群貢獻者。</string>
     <string name="about_section_feedback">回饋</string>
-    <string name="about_feedback_hint">"若在使用中遇到任何異常錯誤，歡迎到 "</string>
+    <string name="about_feedback_hint">若在使用中遇到任何異常錯誤，歡迎到 </string>
     <string name="about_feedback_tail">回饋。</string>
     <string name="about_section_version">版本</string>
     <string name="about_version">版本 %1$s</string>
 
     <!-- 关于页：排版 glue -->
-    <string name="about_bullet">"• "</string>
-    <string name="about_label_separator">"："</string>
+    <string name="about_bullet">• </string>
+    <string name="about_label_separator">：</string>
     <string name="about_version_line">版本 %1$s（%2$d）</string>
-    <string name="about_bullet_repo">"原始碼倉庫："</string>
-    <string name="about_bullet_license">"開源協議："</string>
+    <string name="about_bullet_repo">原始碼倉庫：</string>
+    <string name="about_bullet_license">開源協議：</string>
     <string name="about_bullet_license_value">Apache License 2.0</string>
     <string name="about_link_bilibili_home">B 站主頁</string>
 

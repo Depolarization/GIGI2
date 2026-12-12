@@ -395,22 +395,22 @@
     <string name="about_data_bullet_credential">登录凭据仅保存在本机加密存储区，不会上传至任何服务器。</string>
     <string name="about_data_bullet_qr">扫码二维码由米哈游通行证签发，确认后即按当前所选服务器自动完成凭据交换。</string>
     <string name="about_section_thanks">原理与致谢</string>
-    <string name="about_thanks_intro">"本项目最早借助七圣赛事官网查询对手信息，思路参考 "</string>
+    <string name="about_thanks_intro">本项目最早借助七圣赛事官网查询对手信息，思路参考 </string>
     <string name="about_thanks_link">B 站视频</string>
     <string name="about_thanks_period">。</string>
     <string name="about_thanks_body">项目基于米游社公开接口与官方赛事数据构建。感谢所有提供公开数据与接口研究资料的社区贡献者。</string>
     <string name="about_section_feedback">反馈</string>
-    <string name="about_feedback_hint">"若在使用中遇到任何异常错误，欢迎到 "</string>
+    <string name="about_feedback_hint">若在使用中遇到任何异常错误，欢迎到 </string>
     <string name="about_feedback_tail">反馈。</string>
     <string name="about_section_version">版本</string>
     <string name="about_version">版本 %1$s</string>
 
     <!-- 关于页：排版 glue（全角标点/项目符号不能留给代码拼） -->
-    <string name="about_bullet">"• "</string>
-    <string name="about_label_separator">"："</string>
+    <string name="about_bullet">• </string>
+    <string name="about_label_separator">：</string>
     <string name="about_version_line">版本 %1$s（%2$d）</string>
-    <string name="about_bullet_repo">"源码仓库："</string>
-    <string name="about_bullet_license">"开源协议："</string>
+    <string name="about_bullet_repo">源码仓库：</string>
+    <string name="about_bullet_license">开源协议：</string>
     <string name="about_bullet_license_value">Apache License 2.0</string>
     <string name="about_link_bilibili_home">B 站主页</string>
 

@@ -280,7 +280,7 @@
     <string name="stats_detail_expand">Show Details</string>
     <string name="stats_detail_collapse">Hide Details</string>
     <string name="stats_action_detail">Action Card Details</string>
-    <string name="stats_ratio">" (share %1$s)"</string>
+    <string name="stats_ratio"> (share %1$s)</string>
     <string name="stats_footprint">Collection</string>
     <string name="stats_player_level">Player Level</string>
     <string name="stats_char_collected">Character Cards Collected</string>
@@ -395,22 +395,22 @@
     <string name="about_data_bullet_credential">Credentials are stored only in the encrypted storage on this device and are never uploaded to any server.</string>
     <string name="about_data_bullet_qr">The QR code is issued by the HoYoverse Pass; once you confirm, the credential exchange runs automatically on the server you selected.</string>
     <string name="about_section_thanks">How It Works &amp; Credits</string>
-    <string name="about_thanks_intro">"The earliest idea of looking up opponents through the official tournament site came from this "</string>
+    <string name="about_thanks_intro">The earliest idea of looking up opponents through the official tournament site came from this </string>
     <string name="about_thanks_link">Bilibili video</string>
     <string name="about_thanks_period">.</string>
     <string name="about_thanks_body">Built on public HoYoLAB APIs and official tournament data. Thanks to every community contributor who shared public data and API research.</string>
     <string name="about_section_feedback">Feedback</string>
-    <string name="about_feedback_hint">"If you run into any errors while using the app, feel free to report them on my "</string>
-    <string name="about_feedback_tail">". "</string>
+    <string name="about_feedback_hint">If you run into any errors while using the app, feel free to report them on my </string>
+    <string name="about_feedback_tail">. </string>
     <string name="about_section_version">Version</string>
     <string name="about_version">Version %1$s</string>
 
     <!-- About page: layout glue -->
-    <string name="about_bullet">"- "</string>
-    <string name="about_label_separator">": "</string>
+    <string name="about_bullet">- </string>
+    <string name="about_label_separator">: </string>
     <string name="about_version_line">Version %1$s (%2$d)</string>
-    <string name="about_bullet_repo">"Source repository: "</string>
-    <string name="about_bullet_license">"License: "</string>
+    <string name="about_bullet_repo">Source repository: </string>
+    <string name="about_bullet_license">License: </string>
     <string name="about_bullet_license_value">Apache License 2.0</string>
     <string name="about_link_bilibili_home">Bilibili profile</string>
 

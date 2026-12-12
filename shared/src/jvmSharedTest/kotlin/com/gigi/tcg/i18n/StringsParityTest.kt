@@ -57,6 +57,22 @@ class StringsParityTest {
     private fun placeholders(text: String): Set<String> =
         placeholder.findAll(text).map { it.value }.toSet()
 
+    /**
+     * P3-6-A：AAPT 归一化。
+     *
+     * Android 的 aapt/aapt2 会把字符串值最外层的一对双引号**剥掉**（引号只用来保护首尾空格），
+     * 而 Compose Resources 是**原样读取**、不剥引号 —— 所以同一份 `"• "` 在 Android 上显示
+     * `• `，在桌面端会显示 `"• "`（带引号）。修复方向是 shared 侧只写裸值，app 侧继续保留
+     * 引号（AAPT 需要它来保空格）。因此这里比较前先把 app 值按 AAPT 的口径归一化，
+     * 再与 shared 逐字对比。
+     */
+    private fun aaptNormalize(text: String): String =
+        if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
+            text.substring(1, text.length - 1)
+        } else {
+            text
+        }
+
     @Test
     fun `三语 key 集合完全一致`() {
         val sets = localeDirs.associateWith { parse(sharedFile(it)).keys }
@@ -82,9 +98,12 @@ class StringsParityTest {
             val missing = app.keys - shared.keys
             assertTrue("[$locale] shared 缺失 app 的 key：$missing", missing.isEmpty())
 
-            val mismatched = app.filter { (key, value) -> shared[key] != value }.keys
+            val mismatched = app
+                .mapValues { (_, value) -> aaptNormalize(value) }
+                .filter { (key, value) -> shared[key] != value }
+                .keys
             assertTrue(
-                "[$locale] 文本与 app 不一致的 key（逐字比对失败）：$mismatched",
+                "[$locale] 文本与 app 不一致的 key（AAPT 归一化后逐字比对失败）：$mismatched",
                 mismatched.isEmpty(),
             )
             // P1-4b：不再硬编码 app 键数（V76 删过 1 个键就把 468 写死的断言打红）。

@@ -121,7 +121,7 @@ export GIGI_KEY_PASSWORD=...
 # 单元测试
 ./gradlew testDebugUnitTest
 
-# Windows 绿色 ZIP + 打包回归闸（体积 ≤90MB / 图标子集 / exe 图标 / 无桩 / 运行时模块）
+# Windows 绿色 ZIP + 打包回归闸（体积 ≤90MB / 图标子集 / 随包 LICENSE+NOTICE / exe 图标 / 无桩 / 运行时模块）
 ./gradlew :desktop:packageGreenZip
 ./gradlew :desktop:verifyGreenZip
 # 产物：desktop/build/greenZip/GIGI-<version>-windows-x64.zip
@@ -171,4 +171,5 @@ app/src/main/res/values{,-en,-zh-rTW}/strings.xml
 
 ## 许可
 
-MIT（仓库内 `LICENSE`）。
+Apache License 2.0（仓库内 `LICENSE`；第三方版权与免责声明见 `NOTICE`）。Windows 绿色包会把这两份文件
+一并放在解压后的顶层目录。

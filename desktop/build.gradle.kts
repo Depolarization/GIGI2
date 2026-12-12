@@ -264,6 +264,14 @@ tasks.register<Zip>("packageGreenZip") {
         into(greenDirName)
         rename { "README.txt" }
     }
+    // P3-6-B：随包 README 写着「见随包 LICENSE / NOTICE」，就必须真的在顶层放这两个文件
+    //（runtime/legal 里只有 JDK 自己的许可，不是本项目的）。放顶层目录，与 README.txt 同级。
+    from(rootProject.file("LICENSE")) {
+        into(greenDirName)
+    }
+    from(rootProject.file("NOTICE")) {
+        into(greenDirName)
+    }
     doLast {
         val zip = archiveFile.get().asFile
         val size = zip.length()
@@ -282,7 +290,7 @@ tasks.register<Zip>("packageGreenZip") {
 // ============ P3-1 回归闸：一次跑完 体积 / 图标子集 / 图标资源 / 两个 Python 闸 ============
 val verifyGreenZip = tasks.register("verifyGreenZip") {
     group = "distribution"
-    description = "对绿色 ZIP 产物做回归校验（stub 绑定 / 运行时模块 / 图标子集 / 体积 / exe 图标）"
+    description = "对绿色 ZIP 产物做回归校验（stub 绑定 / 运行时模块 / 图标子集 / 体积 / exe 图标 / 随包 LICENSE+NOTICE）"
     dependsOn("packageGreenZip")
     // 配置期就把这些东西抓出来：doLast 里不碰 project（Gradle 9 会去掉该访问）
     val providerFactory = providers
@@ -318,7 +326,26 @@ val verifyGreenZip = tasks.register("verifyGreenZip") {
             if (stray.size != 1) throw GradleException("ZIP 内应恰好一个图标 jar，实际=${stray}")
         }
 
-        // ③ exe 图标：ICO 里 256px 那条的 PNG 字节必须原样出现在 GIGI.exe 里（RT_ICON 是原样嵌入）
+        // ③ 随包许可：README.txt 承诺「见随包 LICENSE / NOTICE」⇒ 顶层必须真有且非空
+        val readmeEntry = "$greenDirName/README.txt"
+        val legal = listOf("LICENSE", "NOTICE").map { name ->
+            val entry = ZipFile(zip).use { zf -> zf.getEntry("$greenDirName/$name") }
+                ?: throw GradleException("ZIP 顶层缺少 $name（随包 README 承诺了它）：期望 $greenDirName/$name")
+            if (entry.size <= 0L) throw GradleException("ZIP 里 $greenDirName/$name 是空文件")
+            entry
+        }
+        println("[legal] " + legal.joinToString { "${it.name.substringAfterLast('/')}=${it.size} B" })
+        val readmeText = ZipFile(zip).use { zf ->
+            val entry = zf.getEntry(readmeEntry) ?: throw GradleException("ZIP 顶层缺少 README.txt：$readmeEntry")
+            zf.getInputStream(entry).use { it.readBytes().toString(Charsets.UTF_8) }
+        }
+        listOf("LICENSE", "NOTICE").forEach { name ->
+            if (!readmeText.contains(name)) {
+                throw GradleException("README.txt 里不再提 $name：许可承诺与随包文件脱节了")
+            }
+        }
+
+        // ④ exe 图标：ICO 里 256px 那条的 PNG 字节必须原样出现在 GIGI.exe 里（RT_ICON 是原样嵌入）
         val ico = icoFile
         if (!ico.isFile) throw GradleException("找不到图标：$ico（跑 scripts/make_icon.py）")
         val icoBytes = ico.readBytes()
@@ -333,7 +360,7 @@ val verifyGreenZip = tasks.register("verifyGreenZip") {
             throw GradleException("GIGI.exe 里找不到图标的 PNG 载荷：jpackage 可能忽略了 iconFile")
         }
 
-        // ④ 两个 Python 回归闸（python 优先，退 py -3，都没有直接 fail）
+        // ⑤ 两个 Python 回归闸（python 优先，退 py -3，都没有直接 fail）
         val python = listOf(listOf("python"), listOf("py", "-3")).firstOrNull { candidate ->
             runCatching {
                 providerFactory.exec {
