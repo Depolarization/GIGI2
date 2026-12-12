@@ -450,7 +450,6 @@
     <string name="deckbuilder_clear">Clear</string>
     <string name="deckbuilder_clear_confirm">Clear all selected cards?</string>
     <string name="deckbuilder_cleared">Cleared</string>
-    <string name="deckbuilder_empty_deck">No cards yet. Pick from the pool below, or import a share code.</string>
     <string name="deckbuilder_unknown_card">Unknown card</string>
     <string name="deckbuilder_cards_unavailable">Card details failed to load; some card images may be missing</string>
     <string name="cd_deckbuilder_empty_slot">Empty slot</string>

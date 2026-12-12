@@ -1,6 +1,6 @@
 // V68 四条入口链路的回归锁（纯 JVM，工程无 Robolectric）：
 // A 统计列表整行可点 → 卡牌详情；B 玩家弹窗角色胶囊可点 → 卡牌详情；
-// C 组牌器本次启动首开跑 shimmer、之后不再跑；D 组牌器进详情首次技能页、之后按本次启动最后停留页。
+// C 组牌器卡池与卡牌图鉴共用同一套卡面加载动画（shimmer + crossfade）；D 组牌器进详情首次技能页、之后按本次启动最后停留页。
 // 源码闸门统一跑在剥掉注释的源码上（注释里提到符号不算数）。
 package com.gigi.tcg.ui.navigation
 
@@ -132,22 +132,23 @@ class CardDetailEntryGateTest {
     }
 
     @Test
-    fun `pool shimmer runs only for the first open of this process`() {
+    fun `pool cards use the same image animation as the card wiki list`() {
         val pool = code("ui/screens/deckbuilder/DeckPool.kt")
-        assertTrue("首开判据来自进程内 warm 标记", pool.contains("val shimmerCards = !DeckPoolImageWarmup.warm"))
-        assertTrue("图片就位后才开始计时", pool.contains("if (shimmerCards && !state.poolLoading)"))
-        assertTrue(pool.contains("delay(POOL_IMAGE_SHIMMER_MS)"))
-        assertTrue(pool.contains("DeckPoolImageWarmup.markWarm()"))
-        assertTrue("当前 Tab 的网格才跑动画", pool.contains("cardShimmer = shimmerCards && showingRoles"))
-        assertTrue(pool.contains("cardShimmer = shimmerCards && !showingRoles"))
-        assertEquals(
-            "两层淡出快照不许跑动画（否则首开两屏动画叠加）",
-            2,
-            Regex("cardShimmer = false").findAll(pool).count(),
-        )
+        assertFalse("卡池不再保留首开专用 shimmer 开关", pool.contains("DeckPoolImageWarmup"))
+        assertFalse("卡池不再按 Tab 传 shimmer 开关", pool.contains("cardShimmer"))
+        assertFalse("卡池不再关闭卡面 crossfade", pool.contains("animateImage = false"))
 
-        val warmup = code("ui/screens/deckbuilder/DeckPoolImageWarmup.kt")
-        assertTrue("进程内、不落盘", !warmup.contains("SharedPreferences") && !warmup.contains("DataStore"))
+        val tiles = code("ui/screens/deckbuilder/DeckBuilderTiles.kt")
+        assertTrue("卡面统一走 AppImage", tiles.contains("AppImage("))
+        assertFalse("卡面不再暴露单独的加载动画开关", tiles.contains("animateImage"))
+        assertFalse("卡面不再把 shimmer 作为参数透传", tiles.contains("shimmer = shimmer"))
+    }
+
+    @Test
+    fun `empty action section has no placeholder text`() {
+        val drawer = code("ui/screens/deckbuilder/DeckDrawer.kt")
+        assertFalse(drawer.contains("deckbuilder_empty_deck"))
+        assertFalse(drawer.contains("还没有牌"))
     }
 
     @Test

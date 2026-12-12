@@ -201,14 +201,7 @@ internal fun DeckDrawer(
                 )
             }
             DeckSectionTitle(stringResource(R.string.card_type_action))
-            if (tiles.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.deckbuilder_empty_deck),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = DRAWER_ROW_PADDING, vertical = 4.dp),
-                )
-            } else if (actionLayout == DeckActionLayout.Merged) {
+            if (actionLayout == DeckActionLayout.Merged) {
                 ActionStackGrid(
                     stacks = stacks,
                     cards = state.cards,

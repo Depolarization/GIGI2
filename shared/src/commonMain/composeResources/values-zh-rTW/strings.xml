@@ -448,7 +448,6 @@
     <string name="deckbuilder_clear">清空</string>
     <string name="deckbuilder_clear_confirm">是否清空所有已選牌？</string>
     <string name="deckbuilder_cleared">已清空</string>
-    <string name="deckbuilder_empty_deck">還沒有牌，從下方卡池點選，或匯入分享碼。</string>
     <string name="deckbuilder_unknown_card">未知卡牌</string>
     <string name="deckbuilder_cards_unavailable">卡牌資料載入失敗，部分牌面可能缺失</string>
     <string name="cd_deckbuilder_empty_slot">空位</string>

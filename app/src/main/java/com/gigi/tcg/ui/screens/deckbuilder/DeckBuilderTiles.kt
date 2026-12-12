@@ -39,6 +39,7 @@ private val SLOT_STROKE = 1.dp
  * 一张牌的卡面。[badgeText] 是左上角角标（卡池 = `n/max`，抽屉 = `×n`；null 不画）。
  * [onClick] 为 null 表示卡面不可点；[onLongClick] 与 [onClick] 可以只给一个。
  * [enabled] = false 时点击 / 长按都不触发（导入 / 产出在途时锁住卡池）。
+ * 卡面统一走 [AppImage] 的默认 shimmer + crossfade，与卡牌图鉴列表同一套加载动画。
  * 资料缺失（[DeckCard.name] 为 null）时盖一层「未知卡牌」：缩略图为空会让 AppImage 画破图占位，对玩家没有信息量。
  */
 @Composable
@@ -50,8 +51,6 @@ internal fun DeckCardFace(
     onLongClick: (() -> Unit)? = null,
     onCountClick: (() -> Unit)? = null,
     enabled: Boolean = true,
-    animateImage: Boolean = true,
-    shimmer: Boolean = true,
 ) {
     // clip 在 clickable 之前：点击水波纹才会被圆角裁掉（反过来会溢出成直角）
     val base = modifier
@@ -76,8 +75,6 @@ internal fun DeckCardFace(
             contentDescription = card.name,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit,
-            crossfade = animateImage,
-            shimmer = shimmer,
         )
         if (card.name == null) {
             Box(

@@ -349,14 +349,6 @@ internal fun DeckPool(
         actionEntries(actionGroups, duplicatedCardIds(actionGroups.flatMap { it.cards }))
     }
     val showingRoles = state.poolTab == PoolTab.Roles
-    // 本次启动首次打开卡池：卡面还没进内存，先跑图鉴同款 shimmer；1.5s 或加载结束后收掉
-    val shimmerCards = !DeckPoolImageWarmup.warm
-    LaunchedEffect(shimmerCards, state.poolLoading) {
-        if (shimmerCards && !state.poolLoading) {
-            delay(POOL_IMAGE_SHIMMER_MS)
-            DeckPoolImageWarmup.markWarm()
-        }
-    }
     val currentCount = if (showingRoles) roles.size else actions.size
     val query = if (showingRoles) state.roleQuery else state.actionQuery
     val hasActiveFilter = if (showingRoles) state.hasRoleFilter else state.hasActionFilter
@@ -504,7 +496,6 @@ internal fun DeckPool(
                             onOpenCard = onOpenCard,
                             state = roleGridState,
                             animateItems = !roleFx.bulk,
-                            cardShimmer = shimmerCards && showingRoles,
                             readOnly = readOnly,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -524,7 +515,6 @@ internal fun DeckPool(
                             onOpenCard = onOpenCard,
                             state = actionGridState,
                             animateItems = !actionFx.bulk,
-                            cardShimmer = shimmerCards && !showingRoles,
                             readOnly = readOnly,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -549,7 +539,6 @@ internal fun DeckPool(
                                 onOpenCard = {},
                                 state = frozen,
                                 animateItems = false,
-                                cardShimmer = false,
                                 readOnly = readOnly,
                                 userScrollEnabled = false,
                                 modifier = Modifier
@@ -575,7 +564,6 @@ internal fun DeckPool(
                                 onOpenCard = {},
                                 state = frozen,
                                 animateItems = false,
-                                cardShimmer = false,
                                 readOnly = readOnly,
                                 userScrollEnabled = false,
                                 modifier = Modifier
@@ -679,8 +667,6 @@ private fun RolePoolGrid(
     state: LazyGridState,
     /** false = 排序换页中，逐卡动画全关（此时整块在淡出/淡入，逐卡再动就是三层叠加） */
     animateItems: Boolean,
-    /** 本次启动首次打开卡池时为 true：未加载的卡面跑 shimmer（同图鉴页） */
-    cardShimmer: Boolean,
     readOnly: Boolean,
     modifier: Modifier = Modifier,
     userScrollEnabled: Boolean = true,
@@ -716,7 +702,6 @@ private fun RolePoolGrid(
                         onClick = if (readOnly) { { onOpenCard(card) } } else { { onCycleRole(card.id) } },
                         onLongClick = wikiId(card)?.let { { onOpenCard(card) } },
                         modifier = if (animateItems) poolCardMotion() else Modifier,
-                        shimmer = cardShimmer,
                     )
                 }
             }
@@ -737,8 +722,6 @@ private fun ActionPoolGrid(
     state: LazyGridState,
     /** false = 排序换页中，逐卡动画全关 */
     animateItems: Boolean,
-    /** 本次启动首次打开卡池时为 true：未加载的卡面跑 shimmer（同图鉴页） */
-    cardShimmer: Boolean,
     readOnly: Boolean,
     modifier: Modifier = Modifier,
     userScrollEnabled: Boolean = true,
@@ -775,7 +758,6 @@ private fun ActionPoolGrid(
                         onClick = if (readOnly) { { onOpenCard(card) } } else { { onCycleAction(card) } },
                         onLongClick = wikiId(card)?.let { { onOpenCard(card) } },
                         modifier = if (animateItems) poolCardMotion() else Modifier,
-                        shimmer = cardShimmer,
                     )
                 }
             }
@@ -840,6 +822,7 @@ private fun sortLabel(sort: DeckSort): String = when (sort) {
 /**
  * 一格卡池卡面：卡图 + 牌名 + 张数角标（`n/max`）；[dimmed] 只是视觉变淡（仍可点，由 ViewModel 给提示）。
  * 长按回调只在给了 [onLongClick] 时挂上（行动牌才有详情入口）。
+ * 卡面动画不在这里做开关：统一走 DeckCardFace → AppImage 的默认 shimmer + crossfade，与卡牌图鉴一致。
  */
 @Composable
 private fun PoolCard(
@@ -851,8 +834,6 @@ private fun PoolCard(
     modifier: Modifier = Modifier,
     badgeText: String? = null,
     onLongClick: (() -> Unit)? = null,
-    /** 本次启动首次打开卡池时才跑 shimmer；之后静态占位（省一屏几十条无限动画） */
-    shimmer: Boolean = false,
 ) {
     Column(modifier = modifier.alpha(if (dimmed) 0.45f else 1f)) {
         Box {
@@ -865,9 +846,6 @@ private fun PoolCard(
                 onClick = onClick,
                 onLongClick = onLongClick,
                 enabled = enabled,
-                animateImage = false,
-                // 首开用图鉴同款 shimmer；热了以后静态底色，避免一屏几十条无限动画
-                shimmer = shimmer,
             )
             if (selected) {
                 Box(
