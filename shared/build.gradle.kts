@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -117,7 +118,6 @@ kotlin {
 android {
     namespace = "com.gigi.tcg.shared"
     compileSdk = 36
-
     defaultConfig {
         minSdk = 24
     }
@@ -138,6 +138,45 @@ android {
 tasks.withType<JavaCompile>().configureEach {
     sourceCompatibility = "17"
     targetCompatibility = "17"
+}
+
+// ===== P1-5：版本号单一源 → 生成 VersionConfig =====
+// 唯一手写源是仓库根 version.properties（:app 的 BuildConfig、:desktop 的 packageVersion 同读它）。
+// 这里生成 com.gigi.tcg.generated.VersionConfig，AppConfig.VERSION_NAME/CODE 转发它 ⇒ :shared 运行时
+// 拿到的版本与安卓安装包版本不可能分叉。只挂 jvmSharedMain（AppConfig 所在层，平台源集据其 dependsOn 可见）。
+val rootVersionProps = Properties().also { props ->
+    rootProject.file("version.properties").inputStream().use { input -> props.load(input) }
+}
+val generatedVersionName = rootVersionProps.getProperty("version.name").trim()
+val generatedVersionCode = rootVersionProps.getProperty("version.code").trim().toInt()
+
+val generateVersionConfig by tasks.registering {
+    group = "build"
+    description = "从 version.properties 生成 com.gigi.tcg.generated.VersionConfig"
+    val outDir = layout.buildDirectory.dir("generated/version/kotlin")
+    inputs.property("versionName", generatedVersionName)
+    inputs.property("versionCode", generatedVersionCode)
+    outputs.dir(outDir)
+    doLast {
+        val file = outDir.get().asFile.resolve("com/gigi/tcg/generated/VersionConfig.kt")
+        file.parentFile.mkdirs()
+        file.writeText(
+            buildString {
+                appendLine("// 由 :shared 构建从仓库根 version.properties 生成 —— 不要手改。")
+                appendLine("package com.gigi.tcg.generated")
+                appendLine()
+                appendLine("object VersionConfig {")
+                appendLine("    const val NAME: String = \"$generatedVersionName\"")
+                appendLine("    const val CODE: Int = $generatedVersionCode")
+                appendLine("}")
+            },
+        )
+    }
+}
+
+kotlin.sourceSets.getByName("jvmSharedMain").kotlin.srcDir(generateVersionConfig)
+tasks.matching { it.name.startsWith("compile") && it.name.contains("Kotlin") }.configureEach {
+    dependsOn(generateVersionConfig)
 }
 
 // 把 Res 类的生成包钉死为 com.gigi.tcg.shared.generated —— 未来 :app 与 :shared UI

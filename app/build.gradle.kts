@@ -1,3 +1,4 @@
+import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -33,6 +34,15 @@ if (needsReleaseSigning && (gigiStorePassword.isNullOrEmpty() || gigiKeyPassword
     )
 }
 
+// P1-5：版本号唯一手写源 = 仓库根 `version.properties`（AppConfig 也从它生成，见 :shared）。
+// 🔴 不要再在这里写死 versionName/versionCode：AppConfigVersionGateTest 会断言
+//    AppConfig.VERSION_NAME/CODE == BuildConfig.VERSION_NAME/CODE。
+val rootVersionProps = Properties().also { props ->
+    rootProject.file("version.properties").inputStream().use { input -> props.load(input) }
+}
+val rootVersionName = rootVersionProps.getProperty("version.name").trim()
+val rootVersionCode = rootVersionProps.getProperty("version.code").trim().toInt()
+
 android {
     namespace = "com.gigi.tcg"
     compileSdk = 36
@@ -41,8 +51,8 @@ android {
         applicationId = "com.gigi.tcg"
         minSdk = 24
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = rootVersionCode
+        versionName = rootVersionName
         // T11 取证用：instrumentation 注入凭据（仅 debug/androidTest 路径，不触业务逻辑）
         testInstrumentationRunner = "com.gigi.tcg.debug.DebugCredentialInjector"
 

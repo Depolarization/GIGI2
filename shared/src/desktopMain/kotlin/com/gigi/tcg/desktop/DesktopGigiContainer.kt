@@ -20,8 +20,10 @@ import com.gigi.tcg.data.auth.AuthManager
 import com.gigi.tcg.data.auth.CredentialIndex
 import com.gigi.tcg.data.auth.CredentialVault
 import com.gigi.tcg.data.auth.StoredAccount
+import com.gigi.tcg.data.cache.DesktopAnnouncementReadStore
 import com.gigi.tcg.data.cache.DesktopCardsquareDiskCache
 import com.gigi.tcg.data.cache.DesktopDeckDraftStore
+import com.gigi.tcg.data.cache.DesktopUiPrefsStore
 import com.gigi.tcg.data.cache.DesktopWikiDiskCache
 import com.gigi.tcg.data.github.Announcement
 import com.gigi.tcg.data.github.UpdateCheckResult
@@ -47,6 +49,7 @@ import com.gigi.tcg.di.UpdateCheckPort
 import com.gigi.tcg.di.UpdateDownloaderPort
 import com.gigi.tcg.di.planAccountRefresh
 import com.gigi.tcg.domain.CardDetailCache
+import com.gigi.tcg.platform.DesktopBugReport
 import com.gigi.tcg.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -176,16 +179,8 @@ class DesktopGigiContainer(private val desktop: DesktopAppContainer) : GigiConta
 
     override val updateDownloader: UpdateDownloaderPort? = null
 
-    override val uiPrefs: UiPrefsPort = object : UiPrefsPort {
-        /** P2 待接：桌面偏好只存进程内存（重启不保留），落盘实现见 P2 */
-        private val map = mutableMapOf<String, String>()
-
-        override fun get(key: String): String? = map[key]
-
-        override fun put(key: String, value: String) {
-            map[key] = value
-        }
-    }
+    /** 组牌器布局等 UI 偏好：真身落 %APPDATA%\GIGI\ui_prefs.properties（原子写，键名同 Android） */
+    override val uiPrefs: UiPrefsPort = DesktopUiPrefsStore(dataDir)
 
     override val qrAlbum: QrAlbumPort = object : QrAlbumPort {
         /** P2 待接：二维码落相册在桌面没有对应概念（null = 无从删除，UI 只提示已复制/截图） */
@@ -214,19 +209,17 @@ class DesktopGigiContainer(private val desktop: DesktopAppContainer) : GigiConta
         override suspend fun announcementsForCurrentVersion(): List<Announcement> = emptyList()
     }
 
-    override val bugReport: BugReportPort = object : BugReportPort {
-        /** P2 待接：桌面暂不收集设备信息，只给一个带标题的 GitHub Issue 入口 */
-        override fun buildIssueUrl(summary: String): String =
-            "https://github.com/gigi-tcg/gigi/issues/new?title=" +
-                java.net.URLEncoder.encode(summary, "UTF-8")
+    /**
+     * Bug 报告：真身带设备快照（版本 / OS / JVM / 屏幕 / 数据目录 / 日志末 80 行），
+     * 敏感值（当前激活 uid）交给报告层全文抹除；字段与红线见 DesktopBugReport。
+     */
+    override val bugReport: BugReportPort = DesktopBugReport(
+        dataDir = dataDir,
+        versionName = appVersionName,
+        versionCode = appVersionCode,
+        sensitiveValues = { listOfNotNull(runCatching { desktop.store.activeUid() }.getOrNull()) },
+    )
 
-        override fun buildCopyableReport(): String =
-            "GIGI ${appVersionName} (${appVersionCode}) / desktop / ${System.getProperty("os.name")}"
-    }
-
-    override val announcementReads: AnnouncementReadStore = object : AnnouncementReadStore {
-        override fun readIds(): Set<String> = emptySet()
-
-        override fun markRead(id: String) = Unit
-    }
+    /** 公告已读：真身落 %APPDATA%\GIGI\announcement_reads.txt（每行一个 id，去重，上限 200） */
+    override val announcementReads: AnnouncementReadStore = DesktopAnnouncementReadStore(dataDir)
 }

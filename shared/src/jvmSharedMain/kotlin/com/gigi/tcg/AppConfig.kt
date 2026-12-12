@@ -1,5 +1,7 @@
 package com.gigi.tcg
 
+import com.gigi.tcg.generated.VersionConfig
+
 /**
  * 构建期配置的共享副本（域名 / 版本号）。
  *
@@ -20,7 +22,10 @@ object AppConfig {
     const val GITHUB_REPO: String = "Depolarization/GIGI2"
     const val CARDSQUARE_BASE_URL: String = "https://api-takumi.mihoyo.com/event/cardsquare/"
 
-    // V76 已把 :app 升到 1.0.5 / 6（dd3aaf9+e60f9df），此处同步；P1-5 再把两处收敛成单一版本源。
-    const val VERSION_NAME: String = "1.0.5"
-    const val VERSION_CODE: Int = 6
+    // P1-5：版本号收敛为**单一源** —— 仓库根 version.properties 由 :shared 构建生成
+    // com.gigi.tcg.generated.VersionConfig（:app 的 BuildConfig 和 :desktop 的 packageVersion
+    // 读同一份文件）。此处只转发，禁止再手写数字。
+    // AppConfigVersionGateTest（:app）断言 AppConfig == BuildConfig，防生成链失效。
+    const val VERSION_NAME: String = VersionConfig.NAME
+    const val VERSION_CODE: Int = VersionConfig.CODE
 }

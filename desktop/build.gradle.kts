@@ -1,3 +1,4 @@
+import java.util.Properties
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
@@ -20,8 +21,12 @@ dependencies {
     runtimeOnly("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.8.1")
 }
 
-// 🔴 绿色 ZIP 打包：版本号 = 交付物目录名/包体元数据来源（仅桌面构建派生值，不改 Android 版本）。
-val gigiVersionName = "1.0.4"
+// P1-5：版本号唯一手写源 = 仓库根 `version.properties`（与 :app 的 defaultConfig、:shared 生成的
+// VersionConfig 同一份值）。绿色 ZIP 目录名与 jpackage packageVersion 都读它，禁止再手写。
+val rootVersionProps = Properties().also { props ->
+    rootProject.file("version.properties").inputStream().use { input -> props.load(input) }
+}
+val gigiVersionName = rootVersionProps.getProperty("version.name").trim()
 
 // org.jetbrains.compose 自带 `run` 任务，故不额外套 Gradle 的 application 插件（否则 run 重名冲突）
 compose.desktop {
