@@ -77,11 +77,12 @@ sealed interface StatsSaveResult {
 class StatsPngExporter(
     private val chooseTarget: (defaultName: String, title: String) -> Path?,
     private val now: () -> LocalDateTime = { LocalDateTime.now() },
+    private val dialogTitle: String = SAVE_DIALOG_TITLE,
 ) {
 
     fun save(title: String, pngBytes: ByteArray): StatsSaveResult {
         val defaultName = StatsExportFileNames.defaultFileName(title, now())
-        val target = chooseTarget(defaultName, SAVE_DIALOG_TITLE) ?: return StatsSaveResult.Cancelled
+        val target = chooseTarget(defaultName, dialogTitle) ?: return StatsSaveResult.Cancelled
         return try {
             DesktopAtomicFile.writeBytes(target, pngBytes)
             StatsSaveResult.Saved(target)
@@ -92,6 +93,9 @@ class StatsPngExporter(
 
     companion object {
         const val SAVE_DIALOG_TITLE = "保存统计长图"
+
+        /** 卡组图保存对话框标题（P2-2 复用同一落盘器） */
+        const val DECK_SAVE_DIALOG_TITLE = "保存卡组图"
     }
 }
 

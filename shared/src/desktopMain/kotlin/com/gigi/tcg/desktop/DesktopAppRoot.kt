@@ -18,11 +18,9 @@ import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.gigi.tcg.di.LocalContainer
-import com.gigi.tcg.ui.export.DeckExportFeedback
-import com.gigi.tcg.ui.export.DeckExportRequest
+import com.gigi.tcg.ui.export.DesktopDeckExporter
 import com.gigi.tcg.ui.export.DesktopStatsExporter
 import com.gigi.tcg.ui.export.LocalDeckExporter
-import com.gigi.tcg.ui.export.rememberDesktopDeckExporter
 import com.gigi.tcg.ui.login.AppGate
 import com.gigi.tcg.ui.login.GateViewModel
 import com.gigi.tcg.ui.login.factory
@@ -51,9 +49,7 @@ fun DesktopAppRoot(appContainer: DesktopAppContainer) {
         CompositionLocalProvider(
             LocalContainer provides container,
             LocalPlatform provides platform,
-            LocalDeckExporter provides { request: DeckExportRequest, onResult: DeckExportFeedback ->
-                rememberDesktopDeckExporter(request, onResult)
-            },
+            LocalDeckExporter provides DesktopDeckExporter,
             LocalStatsExporter provides DesktopStatsExporter,
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
