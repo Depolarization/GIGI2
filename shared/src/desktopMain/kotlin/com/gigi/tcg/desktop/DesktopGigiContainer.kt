@@ -8,8 +8,9 @@
 //   deckDraftStore= DesktopDeckDraftStore(%APPDATA%\GIGI)
 //   会话/账户态   = 凭据库（DPAPI）+ planAccountRefresh，与 Android 同一套兜底
 //
-// 仍然「P2 待接」的只剩**更新检查/下载**两条（返回明确空实现：不假成功，关于页回落浏览器）。
-// P2-4 起图片保存（卡面/卡背/技能图标）与二维码落盘已是真身（DesktopImageSaver）。
+// P2-4：图片保存（卡面/卡背/技能图标）与二维码落盘真身（DesktopImageSaver）。
+// P2-5：更新检查（UpdateChecker.check("windows")）与 Windows ZIP 下载（DesktopUpdateDownloader）
+//       接真 —— P1-4c 遗留的两处 P2 桩已全部删除。
 
 package com.gigi.tcg.desktop
 
@@ -25,13 +26,17 @@ import com.gigi.tcg.data.cache.DesktopDeckDraftStore
 import com.gigi.tcg.data.cache.DesktopUiPrefsStore
 import com.gigi.tcg.data.cache.DesktopWikiDiskCache
 import com.gigi.tcg.data.github.Announcement
+import com.gigi.tcg.data.github.UPDATE_PLATFORM_WINDOWS
 import com.gigi.tcg.data.github.UpdateCheckResult
+import com.gigi.tcg.data.github.UpdateChecker
 import com.gigi.tcg.data.repo.CardsquareRepository
 import com.gigi.tcg.data.repo.ContainerSessionRefresher
 import com.gigi.tcg.data.repo.GigiRepository
 import com.gigi.tcg.data.repo.MihoyoCardsquareTransport
 import com.gigi.tcg.data.repo.MihoyoClientEnvelopeTransport
 import com.gigi.tcg.data.repo.SessionRefresher
+import com.gigi.tcg.data.update.DesktopUpdateDownloader
+import com.gigi.tcg.data.update.defaultDownloadsRoot
 import com.gigi.tcg.di.AccountRefreshPlan
 import com.gigi.tcg.di.AnnouncementReadStore
 import com.gigi.tcg.di.BugReportPort
@@ -49,6 +54,7 @@ import com.gigi.tcg.di.UpdateDownloaderPort
 import com.gigi.tcg.di.planAccountRefresh
 import com.gigi.tcg.domain.CardDetailCache
 import com.gigi.tcg.platform.DesktopBugReport
+import com.gigi.tcg.platform.DesktopReveal
 import com.gigi.tcg.platform.Platform
 import com.gigi.tcg.ui.platform.DesktopImageSaver
 import com.gigi.tcg.ui.platform.awtChooseImageTarget
@@ -58,9 +64,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
-
-/** P2 待接的桌面系统集成口径（只用于文案/诊断，不再当异常抛） */
-internal const val DESKTOP_P2_PENDING = "P2 待接"
 
 class DesktopGigiContainer(private val desktop: DesktopAppContainer) : GigiContainer {
 
@@ -181,7 +184,11 @@ class DesktopGigiContainer(private val desktop: DesktopAppContainer) : GigiConta
 
     override val imageSaver: ImageSaverPort = imageSaverImpl
 
-    override val updateDownloader: UpdateDownloaderPort? = null
+    override val updateDownloader: UpdateDownloaderPort = DesktopUpdateDownloader(
+        http = desktop.http,
+        downloadsRoot = defaultDownloadsRoot(),
+        reveal = DesktopReveal::select,
+    )
 
     /** 组牌器布局等 UI 偏好：真身落 %APPDATA%\GIGI\ui_prefs.properties（原子写，键名同 Android） */
     override val uiPrefs: UiPrefsPort = DesktopUiPrefsStore(dataDir)
@@ -189,18 +196,22 @@ class DesktopGigiContainer(private val desktop: DesktopAppContainer) : GigiConta
     /** 二维码落盘（P2-4）：不弹对话框，直接落 ~/Pictures/GIGI/二维码/扫码登录_yyyy-MM-dd.png */
     override val qrAlbum: QrAlbumPort = imageSaverImpl
 
-    override val updateCheck: UpdateCheckPort = object : UpdateCheckPort {
-        /** P2 待接：桌面的更新通道尚未接（GitHub 拉取 + 镜像择优在 app 数据层）⇒ 一律「已是最新」 */
-        override suspend fun check(): UpdateCheckResult = UpdateCheckResult(
-            hasUpdate = false,
-            latestVersionName = null,
-            latestVersionCode = null,
-            releaseNotes = null,
-            downloadUrl = null,
-            source = "desktop-$DESKTOP_P2_PENDING",
-        )
+    /**
+     * 更新检查（P2-5 真身）：同一套 UpdateChecker，只在取数时带 `windows` 平台分区。
+     * 公告沿用同一个 checker（版本区间过滤口径与本机版本名一致）。
+     */
+    private val updateChecker = UpdateChecker(
+        http = desktop.http,
+        json = desktop.json,
+        currentVersionName = Platform.env.versionName,
+        currentVersionCode = Platform.env.versionCode,
+    )
 
-        override suspend fun announcementsForCurrentVersion(): List<Announcement> = emptyList()
+    override val updateCheck: UpdateCheckPort = object : UpdateCheckPort {
+        override suspend fun check(): UpdateCheckResult = updateChecker.check(UPDATE_PLATFORM_WINDOWS)
+
+        override suspend fun announcementsForCurrentVersion(): List<Announcement> =
+            updateChecker.announcementsForCurrentVersion()
     }
 
     /**

@@ -1,0 +1,20 @@
+{
+  "versionName": "1.0.4",
+  "versionCode": 5,
+  "body": "1.0.4 更新内容（Android，顶层旧口径）",
+  "downloadUrl": "https://github.com/Depolarization/GIGI2/releases/download/v1.0.4/app-release.apk",
+  "publishedAt": "2026-11-18T13:34:33Z",
+  "sha256": "303393b999ce0ea75ccee487783fe827a8f6df4daf70276f1ddf038ad30831df",
+  "size": 4006504,
+  "platforms": {
+    "windows": {
+      "versionName": "1.0.5",
+      "versionCode": 6,
+      "body": "Windows 版 1.0.5\n\n- 统计长图 Skia 重写\n- 卡组图导出\n- 自动更新（ZIP 下载 + SHA-256 校验）",
+      "downloadUrl": "https://github.com/Depolarization/GIGI2/releases/download/v1.0.5/GIGI-1.0.5-windows.zip",
+      "publishedAt": "2026-12-20T10:00:00Z",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "size": 73400320
+    }
+  }
+}

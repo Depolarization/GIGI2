@@ -4,8 +4,10 @@
 // 否则 https://github.com.evil.com 或 https://github.com@evil.com 会骗过字符串判断。
 //
 // V52 起允许下载走公共镜像（国内直连 GitHub 实测 16KB/s，4MB 包要 4 分钟），
-// 但镜像只能承载 **GitHub Release 的 .apk 路径**，且必须有清单 sha256 在下载完成后校验：
+// 但镜像只能承载 **GitHub Release 的 .apk / .zip 资产路径**，且必须有清单 sha256 在下载完成后校验：
 // 镜像能改的只有传输通道，内容正确性由 sha256 兜底。
+//
+// P2-5：放行 Windows 包（`.zip`）。判据仍是「GitHub Release 资产 + 扩展名」，不给镜像开放整域。
 
 package com.gigi.tcg.data.github
 
@@ -28,9 +30,12 @@ object UpdateUrlPolicy {
     /** 允许承载 GitHub Release 资产的下载镜像（顺序即候选优先级） */
     private val MIRROR_HOSTS = listOf("ghfast.top", "gh-proxy.com")
 
-    /** `/owner/repo/releases/download/<tag>/<file>.apk`：只认这类路径，不给镜像开放整域 */
-    private val GITHUB_RELEASE_APK = Regex(
-        "^/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/releases/download/.+\\.apk$",
+    /**
+     * `/owner/repo/releases/download/<tag>/<file>.apk|.zip`：只认这类路径，不给镜像开放整域。
+     * Android 走 apk、Windows 走 zip（P2-5）。
+     */
+    private val GITHUB_RELEASE_ASSET = Regex(
+        "^/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/releases/download/.+\\.(apk|zip)$",
         RegexOption.IGNORE_CASE,
     )
 
@@ -41,7 +46,7 @@ object UpdateUrlPolicy {
         val url = text.toHttpUrlOrNull() ?: return false
         if (url.scheme != "https") return false
         if (url.host in TRUSTED_HOSTS) return true
-        return isMirroredGithubReleaseApk(text)
+        return isMirroredGithubReleaseAsset(text)
     }
 
     /**
@@ -55,20 +60,20 @@ object UpdateUrlPolicy {
         if (text.isEmpty()) return emptyList()
         if (!isTrustedDownloadUrl(text)) return listOf(text)
         if (sha256.isNullOrBlank()) return listOf(text)
-        if (!isGitHubReleaseApk(text)) return listOf(text)
+        if (!isGitHubReleaseAsset(text)) return listOf(text)
         return MIRROR_HOSTS.map { "https://$it/$text" } + text
     }
 
-    private fun isMirroredGithubReleaseApk(text: String): Boolean =
+    private fun isMirroredGithubReleaseAsset(text: String): Boolean =
         MIRROR_HOSTS.any { host ->
             text.startsWith("https://$host/") &&
-                isGitHubReleaseApk(text.removePrefix("https://$host/"))
+                isGitHubReleaseAsset(text.removePrefix("https://$host/"))
         }
 
-    private fun isGitHubReleaseApk(text: String): Boolean {
+    private fun isGitHubReleaseAsset(text: String): Boolean {
         val url = text.toHttpUrlOrNull() ?: return false
         return url.scheme == "https" &&
             url.host == "github.com" &&
-            GITHUB_RELEASE_APK.matches(url.encodedPath)
+            GITHUB_RELEASE_ASSET.matches(url.encodedPath)
     }
 }

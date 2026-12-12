@@ -8,6 +8,7 @@ import java.io.File
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -161,7 +162,7 @@ class UpdateSelectionTest {
     }
 
     // ===== 仓库内清单文件的契约 =====
-    // Gradle 单测工作目录是 app/，仓库根目录在上一级
+    // P2-5：本测试随数据层下沉 :shared（Gradle 工作目录是 shared/，仓库根同样在上一级）
 
     private val manifestJson = Json { ignoreUnknownKeys = true }
 
@@ -177,6 +178,11 @@ class UpdateSelectionTest {
         assertTrue("downloadUrl 必须过白名单", UpdateUrlPolicy.isTrustedDownloadUrl(info.downloadUrl))
         assertTrue("sha256 必须是 64 位十六进制", info.sha256?.matches(Regex("[0-9a-f]{64}")) == true)
         assertTrue("size 必须为正", (info.size ?: 0) > 0)
+        // P2-5：本轮**不往根清单填假 Windows 版本**（P3 发版时由 workflow 写入），
+        // 所以这里断言「桌面请求拿不到 windows 分区」= 严格失败而不是误报已是最新
+        assertNull("根清单不应有 windows 分区（P3 才发）", info.forPlatform(UPDATE_PLATFORM_WINDOWS))
+        // Android 旧路径（platform = null）逐字沿用顶层字段
+        assertEquals(info.versionName, info.forPlatform(null)?.versionName)
     }
 
     @Test

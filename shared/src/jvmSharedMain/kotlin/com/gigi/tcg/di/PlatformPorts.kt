@@ -71,7 +71,7 @@ interface QrAlbumPort {
     fun albumRelativePath(subDir: String): String
 }
 
-/** 更新检查（镜像优先、失败回落 GitHub API，判定逻辑留在 app 数据层） */
+/** 更新检查（镜像优先、失败回落 GitHub API；判定实现见 shared data/github/UpdateChecker） */
 interface UpdateCheckPort {
     suspend fun check(): UpdateCheckResult
 
@@ -92,17 +92,21 @@ interface AnnouncementReadStore {
 }
 
 /**
- * 更新包的「系统下载器」通道（P1-4c）。关于页要判断某个链接是不是可直下的 APK，
- * 以及把它交给系统下载器（通知栏进度、完成后可点安装）——两者都是 Android 概念，
- * 留在 app 实现；桌面端为 null ⇒ 对话框一律回落「用浏览器打开」这条路（行为闭环，不崩）。
+ * 更新包的「系统下载器」通道（P1-4c）。关于页要判断某个链接是不是可直下的**安装包/压缩包**，
+ * 以及把它交给本平台的下载通道——Android = DownloadManager（通知栏进度、完成后可点安装），
+ * 桌面 = DesktopUpdateDownloader（OkHttp 下载到 `~/Downloads/GIGI`，sha256 校验后资源管理器选中）。
+ *
+ * P2-5：`isDirectApk` → `isDirectAsset`。名字去平台化是因为桌面发的是 `.zip`；
+ * 各实现只认自己的后缀（Android = `.apk`，桌面 = `.zip`），语义不变。
  */
 interface UpdateDownloaderPort {
 
-    /** 是否「可直接交给系统下载器的文件直链」（判据只看 path 末段是否 .apk） */
-    fun isDirectApk(url: String): Boolean
+    /** 是否「可直接交给本平台下载通道的文件直链」（判据只看 path 末段后缀） */
+    fun isDirectAsset(url: String): Boolean
 
     /**
-     * 入队下载。@return 任务 id；**null 表示没交给系统下载器**，调用方必须回落浏览器。
+     * 入队下载。@return true = 下载真的启动了；**false 表示没启动**，调用方必须回落浏览器，
+     * 绝不能把 false 当成「已开始下载」而静默。
      */
     fun enqueue(candidates: List<String>, versionName: String?, expectedSha256: String?): Boolean
 }

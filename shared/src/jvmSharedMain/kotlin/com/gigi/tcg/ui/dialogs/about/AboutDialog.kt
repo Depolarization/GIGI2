@@ -127,7 +127,8 @@ private fun UpdateResultDialog(
         is UpdateState.Available -> {
             val info = state.info
             val unknown = stringResource(Res.string.common_unknown)
-            // P1-4c：系统下载器与权限都走平台口；桌面 updateDownloader == null ⇒ 一律回落浏览器
+            // P1-4c：系统下载器与权限都走平台口。P2-5：桌面 updateDownloader 已是真身
+            // （Windows ZIP → ~/Downloads/GIGI），不再是「一律回落浏览器」。
             val downloader = container.updateDownloader
             val requestStorage = LocalPlatform.current.rememberStoragePermissionRequest()
             val toast = LocalToast.current
@@ -177,8 +178,8 @@ private fun UpdateResultDialog(
                     TextButton(
                         onClick = {
                             when {
-                                // 只有「文件直链」才配走系统下载器；页面型 URL / 桌面端一律交给浏览器
-                                downloader == null || !downloader.isDirectApk(target) -> onOpenUrl(target)
+                                // 只有「文件直链」才配走本平台下载通道；页面型 URL 一律交给浏览器
+                                downloader == null || !downloader.isDirectAsset(target) -> onOpenUrl(target)
                                 // Q- 写公共 Download 目录要运行时权限：先申请，拿到再入队；被拒则回落浏览器
                                 else -> requestStorage { granted ->
                                     // 系统下载器不可用（被停用等）也不静默

@@ -23,14 +23,14 @@ class UpdateDownloadFallbackTest {
     @Test
     fun downloadUsesSystemDownloaderFirst() {
         assertTrue("应优先交给系统下载器", dialogSrc.contains("downloader?.enqueue("))
-        assertTrue("只有文件直链才走下载器", dialogSrc.contains("downloader.isDirectApk(target)"))
+        assertTrue("只有文件直链才走下载器", dialogSrc.contains("downloader.isDirectAsset(target)"))
     }
 
     @Test
     fun nonDirectOrUnavailableFallsBackToBrowser() {
         assertTrue(
             "非直链 / 无系统下载器回落浏览器",
-            dialogSrc.contains("downloader == null || !downloader.isDirectApk(target) -> onOpenUrl(target)"),
+            dialogSrc.contains("downloader == null || !downloader.isDirectAsset(target) -> onOpenUrl(target)"),
         )
         assertTrue("入队失败也要回落浏览器", dialogSrc.contains("if (!granted || !startSystemDownload()) onOpenUrl(target)"))
     }

@@ -246,11 +246,12 @@ class AppContainer(private val appContext: Context) : GigiContainer {
 
     /**
      * P1-4c：关于页「去下载」的系统下载器通道。只做纯转发——
-     * isDirectApk 是纯字符串判据，enqueue 的 DownloadManager/通知装配全留在 [UpdateDownloader]。
+     * isDirectAsset 是纯字符串判据（Android 只认 .apk），enqueue 的 DownloadManager/通知装配
+     * 全留在 [UpdateDownloader]。
      */
     override val updateDownloader: UpdateDownloaderPort = object : UpdateDownloaderPort {
 
-        override fun isDirectApk(url: String): Boolean = UpdateDownloader.isDirectApk(url)
+        override fun isDirectAsset(url: String): Boolean = UpdateDownloader.isDirectApk(url)
 
         override fun enqueue(
             candidates: List<String>,

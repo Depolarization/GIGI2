@@ -7,6 +7,8 @@
 //     不能「第一个成功就返回」：jsDelivr 对 @main 缓存最长 12h，可能成功但内容过期。
 //   · announcement.json —— 并行竞速，第一个成功即返回，其余请求取消。
 // 单个镜像不做重试：镜像挂了重试也不会活，只会拖慢首屏。
+//
+// P2-5：本文件从 :app 下沉 :shared（Android 与桌面共用；无 android.* 依赖，可直接搬）。
 
 package com.gigi.tcg.data.github
 
@@ -259,8 +261,8 @@ class GitHubApi(
         }
 
     companion object {
-        /** GitHub API 强制要求 User-Agent，缺失返回 403 */
-        const val USER_AGENT: String = "GIGI2-Android"
+        /** GitHub API 强制要求 User-Agent，缺失返回 403。P2-5 起平台中立（同一套代码服务 Android/桌面） */
+        const val USER_AGENT: String = "GIGI2"
         const val USER_AGENT_HEADER: String = "User-Agent"
         const val ACCEPT_HEADER: String = "Accept"
         const val API_ACCEPT: String = "application/vnd.github+json"
