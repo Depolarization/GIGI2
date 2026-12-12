@@ -470,13 +470,13 @@
    | 卡宽 dp | 114.7 | 132.0 | 113.6 | 133.3 | 153.3 | 153.0 | **155.4** | **152.7** | 152.5 |
 
    跨 840 断点时列数会从 7（手机算法 839dp）回落到 6（桌面算法 841dp），这是「宽窗优先保卡宽」的预期行为，卡片变大而非变小。
-6. **离屏证据**：`cardgrid-960/1280/1463/1920/2560.png`（真实 7:12 卡面 + 标题条 + 实测卡宽标注，生产同一条 `cardColumns`/`cardItemWidthDp`/缩容器链）、`cardback-1463/1920.png`（卡背口径 padding=16）、`dpi-1_0…2_0-{dark,light}.png` 十张。
+6. **离屏证据（几何示意，非真实界面）**：`cardgrid-960/1280/1463/1920/2560.png` 与 `cardback-1463/1920.png` 是 **7:12 等比例占位卡面**（编号色块 + 实测卡宽标注），只验证「列数 / 卡宽是否 ≤160dp / 缩容器是否居中」，与生产共用同一条 `cardColumns`/`cardItemWidthDp`/缩容器容器链，但**不代表真实卡图、真实卡牌文案与真实页面观感**；`dpi-1_0…2_0-{dark,light}.png` 十张同为**离屏布局示意**（Density × 深浅底色下版式不变），不是实机截图。真实渲染链路的证据只有导出图（见 §10.3）。
 7. **导出贴图**：`DeckImage.drawSlot` 改 center-crop（`centerCropSrcRect`），非 7:12 源图偏差 ≤1%（`DeckImageCropTest`）。
 8. **卡背补漏（收尾后追加）**：`MyCardBacksPage` 网格并入同一套上限算法，`CARDBACK_MAX_COLUMNS` 8 → **16**；`CardColumnsTest` 新增「卡背 1463/1920 档卡宽 ≤160、手机 328 仍 3 列」用例（并对旧口径 229dp 留了对照断言），`DesktopInteractionGateTest` 改断言卡背必须走 `cardColumns` + `maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP` + 缩容器。
 
 ### 10.3 S8 结论与限制（如实记录）
 
 - **离屏矩阵（已执行）**：窗口尺寸表（960×640→960×640、1280×720→1152×648、1463×866→1280×779、1920×1080→1280×800、2560×1440→1280×800、取不到→1280×800）；列数表见 §10.2；长图高度表（0 行 515px、1 行 565px、369 行 18965px、预算内 644 行占满 32715px，645 行抛含 `32760` 的可读错）。
-- **离屏渲染证据**：`stats-header-1080.png`（S1：真实 146/148、947/953、3979 场、56.2%，日期在徽章行下方）、`deck-export-1080.png`（S2：1080×1923 无品牌行）、五档宽卡面网格 + 五档 DPI × 深浅（S4/S8）。
-- **真窗项未执行**：本机单屏（工作区 1463×914 @175%），任何真窗冒烟都会改变前台窗口（实测 `foreground unchanged: False (1771448 -> 1053030)`），违反「不得操作主屏」红线；机器没有第二块屏，`SetWindowPos` 移到 x=3000 仍会被系统拉回可见区域并激活。**因此「真窗 5 DPI × 深浅 × 5 屏目视」「640 最小窗实机不溢出」「右键菜单/拖拽/hover/滚轮惯性手感」三项未做真窗验证**，只保留了离屏等价断言（布局/列数/高度/截图）与 Compose 层状态测试。这是本轮唯一未闭合项，需一块副屏或可独占的干净机才能补齐。
-- **回归状态（本轮最新一次）**：`:shared:desktopTest` 771 tests 全绿（含 `CardColumnsTest` 全量重算的期望值、`StatsHeaderDateNoOverlapTest` 真实字重用例、`P4MatrixTest`、`P4RenderEvidenceTest`）；`:app:assembleDebug` 通过；`:desktop:verifyGreenZip` → `verifyGreenZip: PASS`（无 commonstubs/jvmstubs、JDK 模块齐全），ZIP `GIGI-1.0.5-windows-x64.zip = 69,340,989 B`（预算 94,371,840 B）。
+- **离屏渲染证据**：`stats-header-1080.png`（S1：走真实长图导出链 `renderStatsImage`，真实 146/148、947/953、3979 场、56.2%，日期落在徽章行下方）、`deck-export-1080.png`（S2：同样走真实卡组图导出链，1080×1923 无品牌行）。网格类证据（`cardgrid-*`、`cardback-*`、`dpi-*`）是 **7:12 等比例占位卡面 + 离屏布局示意**，仅验证列数/卡宽/缩容器与 Density×深浅下的版式稳定性，**不代表真实卡图、真实文案与真实页面**。
+- **真窗项未执行**：本机单屏（工作区 1463×914 @175%），任何真窗冒烟都会改变前台窗口（实测 `foreground unchanged: False (1771448 -> 1053030)`），违反「不得操作主屏」红线；机器没有第二块屏，`SetWindowPos` 移到 x=3000 仍会被系统拉回可见区域并激活。**因此「真窗 5 DPI × 深浅 × 5 屏目视」「640 最小窗实机不溢出」「右键菜单/拖拽/hover/滚轮惯性手感」三项未做真窗验证**，只保留了离屏等价断言（布局/列数/高度/示意截图）与 Compose 层状态测试。这是本轮唯一未闭合项，需一块副屏或可独占的干净机才能补齐。
+- **回归状态（本轮最新一次）**：`:shared:desktopTest` 772 tests / 0 failures（含 `CardColumnsTest` 全量重算的期望值与卡背用例、`StatsHeaderDateNoOverlapTest` 真实字重用例、`P4MatrixTest`、`P4RenderEvidenceTest`）；`:app:assembleDebug` 通过；`:desktop:verifyGreenZip` → `verifyGreenZip: PASS`（无 commonstubs/jvmstubs、JDK 模块齐全），ZIP `GIGI-1.0.5-windows-x64.zip = 69,343,464 B`（预算 94,371,840 B）。
