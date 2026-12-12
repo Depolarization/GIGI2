@@ -1,7 +1,9 @@
 // S4：cardColumns / cardItemWidthDp 纯口径测试，只测数学，不碰 Compose。
 //
-// 覆盖验收单点名的档位：1200（8 列且卡宽 ≤160）、960 / 1280、极窄退 1 列、上限封顶；
-// 另给手机 360 / 412 两档算例，列数必须与改版前（adaptiveColumns 同式）等价。
+// 规则（方案 A，用户拍板）：
+//   · 可用宽 < 840dp（手机档，与导航 Rail 断点同值）⇒ 沿用原「按最小格宽塞最多列」的算法，Android 观感不变；
+//   · 可用宽 ≥ 840dp（桌面档）⇒ 按**卡宽上限 160dp** 求最少需要几列（ceil），宽窗到上限就增列，
+//     而不是把同样多的大卡挤小（反例：按 minItem 求列 + 抬高上限会得到 1463 下 13 列 × 105dp，比 8 列 × 160dp 更小）。
 package com.gigi.tcg.ui.layout
 
 import org.junit.Assert.assertEquals
@@ -10,33 +12,55 @@ import org.junit.Test
 
 class CardColumnsTest {
 
-    /** 图鉴口径：min=100、gap=8、maxCols=8，卡宽上限 [DESKTOP_CARD_MAX_WIDTH_DP] */
-    private fun wiki(W: Float) = cardColumns(W, 100f, DESKTOP_CARD_MAX_WIDTH_DP, 8f, 8)
+    /** 图鉴口径：min=100、gap=8、maxCols=16，卡宽上限 [DESKTOP_CARD_MAX_WIDTH_DP] */
+    private fun wiki(W: Float) = cardColumns(W, 100f, DESKTOP_CARD_MAX_WIDTH_DP, 8f, 16)
 
-    /** 角色池口径：min=62、gap=6、maxCols=10 */
-    private fun rolePool(W: Float) = cardColumns(W, 62f, DESKTOP_CARD_MAX_WIDTH_DP, 6f, 10)
+    /** 角色池口径：min=62、gap=6、maxCols=12 */
+    private fun rolePool(W: Float) = cardColumns(W, 62f, DESKTOP_CARD_MAX_WIDTH_DP, 6f, 12)
 
-    /** 行动池口径：min=50、gap=6、maxCols=10 */
-    private fun actionPool(W: Float) = cardColumns(W, 50f, DESKTOP_CARD_MAX_WIDTH_DP, 6f, 10)
+    /** 行动池口径：min=50、gap=6、maxCols=12 */
+    private fun actionPool(W: Float) = cardColumns(W, 50f, DESKTOP_CARD_MAX_WIDTH_DP, 6f, 12)
 
     /** 抽屉行动格口径：min=44、gap=6、maxCols=6 */
     private fun drawer(W: Float) = cardColumns(W, 44f, DESKTOP_CARD_MAX_WIDTH_DP, 6f, 6)
 
+    /** 我的卡组口径：min=100、gap=8、maxCols=12 */
+    private fun deck(W: Float) = cardColumns(W, 100f, DESKTOP_CARD_MAX_WIDTH_DP, 8f, 12)
+
     @Test
-    fun `1200dp 可用宽图鉴 8 列且卡宽不超 160`() {
+    fun `桌面档按 160dp 上限求列 卡宽贴近上限而不是被挤小`() {
+        // 图鉴：960→6 列×153.3；1200→8 列×143；1280→8 列×153；1463→9 列×155.4；1920→12 列×152.7
+        assertEquals(6, wiki(960f))
         assertEquals(8, wiki(1200f))
-        val item = cardItemWidthDp(1200f, 8, 100f, DESKTOP_CARD_MAX_WIDTH_DP, 8f)
-        assertTrue("卡宽 $item 应 ≤ 160", item <= DESKTOP_CARD_MAX_WIDTH_DP)
-        // (1200 - 7*8) / 8 = 143.5；(1184 - 7*8) / 8 = 141（内容宽扣掉左右 8dp padding 后取整）
-        assertEquals(143f, item, 1.0f)
+        assertEquals(8, wiki(1280f))
+        assertEquals(9, wiki(1463f))
+        assertEquals(12, wiki(1920f))
+        assertEquals(153.3f, cardItemWidthDp(960f, 6, 100f, 160f, 8f), 0.2f)
+        assertEquals(143f, cardItemWidthDp(1200f, 8, 100f, 160f, 8f), 0.2f)
+        assertEquals(155.4f, cardItemWidthDp(1463f, 9, 100f, 160f, 8f), 0.2f)
+        assertEquals(152.7f, cardItemWidthDp(1920f, 12, 100f, 160f, 8f), 0.2f)
+        // 硬规则：桌面档任何宽度下卡宽都不超过上限
+        listOf(960f, 1200f, 1280f, 1463f, 1920f).forEach { w ->
+            val n = wiki(w)
+            assertTrue("$w 档卡宽超上限", cardItemWidthDp(w, n, 100f, DESKTOP_CARD_MAX_WIDTH_DP, 8f) <= DESKTOP_CARD_MAX_WIDTH_DP)
+        }
     }
 
     @Test
-    fun `960 与 1280 档图鉴列数封顶且卡宽不超 160`() {
-        assertEquals(8, wiki(960f))
-        assertEquals(8, wiki(1280f))
-        assertTrue(cardItemWidthDp(960f, 8, 100f, 160f, 8f) <= 160f)
-        assertTrue(cardItemWidthDp(1280f, 8, 100f, 160f, 8f) <= 160f)
+    fun `宽窗增列单调不减且不再出现越改越小`() {
+        val widths = listOf(960f, 1200f, 1280f, 1463f, 1920f, 2560f)
+        var previous = 0
+        for (w in widths) {
+            val n = wiki(w)
+            assertTrue("$w 档列数 $n 应 ≥ 前一档 $previous", n >= previous)
+            previous = n
+        }
+        // 2560 受 16 列上限封顶，单格 152.5dp（仍 ≤160）
+        assertEquals(16, wiki(2560f))
+        assertEquals(152.5f, cardItemWidthDp(2560f, 16, 100f, 160f, 8f), 0.2f)
+        // 关键回归：1463 档必须是 ~9 列 × 155dp，而不是 13 列 × 105dp（那比 8 列更小）
+        assertEquals(9, wiki(1463f))
+        assertTrue(cardItemWidthDp(1463f, 9, 100f, 160f, 8f) > 150f)
     }
 
     @Test
@@ -49,29 +73,57 @@ class CardColumnsTest {
 
     @Test
     fun `列数受 maxColumns 封顶`() {
-        assertEquals(8, wiki(1920f))
-        assertEquals(10, rolePool(1920f))
-        assertEquals(6, drawer(1920f))
+        assertEquals(16, wiki(2560f))
+        assertEquals(12, rolePool(2560f))
+        assertEquals(6, drawer(2560f))
+        assertEquals(12, deck(2560f))
     }
 
     @Test
-    fun `手机 360 与 412 档列数与改版前等价`() {
-        // 图鉴：可用宽 336 / 388 ⇒ 3 列
+    fun `手机档列数与改版前逐项相等`() {
+        // 手机档走原算法：图鉴 336/388 ⇒ 3 列
         assertEquals(3, wiki(336f))
         assertEquals(3, wiki(388f))
-        // 角色池：336 ⇒ 5、388 ⇒ 5
+        // 角色池：336 ⇒ 5、388 ⇒ 5（原 adaptiveColumns 同式）
         assertEquals(5, rolePool(336f))
         assertEquals(5, rolePool(388f))
-        // 行动池：336 ⇒ 6、388 ⇒ 7（与 adaptiveColumns 同式）
+        // 行动池：336 ⇒ 6、388 ⇒ 7
         assertEquals(6, actionPool(336f))
         assertEquals(7, actionPool(388f))
         // 抽屉：328 ⇒ 6、380 ⇒ 6
         assertEquals(6, drawer(328f))
         assertEquals(6, drawer(380f))
+        // 我的卡组：336 / 388 ⇒ 3 列
+        assertEquals(3, deck(336f))
+        assertEquals(3, deck(388f))
+        // 断点两侧：839 走手机算法（(839+8)/108=7.84 ⇒ 7 列）；841 走桌面上限算法（ceil(849/168)=6 列，
+        // 单格 (841-40)/6≈133.5dp，≥100 下限通过）——跨断点列数回落是预期行为：桌面档优先保卡宽不超上限。
+        assertEquals(7, wiki(839f))
+        assertEquals(6, wiki(841f))
+        assertTrue(cardItemWidthDp(841f, wiki(841f), 100f, 160f, 8f) <= 160f)
+    }
+
+    @Test
+    fun `1920 档容器宽预算与列数不脱节`() {
+        // 容器预算 = columns·cell + (columns-1)·gap + 2·padding（图鉴 padding=12、gap=8）。
+        // 1920 档图鉴 12 列：12·152.67 + 11·8 + 24 = 1832 + 88 + 24 = 1944 ≥ 1920
+        val columns = wiki(1920f)
+        val cell = cardItemWidthDp(1920f, columns, 100f, 160f, 8f)
+        val budgetDp = columns * cell + (columns - 1) * 8f + 24f
+        assertTrue("容器预算 $budgetDp 不应小于可用宽 1920", budgetDp >= 1920f)
     }
 
     @Test
     fun `非法最小格宽退上限而不是 1 列`() {
         assertEquals(6, cardColumns(960f, 0f, 160f, 8f, 6))
+    }
+
+    @Test
+    fun `桌面档下限兜底 单格不得窄于最小格宽`() {
+        // 构造 maxItem 略大于 minItem 的口径（min=150、max=160、gap=8、W=900）：
+        // ceil(908/168)=6 ⇒ cell=(900-40)/6≈143 <150 ⇒ 减列到 5 ⇒ cell=(900-32)/5≈173.6 ≥150，取 5 列。
+        // 减列会让单格略超上限，这是「下限优先于上限」的既定取舍（宁可比上限宽一点，也不把卡片压到
+        // 小于最小可读宽）；生产口径（min=100/max=160）不会走到这条分支。
+        assertEquals(5, cardColumns(900f, 150f, 160f, 8f, 12))
     }
 }

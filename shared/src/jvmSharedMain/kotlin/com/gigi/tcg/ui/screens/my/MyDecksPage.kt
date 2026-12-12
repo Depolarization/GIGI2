@@ -90,8 +90,8 @@ import kotlinx.coroutines.launch
 /** 卡面宽高比：接口图片 URL 自带 `resize,m_fixed,h_275,w_160`，按原比例摆框，避免 Crop 切掉卡名 */
 // CARD_FACE_ASPECT_RATIO / DeckCardShape 已下沉 ui.components（V60/P1 组件归一）
 
-/** 详情卡位列数与间距：手机上三等分；桌面宽窗卡面夹到 [DESKTOP_CARD_MAX_WIDTH_DP]，整组居中增列 */
-private const val DECK_GRID_COLUMNS = 3
+/** 详情卡位列数与间距：手机上 3 列；桌面宽窗按 160dp 上限增列（上限 12），整组居中 */
+private const val DECK_GRID_COLUMNS = 12
 private const val DECK_MIN_ITEM_WIDTH_DP = 100f
 private val DECK_GRID_GAP = 8.dp
 

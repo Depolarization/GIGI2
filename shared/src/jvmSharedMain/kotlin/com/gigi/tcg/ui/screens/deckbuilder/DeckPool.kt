@@ -128,6 +128,7 @@ import com.gigi.tcg.ui.components.ContextMenuItem
 import com.gigi.tcg.ui.components.DeckCardShape
 import com.gigi.tcg.ui.layout.DESKTOP_CARD_MAX_WIDTH_DP
 import com.gigi.tcg.ui.layout.cardColumns
+import com.gigi.tcg.ui.layout.cardItemWidthDp
 import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.shared.generated.deck_context_add_card
 import com.gigi.tcg.shared.generated.deck_context_add_one
@@ -144,8 +145,8 @@ import com.gigi.tcg.shared.generated.deck_context_view_detail
 private const val ROLE_POOL_MIN_ITEM_WIDTH_DP = 62f
 private const val ACTION_POOL_MIN_ITEM_WIDTH_DP = 50f
 
-/** 桌面宽窗上限：卡池最多 10 列，再宽卡面就成巨型图了 */
-private const val POOL_MAX_COLUMNS = 10
+/** 桌面宽窗上限：卡池最多 12 列，卡面宽度仍夹在 [DESKTOP_CARD_MAX_WIDTH_DP] 内 */
+private const val POOL_MAX_COLUMNS = 12
 private val POOL_CONTENT_PADDING = 12.dp
 private val POOL_ITEM_SPACING = 6.dp
 
@@ -758,22 +759,34 @@ private fun RolePoolGrid(
     val removeRoleLabel = stringResource(Res.string.deck_context_remove_role)
     val detailLabel = stringResource(Res.string.deck_context_view_detail)
     BoxWithConstraints(modifier = modifier) {
+        // 🔴 LazyVerticalGrid(Fixed(n)) 把 item 约束成 minWidth=maxWidth=格子宽，item 上的 width/widthIn
+        // 会被夹回格子宽 ⇒ 上限靠缩容器落地：网格夹到 n·cell+(n-1)·gap+2·padding，格子天然 ≤160dp。
+        val innerWidthDp = maxWidth.value - POOL_CONTENT_PADDING.value * 2
         val columns = cardColumns(
-            availableWidthDp = maxWidth.value - POOL_CONTENT_PADDING.value * 2,
+            availableWidthDp = innerWidthDp,
             minItemWidthDp = ROLE_POOL_MIN_ITEM_WIDTH_DP,
             maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
             gapDp = POOL_ITEM_SPACING.value,
             maxColumns = POOL_MAX_COLUMNS,
         )
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
-            modifier = Modifier.fillMaxSize(),
-            state = state,
-            userScrollEnabled = userScrollEnabled,
-            contentPadding = PaddingValues(horizontal = POOL_CONTENT_PADDING, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
-            verticalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
-        ) {
+        val cellDp = cardItemWidthDp(
+            availableWidthDp = innerWidthDp,
+            columns = columns,
+            minItemWidthDp = ROLE_POOL_MIN_ITEM_WIDTH_DP,
+            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            gapDp = POOL_ITEM_SPACING.value,
+        )
+        val gridMaxDp = columns * cellDp + (columns - 1) * POOL_ITEM_SPACING.value + POOL_CONTENT_PADDING.value * 2
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.widthIn(max = gridMaxDp.dp).fillMaxSize(),
+                state = state,
+                userScrollEnabled = userScrollEnabled,
+                contentPadding = PaddingValues(horizontal = POOL_CONTENT_PADDING, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
+                verticalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
+            ) {
             items(
                 items = entries,
                 key = { it.key },
@@ -815,6 +828,7 @@ private fun RolePoolGrid(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -842,22 +856,33 @@ private fun ActionPoolGrid(
     val removeOneLabel = stringResource(Res.string.deck_context_remove_one)
     val detailLabel = stringResource(Res.string.deck_context_view_detail)
     BoxWithConstraints(modifier = modifier) {
+        // 🔴 同角色池：缩容器落地 160dp 上限（LazyVerticalGrid 会把 item 约束成格子宽）。
+        val innerWidthDp = maxWidth.value - POOL_CONTENT_PADDING.value * 2
         val columns = cardColumns(
-            availableWidthDp = maxWidth.value - POOL_CONTENT_PADDING.value * 2,
+            availableWidthDp = innerWidthDp,
             minItemWidthDp = ACTION_POOL_MIN_ITEM_WIDTH_DP,
             maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
             gapDp = POOL_ITEM_SPACING.value,
             maxColumns = POOL_MAX_COLUMNS,
         )
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
-            modifier = Modifier.fillMaxSize(),
-            state = state,
-            userScrollEnabled = userScrollEnabled,
-            contentPadding = PaddingValues(horizontal = POOL_CONTENT_PADDING, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
-            verticalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
-        ) {
+        val cellDp = cardItemWidthDp(
+            availableWidthDp = innerWidthDp,
+            columns = columns,
+            minItemWidthDp = ACTION_POOL_MIN_ITEM_WIDTH_DP,
+            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            gapDp = POOL_ITEM_SPACING.value,
+        )
+        val gridMaxDp = columns * cellDp + (columns - 1) * POOL_ITEM_SPACING.value + POOL_CONTENT_PADDING.value * 2
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.widthIn(max = gridMaxDp.dp).fillMaxSize(),
+                state = state,
+                userScrollEnabled = userScrollEnabled,
+                contentPadding = PaddingValues(horizontal = POOL_CONTENT_PADDING, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
+                verticalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
+            ) {
             items(
                 items = entries,
                 key = { it.key },
@@ -909,6 +934,7 @@ private fun ActionPoolGrid(
                         )
                     }
                 }
+            }
             }
         }
     }

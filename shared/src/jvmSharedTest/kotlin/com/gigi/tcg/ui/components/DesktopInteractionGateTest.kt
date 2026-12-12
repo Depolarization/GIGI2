@@ -90,7 +90,7 @@ class DesktopInteractionGateTest {
         assertEquals("角色池与行动池各一处自适应", 2, Regex("""GridCells\.Fixed\(columns\)""").findAll(pool).count())
         assertTrue("角色池最小格宽常量必须在", pool.contains("ROLE_POOL_MIN_ITEM_WIDTH_DP"))
         assertTrue("行动池最小格宽常量必须在", pool.contains("ACTION_POOL_MIN_ITEM_WIDTH_DP"))
-        assertTrue("卡池上限 10 列", pool.contains("POOL_MAX_COLUMNS = 10"))
+        assertTrue("卡池上限 12 列", pool.contains("POOL_MAX_COLUMNS = 12"))
     }
 
     // ---------- 四个刷新入口 ----------

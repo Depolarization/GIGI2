@@ -91,6 +91,7 @@ import com.gigi.tcg.ui.components.LoadingView
 import com.gigi.tcg.ui.components.PagerArrows
 import com.gigi.tcg.ui.layout.DESKTOP_CARD_MAX_WIDTH_DP
 import com.gigi.tcg.ui.layout.cardColumns
+import com.gigi.tcg.ui.layout.cardItemWidthDp
 import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.state_wiki_loading
@@ -115,7 +116,7 @@ private val GRID_CONTENT_PADDING = 12.dp
  * 桌面宽窗由 [WIKI_MAX_COLUMNS] 封顶，卡面宽度再夹到 [DESKTOP_CARD_MAX_WIDTH_DP]，不让卡面长成巨型图。
  */
 private const val WIKI_MIN_ITEM_WIDTH_DP = 100f
-private const val WIKI_MAX_COLUMNS = 8
+private const val WIKI_MAX_COLUMNS = 16
 
 /** M3 文本框默认 56dp，图鉴要留出网格高度：48dp 仍满足最小触控目标且高于清空按钮的触摸目标下限 */
 private val SEARCH_FIELD_HEIGHT = 48.dp
@@ -508,28 +509,42 @@ private fun CardGrid(
     onCardClick: (CardVm) -> Unit,
 ) {
     // P2-6 / S4：列数按实测宽自适应。360dp 手机 = 3 列（每列约 118dp，竖版缩略图 7:12 仍清晰），
-    // 宽窗最多 8 列；桌面卡面宽度夹在 160dp 内（widthIn 在外、fillMaxWidth 在内），再宽只增列不拉宽。
+    // 宽窗最多 16 列。
+    // 🔴 LazyVerticalGrid(Fixed(n)) 给 item 的约束是 minWidth=maxWidth=格子宽，item 上的 width/widthIn
+    // 会被夹回格子宽 ⇒ 上限必须靠「缩容器」落地：把网格本身夹到 n·cell+(n-1)·gap+2·padding，
+    // 格子天然就是 cell（≤160dp），卡片不再被拉满单元格。
     val desktop = LocalPlatform.current.isDesktop
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val innerWidthDp = maxWidth.value - GRID_CONTENT_PADDING.value * 2
         val columns = cardColumns(
-            availableWidthDp = maxWidth.value - GRID_CONTENT_PADDING.value * 2,
+            availableWidthDp = innerWidthDp,
             minItemWidthDp = WIKI_MIN_ITEM_WIDTH_DP,
             maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
             gapDp = GRID_SPACING.value,
             maxColumns = WIKI_MAX_COLUMNS,
         )
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
-            state = state, // 每页各传一份：滑到别的分类再滑回来，仍停在本类自己的滚动位置
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(GRID_CONTENT_PADDING),
-            horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
-            verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
-        ) {
-            // contentId 可能缺失（数据异常），用下标兜底避免 LazyGrid 重复 key 崩溃
-            itemsIndexed(cards, key = { index, card -> card.contentId ?: "noid-$index" }) { _, card ->
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    WikiCard(card = card, onClick = { onCardClick(card) }, desktop = desktop)
+        val cellDp = cardItemWidthDp(
+            availableWidthDp = innerWidthDp,
+            columns = columns,
+            minItemWidthDp = WIKI_MIN_ITEM_WIDTH_DP,
+            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            gapDp = GRID_SPACING.value,
+        )
+        val gridMaxDp = columns * cellDp + (columns - 1) * GRID_SPACING.value + GRID_CONTENT_PADDING.value * 2
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = state, // 每页各传一份：滑到别的分类再滑回来，仍停在本类自己的滚动位置
+                modifier = Modifier.widthIn(max = gridMaxDp.dp).fillMaxSize(),
+                contentPadding = PaddingValues(GRID_CONTENT_PADDING),
+                horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
+                verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
+            ) {
+                // contentId 可能缺失（数据异常），用下标兜底避免 LazyGrid 重复 key 崩溃
+                itemsIndexed(cards, key = { index, card -> card.contentId ?: "noid-$index" }) { _, card ->
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        WikiCard(card = card, onClick = { onCardClick(card) }, desktop = desktop)
+                    }
                 }
             }
         }
