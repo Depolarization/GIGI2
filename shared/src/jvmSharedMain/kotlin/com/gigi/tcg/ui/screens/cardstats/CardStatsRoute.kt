@@ -42,9 +42,6 @@
 
 package com.gigi.tcg.ui.screens.cardstats
 
-import android.app.Application
-import android.net.Uri
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -113,9 +110,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -129,8 +124,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.gigi.tcg.R
-import com.gigi.tcg.di.AppContainer
+import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.domain.CARD_TYPE_ASSIST
 import com.gigi.tcg.domain.CARD_TYPE_EVENT
 import com.gigi.tcg.domain.CARD_TYPE_MODIFY
@@ -138,6 +132,45 @@ import com.gigi.tcg.domain.GcgCard
 import com.gigi.tcg.domain.GcgSummary
 import com.gigi.tcg.domain.calcPercent
 import com.gigi.tcg.domain.percentSortKey
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.action_cancel
+import com.gigi.tcg.shared.generated.action_save
+import com.gigi.tcg.shared.generated.card_type_action
+import com.gigi.tcg.shared.generated.card_type_assist
+import com.gigi.tcg.shared.generated.card_type_character
+import com.gigi.tcg.shared.generated.card_type_event
+import com.gigi.tcg.shared.generated.card_type_modify
+import com.gigi.tcg.shared.generated.common_unknown
+import com.gigi.tcg.shared.generated.stat_appear
+import com.gigi.tcg.shared.generated.stat_appear_rate
+import com.gigi.tcg.shared.generated.stat_rank
+import com.gigi.tcg.shared.generated.stat_win_rate
+import com.gigi.tcg.shared.generated.stat_wins
+import com.gigi.tcg.shared.generated.state_empty_response
+import com.gigi.tcg.shared.generated.state_stats_loading
+import com.gigi.tcg.shared.generated.stats_action_collected
+import com.gigi.tcg.shared.generated.stats_action_detail
+import com.gigi.tcg.shared.generated.stats_action_played
+import com.gigi.tcg.shared.generated.stats_char_collected
+import com.gigi.tcg.shared.generated.stats_col_type
+import com.gigi.tcg.shared.generated.stats_detail_collapse
+import com.gigi.tcg.shared.generated.stats_detail_expand
+import com.gigi.tcg.shared.generated.stats_export_button
+import com.gigi.tcg.shared.generated.stats_export_dialog_title
+import com.gigi.tcg.shared.generated.stats_export_option_action
+import com.gigi.tcg.shared.generated.stats_export_option_char
+import com.gigi.tcg.shared.generated.stats_export_pick_at_least_one
+import com.gigi.tcg.shared.generated.stats_footprint
+import com.gigi.tcg.shared.generated.stats_no_match_action
+import com.gigi.tcg.shared.generated.stats_no_match_char
+import com.gigi.tcg.shared.generated.stats_player_level
+import com.gigi.tcg.shared.generated.stats_ratio
+import com.gigi.tcg.shared.generated.stats_total_games
+import com.gigi.tcg.shared.generated.stats_total_win_rate
+import com.gigi.tcg.shared.generated.stats_win_games
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
 import com.gigi.tcg.ui.components.Avatar
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
@@ -147,7 +180,7 @@ import com.gigi.tcg.ui.theme.tierColor
 import kotlinx.coroutines.launch
 
 /** 统计数值列定义：固定列宽 + 右对齐 + 等宽数字，保证四列纵向对齐。 */
-private data class StatColumn(@StringRes val labelRes: Int, val width: Dp)
+private data class StatColumn(val labelRes: StringResource, val width: Dp)
 
 // internal 同 [RankColumnWidth]：三位数余量算式由 StatsRowMetricsTest 断言，不靠截图
 internal val StatCountWidth: Dp = 48.dp
@@ -225,10 +258,10 @@ private val HeaderCollapseMinTravelDp = 168.dp
 private val ContentBottomPadding = 16.dp
 
 private val CHAR_STAT_COLUMNS = listOf(
-    StatColumn(R.string.stat_appear, StatCountWidth),
-    StatColumn(R.string.stat_appear_rate, StatPercentWidth),
-    StatColumn(R.string.stat_win_rate, StatPercentWidth),
-    StatColumn(R.string.stat_wins, StatCountWidth),
+    StatColumn(Res.string.stat_appear, StatCountWidth),
+    StatColumn(Res.string.stat_appear_rate, StatPercentWidth),
+    StatColumn(Res.string.stat_win_rate, StatPercentWidth),
+    StatColumn(Res.string.stat_wins, StatCountWidth),
 )
 
 /**
@@ -236,21 +269,22 @@ private val CHAR_STAT_COLUMNS = listOf(
  * 宿主接线契约（GigiNavHost 侧照此实现）：
  * `message` 直接作 SnackbarVisuals 的文本，`uris` 非空时「查看」动作打开相册（详见 V29-A 交付报告）。
  */
-typealias StatsExportFeedback = (message: String, uris: List<Uri>) -> Unit
+// P1-4b：StatsExportFeedback 已迁 :shared（StatsExportModel.kt，uris 为 List<String>）。
 
 // 签名由派单固定：container 供 VM factory 与 sessionUid（导出长图副标题）、onShowToast 供"未勾选"提示。
 // onShowExportResult 带默认空实现 ⇒ 宿主未接线前本页照常编译，但导出结果静默（宿主必须补上才有效果）。
 @Composable
 fun CardStatsRoute(
-    container: AppContainer,
+    container: GigiContainer,
     onShowToast: (String) -> Unit,
     onShowExportResult: StatsExportFeedback = { _, _ -> },
     /** 点列表行 / 玩家信息里的角色 → 打开卡牌详情（按 contentId 导航） */
     onOpenCard: (Long) -> Unit = {},
+    /** 导出器插槽：Android 宿主传 rememberAndroidStatsExporter；不传则按钮禁用（桌面端） */
+    exporter: StatsExporterSlot = DisabledStatsExporter,
     modifier: ComposeModifier = ComposeModifier,
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: CardStatsViewModel = viewModel(key = "cardStats", factory = CardStatsViewModel.factory(app))
+    val viewModel: CardStatsViewModel = viewModel(key = "cardStats", factory = CardStatsViewModel.factory(container))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val sessionUid by container.sessionUid.collectAsStateWithLifecycle()
     val uid = sessionUid.orEmpty()
@@ -297,7 +331,7 @@ fun CardStatsRoute(
     // 全屏加载仅在"首屏无数据"时出现；下拉刷新（有 summary 的 loading）保留内容 + 刷新指示器。
     when {
         state.loading && state.summary == null -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LoadingView(label = stringResource(R.string.state_stats_loading))
+            LoadingView(label = stringResource(Res.string.state_stats_loading))
         }
 
         state.error != null -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -306,10 +340,10 @@ fun CardStatsRoute(
         }
 
         state.isEmpty -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            EmptyState(title = stringResource(R.string.state_empty_response))
+            EmptyState(title = stringResource(Res.string.state_empty_response))
         }
 
-        else -> CardStatsContent(state, viewModel, uid, onShowToast, onShowExportResult, modifier)
+        else -> CardStatsContent(state, viewModel, uid, onShowToast, onShowExportResult, exporter, modifier)
     }
 }
 
@@ -321,29 +355,31 @@ private fun CardStatsContent(
     uid: String,
     onShowToast: (String) -> Unit,
     onShowExportResult: StatsExportFeedback,
+    exporter: StatsExporterSlot,
     modifier: ComposeModifier,
 ) {
-    val context = LocalContext.current
     // 指示器只由下拉手势（refresh()）驱动；不能用 state.loading——
     // 其默认值为 true，冷启动首屏会与居中 LoadingView 叠成两个圈。
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
 
     val pagerState = rememberPagerState(pageCount = { STATS_TAB_COUNT })
     // 导出口径与「当前 tab」解耦——点按钮先选要导的表（默认两项全选），勾谁导谁
-    val exportAction = rememberStatsExporter(
-        context = context,
-        uid = uid,
-        charCards = state.charList,
-        actionCards = state.actionList,
-        summary = state.summary,
-        onResult = onShowExportResult,
+    // P1-4b：导出器由宿主注入（Android 实现在 app，桌面端默认禁用）；模型见 StatsExportModel.kt
+    val exportAction = exporter(
+        StatsExportInput(
+            uid = uid,
+            charCards = state.charList,
+            actionCards = state.actionList,
+            summary = state.summary,
+        ),
+        onShowExportResult,
     )
     var exportDialogOpen by remember { mutableStateOf(false) }
     // 默认全选（产品确认）：主用途是「把两张图都存下来分享」，取消勾选才是少数情况
     var exportCharChecked by remember { mutableStateOf(true) }
     var exportActionChecked by remember { mutableStateOf(true) }
     // 提示语在组合期取好：onSave 是普通 lambda，里面不能调 stringResource
-    val pickAtLeastOneToast = stringResource(R.string.stats_export_pick_at_least_one)
+    val pickAtLeastOneToast = stringResource(Res.string.stats_export_pick_at_least_one)
     // 对话框里报的条数必须等于真正落盘进表的条数（口径见 exportRowCount）
     val charExportCount = remember(state.charList) { exportRowCount(state.charList) }
     val actionExportCount = remember(state.actionList) { exportRowCount(state.actionList) }
@@ -701,26 +737,26 @@ private fun StatsExportDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.stats_export_dialog_title)) },
+        title = { Text(stringResource(Res.string.stats_export_dialog_title)) },
         text = {
             Column {
                 ExportOptionRow(
-                    stringResource(R.string.stats_export_option_char, charCount),
+                    stringResource(Res.string.stats_export_option_char, charCount),
                     charChecked,
                     onCharCheckedChange,
                 )
                 ExportOptionRow(
-                    stringResource(R.string.stats_export_option_action, actionCount),
+                    stringResource(Res.string.stats_export_option_action, actionCount),
                     actionChecked,
                     onActionCheckedChange,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onSave) { Text(stringResource(R.string.action_save)) }
+            TextButton(onClick = onSave) { Text(stringResource(Res.string.action_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
         },
     )
 }
@@ -772,7 +808,7 @@ private fun CharStatsPage(
             }
         }
         if (state.sortedCharList.isEmpty()) {
-            item(key = "char-empty") { NoMatchHint(R.string.stats_no_match_char) }
+            item(key = "char-empty") { NoMatchHint(Res.string.stats_no_match_char) }
         } else {
             // V37-1 任务 E-1：表头 **stickyHeader**；V40-A 起信息卡/tab 行已移出本列表，
             // 列名依旧是本页唯一吸顶的元素（用户点名保留的正是它）——滚过排序行后吸在视口顶部。
@@ -841,7 +877,7 @@ private fun ActionStatsPage(
             }
         }
         if (state.filteredActionList.isEmpty()) {
-            item(key = "action-empty") { NoMatchHint(R.string.stats_no_match_action) }
+            item(key = "action-empty") { NoMatchHint(Res.string.stats_no_match_action) }
         } else {
             // V37-1 任务 E-1：同角色牌页，表头 sticky（行动牌页行数最多，滚得最深，病最明显）
             stickyHeader(key = "action-header") { ActionTableHeader() }
@@ -873,7 +909,7 @@ private fun CharTableHeader() {
     ) {
         // V37-2 任务 E-2：# 列改右对齐（与最右「出场次数」同一口径），名次位数增加只向左生长
         Text(
-            stringResource(R.string.stat_rank),
+            stringResource(Res.string.stat_rank),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
@@ -881,7 +917,7 @@ private fun CharTableHeader() {
             modifier = ComposeModifier.width(RankColumnWidth),
         )
         Text(
-            stringResource(R.string.card_type_character),
+            stringResource(Res.string.card_type_character),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -935,7 +971,7 @@ private fun CharCardRow(
             modifier = ComposeModifier.width(RankColumnWidth),
         )
         Text(
-            card.name ?: stringResource(R.string.common_unknown),
+            card.name ?: stringResource(Res.string.common_unknown),
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -972,7 +1008,7 @@ private fun ActionTableHeader() {
     ) {
         // V37-2 任务 E-2：行动牌页的 # 列与角色牌页同一口径（右对齐）
         Text(
-            stringResource(R.string.stat_rank),
+            stringResource(Res.string.stat_rank),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
@@ -980,7 +1016,7 @@ private fun ActionTableHeader() {
             modifier = ComposeModifier.width(RankColumnWidth),
         )
         Text(
-            stringResource(R.string.card_type_action),
+            stringResource(Res.string.card_type_action),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -988,7 +1024,7 @@ private fun ActionTableHeader() {
             modifier = ComposeModifier.weight(1f).padding(start = RankNameGap),
         )
         Text(
-            stringResource(R.string.stats_col_type),
+            stringResource(Res.string.stats_col_type),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
@@ -996,7 +1032,7 @@ private fun ActionTableHeader() {
             modifier = ComposeModifier.width(ActionTypeColumnWidth),
         )
         Text(
-            stringResource(R.string.stat_appear),
+            stringResource(Res.string.stat_appear),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
@@ -1026,7 +1062,7 @@ private fun ActionCardRow(card: GcgCard, rank: Int, onClick: () -> Unit) {
         )
         // 牌名字号对齐角色牌页（bodyLarge）：两页同一层级的文本用同一档字号，切页不跳变
         Text(
-            card.name ?: stringResource(R.string.common_unknown),
+            card.name ?: stringResource(Res.string.common_unknown),
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1056,15 +1092,15 @@ private fun ActionCardRow(card: GcgCard, rank: Int, onClick: () -> Unit) {
 }
 
 /** 服务端 cardType 字符串 → 类型列的本地化文案（与 [ActionTypeFilter] 的口径同源） */
-private fun actionTypeLabelRes(cardType: String?): Int = when (cardType) {
-    CARD_TYPE_MODIFY -> R.string.card_type_modify
-    CARD_TYPE_ASSIST -> R.string.card_type_assist
-    CARD_TYPE_EVENT -> R.string.card_type_event
-    else -> R.string.common_unknown
+private fun actionTypeLabelRes(cardType: String?): StringResource = when (cardType) {
+    CARD_TYPE_MODIFY -> Res.string.card_type_modify
+    CARD_TYPE_ASSIST -> Res.string.card_type_assist
+    CARD_TYPE_EVENT -> Res.string.card_type_event
+    else -> Res.string.common_unknown
 }
 
 @Composable
-private fun NoMatchHint(@StringRes messageRes: Int) {
+private fun NoMatchHint(messageRes: StringResource) {
     Text(
         stringResource(messageRes),
         style = MaterialTheme.typography.bodyMedium,
@@ -1076,84 +1112,8 @@ private fun NoMatchHint(@StringRes messageRes: Int) {
     )
 }
 
-/**
- * ---- 玩家信息头几何（V36 任务 B：首页 ProfileCard 与统计页信息卡共用一套口径）----
- * V37-3 后只剩这三枚：头像直径、头像↔文本列间距、昵称行↔UID 行间距。
- * 🔴 原先第四枚 `PLAYER_INFO_NICK_TIER_GAP_DP`（昵称↔段位 8dp Spacer）随 V37-3 一起删除——
- * 那版把昵称与段位合并成单个 Text，中间只剩一个空格字符，没有 Spacer 可量。
- * 🔴 **V41/V43 起该枚不必回避**：昵称/段位改回纵向分列（见 [PlayerInfoHeader]），
- * 身份块内不加行间距、靠字号+颜色区分层级；段位 ↔ UID 仍走 [PLAYER_INFO_UID_LINE_GAP_DP]。
- */
-internal const val PLAYER_INFO_AVATAR_DP = 64
-internal const val PLAYER_INFO_TEXT_COLUMN_GAP_DP = 12
-internal const val PLAYER_INFO_UID_LINE_GAP_DP = 4
-
-/**
- * 玩家信息头：64dp 头像 + 文本列（**昵称 / 段位 / UID 三行纵向分列**）。
- * 首页个人信息卡照抄本结构，段位无值时整段不渲染（不是渲染占位）。
- *
- * 🔴 **V41/V43：昵称与段位必须纵向分列，不得合回单个 Text。**
- * V37-3 曾按用户建议把两者合并成**单个** Text + `SpanStyle` 染色（见上方历史 KDoc），
- * 但单Text + `maxLines=1` ⇒ **整行共用一个省略号**，长昵称会把段位截进省略号里
- * （玩家侧实测复现，弹窗那边同轮已改）。现行口径：
- *  昵称 `titleMedium`+Bold+`maxLines=3` / 段位 `titleSmall`+Medium+`tierColor` /
- *  UID `bodySmall`+onSurfaceVariant，同一 `Column` 同一 start ⇒ 三行左缘天然对齐。
- *
- * 🔴 **本函数所在文件在 V44 被整文件 `git checkout` 回退过一次，V41/V43 的纵向分列被连带撤销**
- * ⇒ 连带打挂 `StatsRowMetricsTest` / `HomeProfileLayoutTest` / `HomeReloadModeTest` 三个测试。
- * 教训：**不要对多轮共改的文件做整文件回退**，改前先 `git diff`确认没有别人的成果混在里面。
- *
- * 身份块内不加行间距（靠字号 + 颜色区分层级），仅段位 ↔ UID 走 [PLAYER_INFO_UID_LINE_GAP_DP]。
- */
-@Composable
-internal fun PlayerInfoHeader(
-    avatarUrl: String?,
-    nickname: String,
-    tier: String,
-    uid: String,
-    modifier: ComposeModifier = ComposeModifier,
-) {
-    // tier 为空 ⇒ 整段不渲染（不是渲染占位）；段位名未命中色表时 tierColor 回落到
-    // onSurfaceVariant，文字照旧显示，只是不着色（与旧结构同一口径）。
-    // 🔴 tierColor() 是 @Composable：Text 的**具名实参在组合期求值**，所以可以像弹窗侧
-    // （PlayerDetailDialog.HeaderRow，已真机验证）那样直接内联调用，不必先存成局部 val。
-    // ⚠️ 措辞纪律：本函数体位于 HomeProfileLayoutTest 的 nickLineChunk 切片内，而该切片
-    // **不剔除注释**，故此处不得出现 V37-3 时代的行内染色 API 名（写了会被断言判挂）。
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Avatar(url = avatarUrl, size = PLAYER_INFO_AVATAR_DP.dp, contentDescription = nickname)
-        Column(ComposeModifier.weight(1f).padding(start = PLAYER_INFO_TEXT_COLUMN_GAP_DP.dp)) {
-            Text(
-                text = nickname,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                // 🔴 V41：允许多行，否则长昵称会与段位抢同一行的省略号
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = ComposeModifier.fillMaxWidth(),
-            )
-            if (tier.isNotEmpty()) {
-                Text(
-                    text = tier,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = tierColor(tier),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = ComposeModifier.fillMaxWidth(),
-                )
-            }
-            Spacer(ComposeModifier.height(PLAYER_INFO_UID_LINE_GAP_DP.dp))
-            // UID 与昵称/段位同一 Column、同一 start ⇒ 左缘天然对齐
-            Text(
-                uid,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
+// P1-4b：PLAYER_INFO_* 常量与 PlayerInfoHeader 已迁到 :shared（ui/screens/cardstats/PlayerInfoHeader.kt），
+// 首页 HomeRoute 也直接用它们；同包同名 ⇒ 本文件调用点零改动。
 
 @Composable
 private fun PlayerInfoCard(
@@ -1177,14 +1137,14 @@ private fun PlayerInfoCard(
                 uid = uid,
             )
             Row(ComposeModifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Metric(R.string.stats_total_games, summary.totalGames.toString())
-                Metric(R.string.stats_win_games, summary.winGames.toString())
-                Metric(R.string.stats_action_played, summary.actionTotalUse.toString())
-                Metric(R.string.stats_total_win_rate, summary.winRate)
+                Metric(Res.string.stats_total_games, summary.totalGames.toString())
+                Metric(Res.string.stats_win_games, summary.winGames.toString())
+                Metric(Res.string.stats_action_played, summary.actionTotalUse.toString())
+                Metric(Res.string.stats_total_win_rate, summary.winRate)
             }
             FilledTonalButton(onClick = onToggle, modifier = ComposeModifier.fillMaxWidth()) {
                 val detailToggleLabel = stringResource(
-                    if (detailOpen) R.string.stats_detail_collapse else R.string.stats_detail_expand,
+                    if (detailOpen) Res.string.stats_detail_collapse else Res.string.stats_detail_expand,
                 )
                 Text(detailToggleLabel)
                 Icon(
@@ -1199,26 +1159,26 @@ private fun PlayerInfoCard(
             ) {
                 Column {
                     DetailGroup(
-                        R.string.stats_action_detail,
+                        Res.string.stats_action_detail,
                         listOf(
-                            DetailRow(R.string.card_type_modify, summary.modifyUse.toString(), summary.modifyPercent),
-                            DetailRow(R.string.card_type_assist, summary.assistUse.toString(), summary.assistPercent),
-                            DetailRow(R.string.card_type_event, summary.eventUse.toString(), summary.eventPercent),
+                            DetailRow(Res.string.card_type_modify, summary.modifyUse.toString(), summary.modifyPercent),
+                            DetailRow(Res.string.card_type_assist, summary.assistUse.toString(), summary.assistPercent),
+                            DetailRow(Res.string.card_type_event, summary.eventUse.toString(), summary.eventPercent),
                         ),
                     )
                     DetailGroup(
-                        R.string.stats_footprint,
+                        Res.string.stats_footprint,
                         listOf(
-                            DetailRow(R.string.stats_player_level, summary.level.toString()),
-                            DetailRow(R.string.stats_char_collected, summary.avatarCardNum.toString()),
-                            DetailRow(R.string.stats_action_collected, summary.actionCardNum.toString()),
+                            DetailRow(Res.string.stats_player_level, summary.level.toString()),
+                            DetailRow(Res.string.stats_char_collected, summary.avatarCardNum.toString()),
+                            DetailRow(Res.string.stats_action_collected, summary.actionCardNum.toString()),
                         ),
                     )
                     // 导出入口（V29）：原先是挂在 tab 行右缘的 IconButton（把 TabRow 挤成不满宽），
                     // 用户要求移到详情面板末尾、改成 filled Button（样式照 CardCoverSheet:194-202 的下载按钮）。
                     // 图标语义即「导出」，文案用 stats_export_button（旧 stats_export_current「当前图表」
                     // 已与「导哪张看勾选」的口径不符）。
-                    val exportLabel = stringResource(R.string.stats_export_button)
+                    val exportLabel = stringResource(Res.string.stats_export_button)
                     Button(
                         onClick = onExportClick,
                         enabled = exportEnabled,
@@ -1240,13 +1200,13 @@ private fun PlayerInfoCard(
 
 /** 详情面板一行：label 存资源 id，hintPercent 非空时才拼「占比」（null = 无占比列） */
 private data class DetailRow(
-    @StringRes val labelRes: Int,
+    val labelRes: StringResource,
     val value: String,
     val hintPercent: String? = null,
 )
 
 @Composable
-private fun Metric(@StringRes labelRes: Int, value: String) {
+private fun Metric(labelRes: StringResource, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(labelRes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleMedium)
@@ -1254,7 +1214,7 @@ private fun Metric(@StringRes labelRes: Int, value: String) {
 }
 
 @Composable
-private fun DetailGroup(@StringRes titleRes: Int, rows: List<DetailRow>) {
+private fun DetailGroup(titleRes: StringResource, rows: List<DetailRow>) {
     Column(ComposeModifier.fillMaxWidth().padding(top = 12.dp)) {
         Text(
             stringResource(titleRes),
@@ -1265,7 +1225,7 @@ private fun DetailGroup(@StringRes titleRes: Int, rows: List<DetailRow>) {
         rows.forEach { row ->
             val label = stringResource(row.labelRes)
             // 「（占比 x%）」整体是一句资源：括号随语种走（英文资源用 ASCII 括号），代码不拼括号
-            val hint = row.hintPercent?.let { stringResource(R.string.stats_ratio, it) }
+            val hint = row.hintPercent?.let { stringResource(Res.string.stats_ratio, it) }
             Row(ComposeModifier.fillMaxWidth().padding(vertical = 2.dp)) {
                 Text(
                     label,

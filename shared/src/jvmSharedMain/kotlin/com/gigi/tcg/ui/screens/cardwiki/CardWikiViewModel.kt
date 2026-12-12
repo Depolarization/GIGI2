@@ -10,16 +10,19 @@ package com.gigi.tcg.ui.screens.cardwiki
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.gigi.tcg.i18n.apiErrorText
 import com.gigi.tcg.data.repo.WikiListData
-import com.gigi.tcg.di.AppContainer
-import androidx.annotation.StringRes
-import com.gigi.tcg.R
+import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.domain.WikiFilterDef
 import com.gigi.tcg.domain.parseCardFilters
 import com.gigi.tcg.domain.parseFilterDefs
 import com.gigi.tcg.domain.stripTitleSuffix
-import com.gigi.tcg.i18n.LocaleStrings
+import com.gigi.tcg.i18n.TextKeys
+import com.gigi.tcg.i18n.apiErrorTextLocalized
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.card_type_action
+import com.gigi.tcg.shared.generated.card_type_character
+import com.gigi.tcg.shared.generated.card_type_monster
+import org.jetbrains.compose.resources.StringResource
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,8 +33,8 @@ import kotlinx.coroutines.launch
 /** 图鉴频道 id 与展示名资源/归属标签键（对齐原 cards.lua 与 CardWikiPage） */
 internal const val CATEGORY_HERO_ID: Int = 233
 private val CATEGORY_IDS: List<Int> = listOf(233, 234, 235)
-private val CATEGORY_TITLE_RES: Map<Int, Int> =
-    mapOf(233 to R.string.card_type_character, 234 to R.string.card_type_action, 235 to R.string.card_type_monster)
+private val CATEGORY_TITLE_RES: Map<Int, StringResource> =
+    mapOf(233 to Res.string.card_type_character, 234 to Res.string.card_type_action, 235 to Res.string.card_type_monster)
 private val EXT_KEYS: Map<Int, String> =
     mapOf(233 to "c_233", 234 to "c_234", 235 to "c_235")
 
@@ -46,7 +49,7 @@ data class CardVm(
 /** 一个频道分类：筛选维度定义 + 卡牌列表；titleRes 由 UI 侧 stringResource 解析 */
 data class CategoryVm(
     val id: Int,
-    @StringRes val titleRes: Int,
+    val titleRes: StringResource,
     val filterDefs: List<WikiFilterDef>,
     val cards: List<CardVm>,
 )
@@ -110,7 +113,7 @@ data class WikiUiState(
  */
 internal fun shouldShowBlockingLoading(hasContent: Boolean): Boolean = !hasContent
 
-class CardWikiViewModel(private val container: AppContainer) : ViewModel() {
+class CardWikiViewModel(private val container: GigiContainer) : ViewModel() {
 
     private val _uiState = MutableStateFlow(WikiUiState())
     val uiState: StateFlow<WikiUiState> = _uiState.asStateFlow()
@@ -128,12 +131,12 @@ class CardWikiViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { it.copy(loading = shouldShowBlockingLoading(it.hasContent), error = null) }
         viewModelScope.launch {
             try {
-                val data = container.repository.fetchCardWikiListCached(force)
+                val data = container.repo.fetchCardWikiListCached(force)
                 if (gen != generation) return@launch
                 val categories = parseCategories(data)
                 if (categories.isEmpty()) {
                     _uiState.update {
-                        it.copy(loading = false, error = LocaleStrings.get(R.string.error_format), categories = emptyList())
+                        it.copy(loading = false, error = TextKeys.text(TextKeys.ERROR_FORMAT), categories = emptyList())
                     }
                 } else {
                     _uiState.update {
@@ -146,7 +149,7 @@ class CardWikiViewModel(private val container: AppContainer) : ViewModel() {
                 // retcode/网络归因集中在数据层，本层经 apiErrorText 转文案（设计红线 2）
                 if (gen == generation) {
                     _uiState.update {
-                        it.copy(loading = false, error = apiErrorText(e), categories = emptyList())
+                        it.copy(loading = false, error = apiErrorTextLocalized(e), categories = emptyList())
                     }
                 }
             }
@@ -183,7 +186,7 @@ class CardWikiViewModel(private val container: AppContainer) : ViewModel() {
             val cards = child.list.orEmpty().map { entry ->
                 CardVm(
                     contentId = entry.contentId?.toLong(),
-                    title = stripTitleSuffix(entry.title ?: LocaleStrings.get(R.string.common_unknown)),
+                    title = stripTitleSuffix(entry.title ?: TextKeys.text(TextKeys.COMMON_UNKNOWN)),
                     icon = entry.icon ?: "",
                     filterArray = parseCardFilters(entry.ext, extKey),
                 )
@@ -198,12 +201,7 @@ class CardWikiViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
-
-        fun factory(container: AppContainer): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    CardWikiViewModel(container) as T
-            }
+        // P1-4b：工厂改由 :shared 的同包扩展提供（CardWikiContainerFactory.kt，KClass 版签名），
+        // 这里不再保留 Class 版成员 —— 页面已随本棒迁进 :shared，Class 签名在 JVM 侧不可用。
     }
 }

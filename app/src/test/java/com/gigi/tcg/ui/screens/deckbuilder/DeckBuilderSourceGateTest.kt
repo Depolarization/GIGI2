@@ -176,11 +176,15 @@ class DeckBuilderSourceGateTest {
 
     @Test
     fun `my page exposes the deck builder entry right below my decks`() {
-        val my = File("src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt").readText()
-        assertTrue(my.contains("label = stringResource(R.string.deckbuilder_entry)"))
+        val my = listOf(
+            File("src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt"),
+            // P1-4b：MyRoute.kt 已迁 :shared
+            File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyRoute.kt"),
+        ).first { it.exists() }.readText()
+        assertTrue(my.contains("label = stringResource(Res.string.deckbuilder_entry)"))
         assertTrue(my.contains("onClick = onOpenDeckBuilder"))
-        val deckEntry = my.indexOf("label = stringResource(R.string.my_deck_entry)")
-        val builderEntry = my.indexOf("label = stringResource(R.string.deckbuilder_entry)")
+        val deckEntry = my.indexOf("label = stringResource(Res.string.my_deck_entry)")
+        val builderEntry = my.indexOf("label = stringResource(Res.string.deckbuilder_entry)")
         assertTrue("组牌器入口应在「我的卡组」之后", deckEntry in 0 until builderEntry)
     }
 

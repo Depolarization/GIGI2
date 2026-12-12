@@ -9,7 +9,6 @@
 
 package com.gigi.tcg.ui.screens.home
 
-import android.app.Application
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,10 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -59,10 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.gigi.tcg.R
 import com.gigi.tcg.data.model.GameRecord
 import com.gigi.tcg.data.model.PageInfo
-import com.gigi.tcg.di.AppContainer
+import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.domain.UNKNOWN_OPPONENT_UID
 import com.gigi.tcg.domain.extractOpponentUid
 import com.gigi.tcg.domain.formatRecordTime
@@ -74,11 +68,31 @@ import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
 import com.gigi.tcg.ui.components.LocalToast
+import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.ui.components.tierLabel
 import com.gigi.tcg.ui.screens.cardstats.PlayerInfoHeader
 import com.gigi.tcg.ui.theme.LocalSemanticColors
 import com.gigi.tcg.ui.theme.SemanticColors
 import com.gigi.tcg.ui.theme.scoreDeltaColor
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.cd_refresh
+import com.gigi.tcg.shared.generated.common_unknown
+import com.gigi.tcg.shared.generated.home_empty_records
+import com.gigi.tcg.shared.generated.home_ladder_prefix
+import com.gigi.tcg.shared.generated.home_peak_placeholder
+import com.gigi.tcg.shared.generated.home_peak_prefix
+import com.gigi.tcg.shared.generated.home_recent_games
+import com.gigi.tcg.shared.generated.home_result_lose
+import com.gigi.tcg.shared.generated.home_result_none
+import com.gigi.tcg.shared.generated.home_result_win
+import com.gigi.tcg.shared.generated.score_ladder
+import com.gigi.tcg.shared.generated.score_peak
+import com.gigi.tcg.shared.generated.state_home_first_loading
+import com.gigi.tcg.shared.generated.state_home_profile_empty
+import com.gigi.tcg.shared.generated.state_home_profile_loading
+import com.gigi.tcg.shared.generated.state_home_records_loading
+import com.gigi.tcg.shared.generated.toast_copied_opponent_uid
+import org.jetbrains.compose.resources.stringResource
 
 // ---- ProfileCard 版式常量（V28 起，V36 任务 B 后个人信息区几何归 PlayerInfoHeader）----
 // 头像/昵称/段位/UID 的版式常量收敛到 cardstats/PlayerInfoHeader（PLAYER_INFO_*），
@@ -107,13 +121,13 @@ private const val RECORD_RESULT_GAP_DP = 12
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeRoute(
-    container: AppContainer,
+    container: GigiContainer,
     /** uid + 入口头像：头像来自列表接口（对局记录 / 排行榜），供详情无权访问时兜底（V26） */
     onOpenPlayerDetail: (uid: String, avatarUrl: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(app))
+    // P1-4b：容器由 AppContainer 换成 GigiContainer，VM 工厂走 :shared 的 KClass 重载
+    val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(container))
     val sessionUid by viewModel.sessionUid.collectAsStateWithLifecycle()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val semantic = LocalSemanticColors.current
@@ -150,7 +164,7 @@ fun HomeRoute(
                 // 首屏两块同在加载：整屏居中，与排行榜/图鉴/卡牌统计三页一致。
                 // 不再套外层滚动 Column——CenteredScrollableContainer 内部自带 verticalScroll，
                 // PullToRefreshBox 依然收得到 nestedScroll，下拉刷新不失效。
-                CenteredScrollableContainer { LoadingView(label = stringResource(R.string.state_home_first_loading)) }
+                CenteredScrollableContainer { LoadingView(label = stringResource(Res.string.state_home_first_loading)) }
             }
 
             profileError != null || recordsError != null -> {
@@ -159,7 +173,7 @@ fun HomeRoute(
                 CenteredScrollableContainer {
                     ErrorState(
                         message = profileError?.message ?: recordsError?.message
-                            ?: stringResource(R.string.state_home_profile_empty),
+                            ?: stringResource(Res.string.state_home_profile_empty),
                         onRetry = viewModel::refresh,
                     )
                 }
@@ -180,7 +194,7 @@ fun HomeRoute(
                 ) {
                     when (profile) {
                         // Loading 只可能是「另一块先落定」的过渡态；Error 已在上面整屏接管
-                        is Async.Loading -> LoadingView(label = stringResource(R.string.state_home_profile_loading))
+                        is Async.Loading -> LoadingView(label = stringResource(Res.string.state_home_profile_loading))
                         is Async.Content -> ProfileCard(
                             profile = profile.value,
                             uid = sessionUid.orEmpty(),
@@ -196,12 +210,12 @@ fun HomeRoute(
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = stringResource(R.string.home_recent_games),
+                            text = stringResource(Res.string.home_recent_games),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = viewModel::refresh) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.cd_refresh))
+                            Icon(Icons.Outlined.Refresh, contentDescription = stringResource(Res.string.cd_refresh))
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -214,14 +228,14 @@ fun HomeRoute(
                                 .fillMaxWidth(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            EmptyState(title = stringResource(R.string.home_empty_records))
+                            EmptyState(title = stringResource(Res.string.home_empty_records))
                         }
                     } else {
                         when (records) {
                             // 🔴 保持原样（V40-C 越权改动已回退）：本分支渲染时 scrollable=true
                             // （外层 Column 挂着 verticalScroll），此时用 weight(1f) 拿的是**无限高**，
                             // 与上方 recordsEmpty 分支（那一条外层不滚动、weight 才有界）不是一回事。
-                            is Async.Loading -> LoadingView(label = stringResource(R.string.state_home_records_loading))
+                            is Async.Loading -> LoadingView(label = stringResource(Res.string.state_home_records_loading))
                             is Async.Content -> {
                                 // 服务端最多返回 10 条：外层整页已可滚，直接顺序渲染。
                                 // 不再嵌套 LazyColumn——原"视口高 − 列表顶部偏移"方案把两个
@@ -265,7 +279,7 @@ private fun ProfileCard(
 ) {
     val tier = tierLabel(getTierStars(profile.ladderScore ?: 0))
     val semantic = LocalSemanticColors.current
-    val unknownLabel = stringResource(R.string.common_unknown)
+    val unknownLabel = stringResource(Res.string.common_unknown)
     Card(
         modifier
             .fillMaxWidth()
@@ -298,13 +312,13 @@ private fun ProfileCard(
             // 🔴 两栏**内部**维持原样（各自 label 与数值左对齐，实测已对齐，用户也确认这点是对的）。
             Row(Modifier.fillMaxWidth()) {
                 ScoreItem(
-                    label = stringResource(R.string.score_ladder),
+                    label = stringResource(Res.string.score_ladder),
                     value = profile.ladderScore ?: 0,
                     color = semantic.win,
                     modifier = Modifier.weight(1f),
                 )
                 ScoreItem(
-                    label = stringResource(R.string.score_peak),
+                    label = stringResource(Res.string.score_peak),
                     value = profile.peakScore ?: 0,
                     color = semantic.gold,
                     modifier = Modifier.weight(1f),
@@ -360,17 +374,18 @@ private fun RecordItem(
     val isLose = record.result == "Lose"
     // V25：长按条目直接复制对手 UID（原先只能点进详情弹窗再复制，两步）。
     val showToast = LocalToast.current
-    @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
-    val copiedToast = stringResource(R.string.toast_copied_opponent_uid, opponentUid)
+    // P1-4b：剪贴板走平台入口 LocalPlatform（Android=ClipboardManager / 桌面=AWT）
+    val platform = LocalPlatform.current
+    val copiedToast = stringResource(Res.string.toast_copied_opponent_uid, opponentUid)
 
     val ladderScore = record.ladderScore?.score ?: 0
     val ladderChange = record.ladderScore?.scoreChange ?: 0
     val peakScore = record.peakScore?.score ?: 0
     val peakChange = record.peakScore?.scoreChange ?: 0
     // buildAnnotatedString 的 lambda 非组合上下文，文案先取好
-    val ladderPrefix = stringResource(R.string.home_ladder_prefix)
-    val peakPrefix = stringResource(R.string.home_peak_prefix)
-    val peakPlaceholder = stringResource(R.string.home_peak_placeholder)
+    val ladderPrefix = stringResource(Res.string.home_ladder_prefix)
+    val peakPrefix = stringResource(Res.string.home_peak_prefix)
+    val peakPlaceholder = stringResource(Res.string.home_peak_placeholder)
 
     Card(
         modifier
@@ -379,7 +394,7 @@ private fun RecordItem(
                 enabled = !unknown,
                 onClick = { onOpenOpponent(opponentUid) },
                 onLongClick = {
-                    @Suppress("DEPRECATION") clipboard.setText(AnnotatedString(opponentUid))
+                    platform.copyToClipboard(opponentUid)
                     showToast(copiedToast)
                 },
             ),
@@ -403,7 +418,7 @@ private fun RecordItem(
                     .padding(horizontal = RECORD_CARD_PADDING_DP.dp),
             ) {
                 Text(
-                    text = record.nickname ?: stringResource(R.string.common_unknown),
+                    text = record.nickname ?: stringResource(Res.string.common_unknown),
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -479,11 +494,11 @@ private fun RecordItem(
             }
             Text(
                 text = if (isWin) {
-                    stringResource(R.string.home_result_win)
+                    stringResource(Res.string.home_result_win)
                 } else if (isLose) {
-                    stringResource(R.string.home_result_lose)
+                    stringResource(Res.string.home_result_lose)
                 } else {
-                    stringResource(R.string.home_result_none)
+                    stringResource(Res.string.home_result_none)
                 },
                 style = MaterialTheme.typography.titleSmall,
                 color = when {

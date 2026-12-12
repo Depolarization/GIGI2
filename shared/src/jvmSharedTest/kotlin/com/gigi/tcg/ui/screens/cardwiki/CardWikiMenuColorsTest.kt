@@ -83,7 +83,7 @@ class CardWikiMenuColorsTest {
     /** 选中项这一处必须三槽同值补齐（改前只给 textColor = 半成品） */
     @Test
     fun filterOption_fillsEveryEnabledSlot_fromTheSameContainer() {
-        val file = File("src/main/java/com/gigi/tcg/ui/screens/cardwiki/CardWikiRoute.kt")
+        val file = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/cardwiki/CardWikiRoute.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         val calls = itemColorsArguments(stripComments(file.readText()))
         assertTrue("CardWikiRoute 应有 itemColors 调用", calls.isNotEmpty())
@@ -102,7 +102,7 @@ class CardWikiMenuColorsTest {
      */
     @Test
     fun repoWide_noHalfFilledItemColorsCall() {
-        val root = File("src/main/java/com/gigi/tcg/ui")
+        val root = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui")
         assertTrue("源码目录不存在: ${root.absolutePath}", root.exists())
         val offenders = root.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }

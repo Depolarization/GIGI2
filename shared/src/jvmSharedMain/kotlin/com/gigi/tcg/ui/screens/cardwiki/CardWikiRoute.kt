@@ -71,22 +71,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.gigi.tcg.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.gigi.tcg.di.AppContainer
+import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.ui.components.AppImage
 import com.gigi.tcg.ui.components.CenteredScrollableContainer
 import com.gigi.tcg.ui.components.CompactSearchField
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.state_wiki_loading
+import com.gigi.tcg.shared.generated.wiki_card_data_error
+import com.gigi.tcg.shared.generated.wiki_empty_filtered
+import com.gigi.tcg.shared.generated.wiki_filter_all
+import com.gigi.tcg.shared.generated.wiki_no_image
+import com.gigi.tcg.shared.generated.wiki_search_placeholder
+import org.jetbrains.compose.resources.stringResource
+
 import kotlinx.coroutines.launch
 
 /** 官方卡面 420x720 竖版，网格缩略图按同比例铺位 */
@@ -141,7 +148,7 @@ private val SelectionsSaver: Saver<Map<String, String>, Array<String>> = Saver(
 
 @Composable
 fun CardWikiRoute(
-    container: AppContainer,
+    container: GigiContainer,
     onOpenCard: (Long, Boolean) -> Unit,
     onShowToast: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -149,7 +156,7 @@ fun CardWikiRoute(
     val viewModel: CardWikiViewModel = viewModel(factory = CardWikiViewModel.factory(container))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // onCardClick 回调非组合上下文，toast 文案先取
-    val cardDataError = stringResource(R.string.wiki_card_data_error)
+    val cardDataError = stringResource(Res.string.wiki_card_data_error)
 
     // 页数与页签同源（接口若缺某频道就少一页，见 VM 的 parseCategories），
     // 三分类的规范口径由 WIKI_PAGE_COUNT / wikiCategoryOf 交代；
@@ -192,7 +199,7 @@ fun CardWikiRoute(
                 // 加载态走共享容器：与主页/排行榜/卡牌统计同为整屏居中（图鉴页无 PullToRefreshBox，
                 // 换容器不改变下拉行为，纯为视觉一致）
                 state.loading -> CenteredScrollableContainer {
-                    LoadingView(label = stringResource(R.string.state_wiki_loading))
+                    LoadingView(label = stringResource(Res.string.state_wiki_loading))
                 }
                 error != null -> ErrorState(
                     modifier = Modifier.align(Alignment.Center),
@@ -249,7 +256,7 @@ private fun WikiPage(
             if (cards.isEmpty()) {
                 EmptyState(
                     modifier = Modifier.align(Alignment.Center),
-                    title = stringResource(R.string.wiki_empty_filtered),
+                    title = stringResource(Res.string.wiki_empty_filtered),
                 )
             } else {
                 CardGrid(
@@ -370,7 +377,7 @@ private fun KeywordField(keyword: String, onKeywordChange: (String) -> Unit) {
     CompactSearchField(
         value = keyword,
         onValueChange = onKeywordChange,
-        placeholder = stringResource(R.string.wiki_search_placeholder),
+        placeholder = stringResource(Res.string.wiki_search_placeholder),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
     )
@@ -399,7 +406,7 @@ private fun FilterDropdown(
         onExpandedChange = { expanded = it },
     ) {
         OutlinedTextField(
-            value = selected.ifEmpty { stringResource(R.string.wiki_filter_all) },
+            value = selected.ifEmpty { stringResource(Res.string.wiki_filter_all) },
             onValueChange = {},
             readOnly = true,
             singleLine = true,
@@ -414,7 +421,7 @@ private fun FilterDropdown(
             onDismissRequest = { expanded = false },
         ) {
             FilterOption(
-                text = stringResource(R.string.wiki_filter_all),
+                text = stringResource(Res.string.wiki_filter_all),
                 selected = selected.isEmpty(),
                 onClick = {
                     onSelectionChange(label, "")
@@ -519,7 +526,7 @@ private fun WikiCard(card: CardVm, onClick: () -> Unit) {
                 )
             } else {
                 Text(
-                    text = stringResource(R.string.wiki_no_image),
+                    text = stringResource(Res.string.wiki_no_image),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

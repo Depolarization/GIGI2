@@ -44,18 +44,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import com.gigi.tcg.ui.navigation.GigiNavHost
 
-/** 退出登录回调：清密文 + 删 Keystore 别名 + 内存会话重置（设计红线 4） */
-val LocalLogout = compositionLocalOf<() -> Unit> { {} }
-
-data class AccountActions(
-    val switchAccount: (String) -> Unit,
-    val addAccount: () -> Unit,
-    val logout: () -> Unit,
-)
-
-val LocalAccountActions = compositionLocalOf<AccountActions> {
-    AccountActions({}, {}, {})
-}
+// P1-4b：LocalLogout / AccountActions / LocalAccountActions 已迁到 :shared（同包同名 AccountActions.kt），
+// 本文件只负责 provide，其它文件调用点零改动。
 
 // P1-3：GateUiState / 纯函数 / GateViewModel 已迁 :shared（同包同名，仍可直接引用）。
 

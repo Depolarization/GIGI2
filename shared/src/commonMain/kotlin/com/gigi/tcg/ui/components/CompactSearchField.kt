@@ -27,13 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.gigi.tcg.R
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.deckbuilder_search_clear
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun CompactSearchField(
+fun CompactSearchField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
@@ -86,7 +87,7 @@ internal fun CompactSearchField(
             IconButton(onClick = { onValueChange("") }, modifier = Modifier.width(36.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(R.string.deckbuilder_search_clear),
+                    contentDescription = stringResource(Res.string.deckbuilder_search_clear),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

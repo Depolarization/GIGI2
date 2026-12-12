@@ -84,7 +84,11 @@ class CardDetailEntryGateTest {
     // ---- 源码闸门 ----
 
     private fun code(path: String): String {
-        val file = File("src/main/java/com/gigi/tcg/$path")
+        // P1-4b：cardwiki 页面已迁 :shared ⇒ 两个根都试一次
+        val file = listOf(
+            File("src/main/java/com/gigi/tcg/$path"),
+            File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/$path"),
+        ).firstOrNull { it.exists() } ?: File("src/main/java/com/gigi/tcg/$path")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         return file.readText()
             .replace(Regex("(?s)/\\*.*?\\*/"), " ")

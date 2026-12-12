@@ -1,22 +1,20 @@
 // 卡牌统计页的「导出」动作（V27 从 CardStatsRoute 抽出，便于渲染器独立演进）：
-// 组装 spec → computeTableLayout（画布宽由表格内容推出，不再由调用方传，见 SPEC-export「我们的适配」1）
-// → renderTableBitmap（参考图资源经 ExportAssets 解码一次注入）→ JPEG 落盘
-// Pictures/GIGI/<类型子目录>/<UID>/。渲染器签名归 A1、落盘签名归 G，本文件只按冻结契约
-// （SPEC-frozen-api §2/§3）调用。
-// V28-C：入口从「导出当前 tab 单表」改为对话框多选（角色牌/行动牌），按勾选项逐张导出；
-// 两张表仍共用同一把 Mutex 串行，避免两张巨图同时分配。
-// V29：反馈从「每张一条相册路径 Toast」改成「整次勾选一条消息」——
-// 两张都成功 ⇒ 合并成一条且不报具体路径（「已保存 2 张图片到相册」）；
-// 全失败 ⇒ 一条失败消息（带第一张的错误原因，不静默吞掉）；一成一败 ⇒ 一条混合消息。
-// 同时把落盘后的 MediaStore Uri 一起回传给宿主，供 Snackbar 的「查看」action 打开相册。
-// 另：V29-B 撤掉了导出图的签名框（签名恒 null 的诚实降级），build*TableSpec 已不收 signature ⇒
-// 本文件这条链上不再有 signature，但 StatsUiState.signature 仍由 VM 取着（清理归撤签名框的那一棒）。
+// 组装 spec → computeTableLayout → renderTableBitmap（参考图资源经 ExportAssets 解码一次注入）
+// → JPEG 落盘 Pictures/GIGI/<类型子目录>/<UID>/。
+//
+// P1-4b：本文件被削成**纯 Android 落盘实现**——
+//  - 平台无关模型（STATS_TAB_COUNT / STATS_TAB_LABEL_RES / isCharTable / exportRowCount /
+//    StatsExportSelection / TableExportOutcome / StatsExportAction / StatsExportFeedback /
+//    StatsExportInput）已迁到 :shared 的 StatsExportModel.kt（同包同名）；
+//  - 页面本体（CardStatsRoute）已迁 :shared，不再直接调 rememberStatsExporter：
+//    它经 [StatsExporterSlot] 参数注入，宿主在 GigiNavHost 传 [rememberAndroidStatsExporter]；
+//  - TableExportOutcome.uri 变 String?（平台无关），这里落盘后 toString()，宿主再 Uri.parse 还原。
+// 其余（渲染/落盘/反馈文案聚合）口径与本棒前完全一致。
 
 package com.gigi.tcg.ui.screens.cardstats
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,15 +43,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** 统计页 tab 总数（角色牌 / 行动牌两页，pager 与文案表共用） */
-internal const val STATS_TAB_COUNT = 2
-
-/** tab 文案资源，下标 = pager 页码 */
-internal val STATS_TAB_LABEL_RES = listOf(R.string.stats_tab_char, R.string.stats_tab_action)
-
-/** 页码 → 导出表类型（true = 角色牌）：第 0 页角色牌、第 1 页行动牌，越界按角色牌兜底 */
-internal fun isCharTable(page: Int): Boolean = page != 1
-
 /** 表类型 → 相册子目录名资源（G 冻结：目录名已本地化，禁止中文硬编码） */
 @StringRes
 internal fun exportDirRes(charTable: Boolean): Int =
@@ -65,43 +54,9 @@ internal fun exportTitleRes(charTable: Boolean): Int =
     if (charTable) R.string.export_char_title else R.string.export_action_title
 
 /**
- * 真正会进导出表的条数（对话框里报给用户的数字必须和落盘的图对得上）。
- * 口径 = buildCharTableSpec / buildActionTableSpec 里的 `useCount > 0` 过滤
- * （CardStatsExport.kt:145 与 :199），出场次数为 0 或 null 的牌不画进图，也就不该计数。
- * 🔴 与页面上的排序按钮 / 类型筛选无关：导出的一直是全量列表（产品决策，见 [rememberStatsExporter] 注释），
- * 所以行动牌这里也**不能**用 state.filteredActionList，否则「筛选后 30 条」和图里 400 条自相矛盾。
- * 与那两处 filter 是同一条谓词的两份写法（CardStatsExport.kt 归别人改，这里不擅自重构），
- * 由 CardStatsTabsTest 的谓词一致性断言钉住，防止两处口径漂移。
- */
-internal fun exportRowCount(cards: List<GcgCard>): Int = cards.count { (it.useCount ?: 0) > 0 }
-
-/**
- * 导出勾选（V28-C 对话框多选状态）：两张表各自是否落盘。
- * 用两个独立布尔而非 Set/List：调用点是 Checkbox 状态，勾选框语义即「这一项要不要导」，
- * 结构化集合反而要多一层 contains 判定。
- */
-data class StatsExportSelection(val charTable: Boolean, val actionTable: Boolean) {
-    /** 全不勾：此时点「保存」不该静默失败（见 CardStatsRoute 的 onSave 分支） */
-    val isEmpty: Boolean get() = !charTable && !actionTable
-}
-
-/**
- * 单表导出结果（V29）：[succeeded] 区分成功/失败（[uri] 为 null 不等于失败，见下），
- * [uri] 是落盘后的相册条目 Uri，只有它能让宿主把 Snackbar 的「查看」指到这张图；
- * [error] 仅在失败时非空（CardImageSaver 抛的 IOException message 已是可读文案，含缺存储权限提示）。
- *
- * ⚠️ API 24-28 走公共目录 + MediaScanner 落盘，**没有**可返回的 MediaStore uri
- * （CardImageSaver.saveBitmap 那条分支恒返回 null，文件确实写成功了）⇒ 这种机器上
- * succeeded=true 但 uri=null：消息照常说「已保存 N 张」，只是「查看」点不出东西（宿主需容忍空列表）。
- */
-data class TableExportOutcome(val succeeded: Boolean, val uri: Uri?, val error: String? = null)
-
-/** 导出动作三元组：按钮可用性、导出中态、按勾选项触发（run 内部自判 summary/exporting/空勾选） */
-data class StatsExportAction(val enabled: Boolean, val exporting: Boolean, val run: (StatsExportSelection) -> Unit)
-
-/**
  * 卡牌统计页的「多选导出」动作：按勾选项组装 spec → 渲染 → 落盘，
- * 整次点击只经 [onResult] 回**一条**消息（文案 + 成功落盘的 Uri 列表），由宿主做成带「查看」action 的 Snackbar。
+ * 整次点击只经 [onResult] 回**一条**消息（文案 + 成功落盘的相册地址列表），
+ * 由宿主做成带「查看」action 的 Snackbar。
  *
  * 导出的是全量列表（charCards / actionCards 由调用方传 state.charList / state.actionList），
  * 不跟随页面排序按钮与类型筛选（产品决策：分享出去的图要完整可比对）。
@@ -115,7 +70,7 @@ fun rememberStatsExporter(
     charCards: List<GcgCard>,
     actionCards: List<GcgCard>,
     summary: GcgSummary?,
-    onResult: (message: String, uris: List<Uri>) -> Unit,
+    onResult: (message: String, uris: List<String>) -> Unit,
 ): StatsExportAction {
     val appContext = context.applicationContext
     val coroutineScope = rememberCoroutineScope()
@@ -154,6 +109,23 @@ fun rememberStatsExporter(
     return StatsExportAction(enabled = summary != null, exporting = exporting, run = run)
 }
 
+/**
+ * 宿主侧适配：把 :shared 的 [StatsExporterSlot] 接到本文件的 Android 实现上。
+ * 只做「模型 → Context 版入参」的搬运，不改任何导出口径。
+ */
+@Composable
+fun rememberAndroidStatsExporter(
+    input: StatsExportInput,
+    onResult: StatsExportFeedback,
+): StatsExportAction = rememberStatsExporter(
+    context = androidx.compose.ui.platform.LocalContext.current,
+    uid = input.uid,
+    charCards = input.charCards,
+    actionCards = input.actionCards,
+    summary = input.summary,
+    onResult = onResult,
+)
+
 /** 勾选两张 → saved_two，一张 → saved_one（都是「已保存 N 张图片到相册」，不带路径） */
 @StringRes
 private fun savedTextRes(savedCount: Int): Int =
@@ -177,7 +149,7 @@ internal fun exportFeedbackText(outcomes: List<TableExportOutcome>): String {
     }
 }
 
-/** 单表导出：渲染 + 落盘，返回成功标记 / 相册 Uri / 失败原因三元组 */
+/** 单表导出：渲染 + 落盘，返回成功标记 / 相册地址 / 失败原因三元组 */
 private suspend fun exportOneTable(
     appContext: Context,
     exportMutex: Mutex,
@@ -215,7 +187,7 @@ private suspend fun exportOneTable(
                             subDir = dir,
                             accountUid = uidSegment,
                         )
-                        TableExportOutcome(succeeded = true, uri = uri)
+                        TableExportOutcome(succeeded = true, uri = uri?.toString())
                     } finally {
                         // 回收放 finally：saveBitmap 抛异常也不能漏大图（长图可达数百 KB×行数像素）
                         bitmap.recycle()

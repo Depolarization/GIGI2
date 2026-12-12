@@ -43,6 +43,10 @@ object TextKeys {
     const val CARD_TYPE_ASSIST = -1306
     const val CARD_TYPE_EVENT = -1307
     const val ERROR_CARD_FETCH_FAILED = -1308
+    // P1-4b：图鉴 VM 迁 :shared 后要的三条（键名与 app values 一一对应）
+    const val CARD_TYPE_CHARACTER = -1309
+    const val ERROR_FORMAT = -1310
+    const val COMMON_UNKNOWN = -1311
 
     // ===== 相册目录名（落盘子目录，随语言变化；P1-3b 起 VM 侧要用） =====
     const val EXPORT_DIR_QR = -1401
@@ -75,6 +79,9 @@ object TextKeys {
         CARD_TYPE_ASSIST to "支援牌",
         CARD_TYPE_EVENT to "事件牌",
         ERROR_CARD_FETCH_FAILED to "卡牌信息获取失败: %1\$s",
+        CARD_TYPE_CHARACTER to "角色牌",
+        ERROR_FORMAT to "返回数据格式异常",
+        COMMON_UNKNOWN to "未知",
         EXPORT_DIR_QR to "二维码",
         EXPORT_DIR_SKILL_ICON to "技能图标",
     )

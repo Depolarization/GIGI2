@@ -110,9 +110,9 @@ class HomeReloadModeTest {
      */
     @Test
     fun profileNickname_usesEllipsis() {
-        val stats = readSource("../cardstats/CardStatsRoute.kt")
+        val stats = readSource("../cardstats/PlayerInfoHeader.kt")
         assertTrue("PlayerInfoHeader 应引入 TextOverflow", stats.contains("import androidx.compose.ui.text.style.TextOverflow"))
-        val header = stats.substringAfter("internal fun PlayerInfoHeader(")
+        val header = stats.substringAfter("fun PlayerInfoHeader(")
         val nickBlock = header.substringAfter("text = nickname,").substringBefore("if (tier.isNotEmpty())")
         assertTrue(
             "昵称行 Text 应带 overflow = TextOverflow.Ellipsis",

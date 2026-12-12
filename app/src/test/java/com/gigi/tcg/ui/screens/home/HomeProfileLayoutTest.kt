@@ -58,7 +58,8 @@ class HomeProfileLayoutTest {
     private val src: String by lazy { readSource("ui", "screens", "home", "HomeRoute.kt") }
 
     /** 共享信息头源码（V36/3 起 PlayerInfoHeader 与 PLAYER_INFO_* 常量所在） */
-    private val statsSrc: String by lazy { readSource("ui", "screens", "cardstats", "CardStatsRoute.kt") }
+    // P1-4b：PlayerInfoHeader 与 PLAYER_INFO_* 常量已切到同包 PlayerInfoHeader.kt
+    private val statsSrc: String by lazy { readSource("ui", "screens", "cardstats", "PlayerInfoHeader.kt") }
 
     /**
      * 去掉 `//` 行注释的源码。**结构闸门一律跑在这上面**：本次重构的注释里大量引用被废弃的旧特征串
@@ -108,14 +109,14 @@ class HomeProfileLayoutTest {
         else -> error("未登记的 M3 样式 $style，请补进 sizeSp 映射")
     }
 
-    private val headerBody by lazy { bodyOf(statsSrc, "internal fun PlayerInfoHeader(") }
+    private val headerBody by lazy { bodyOf(statsSrc, "fun PlayerInfoHeader(") }
     private val profileBody by lazy { bodyOf(src, "private fun ProfileCard(") }
     private val scoreBody by lazy { bodyOf(src, "private fun ScoreItem(") }
     private val recordBody by lazy { bodyOf(src, "private fun RecordItem(") }
 
     /** 信息头里「昵称+段位」那一行的范围（截到 UID 行的 Spacer 之前） */
     private val nickLineChunk by lazy {
-        val marker = "Spacer(ComposeModifier.height(PLAYER_INFO_UID_LINE_GAP_DP.dp))"
+        val marker = "Spacer(Modifier.height(PLAYER_INFO_UID_LINE_GAP_DP.dp))"
         headerBody.substring(0, headerBody.indexOf(marker))
     }
 
@@ -131,8 +132,8 @@ class HomeProfileLayoutTest {
             betweenGroups >= 3 * withinGroup,
         )
         // 两处都必须是显式 Spacer 引用常量（不是靠行高余量"凑"出来的间距）。
-        // 🔴 CardStatsRoute 把 Modifier 导入为 ComposeModifier，源码字面量按该别名书写
-        assertTrue(headerBody.contains("Spacer(ComposeModifier.height(PLAYER_INFO_UID_LINE_GAP_DP.dp))"))
+        // P1-4b：PlayerInfoHeader 迁 :shared 时 ComposeModifier 别名换回 Modifier（结构不变）
+        assertTrue(headerBody.contains("Spacer(Modifier.height(PLAYER_INFO_UID_LINE_GAP_DP.dp))"))
         assertTrue(profileBody.contains("Spacer(Modifier.height(PROFILE_SCORES_GAP_DP.dp))"))
     }
 
@@ -190,7 +191,7 @@ class HomeProfileLayoutTest {
     /** 不变量 2b：UID 独占一行、左对齐于「昵称+段位」整行的左缘（禁止居中/右对齐/额外缩进） */
     @Test
     fun `UID 独占一行且左对齐于昵称左缘`() {
-        val marker = "Spacer(ComposeModifier.height(PLAYER_INFO_UID_LINE_GAP_DP.dp))"
+        val marker = "Spacer(Modifier.height(PLAYER_INFO_UID_LINE_GAP_DP.dp))"
         val uidChunk = headerBody.substringAfter(marker)
         assertTrue("UID 段不应出现 TextAlign（居中/右对齐都是回归）", !uidChunk.contains("TextAlign"))
         assertTrue("UID 段不应自带横向 padding（左缘必须贴昵称左缘）", !uidChunk.contains("padding("))
@@ -384,7 +385,7 @@ class HomeProfileLayoutTest {
         val end = src.indexOf("private fun ProfileCard(")
         assertTrue("HomeRoute 函数体定位失败", start >= 0 && end > start)
         val home = src.substring(start, end)
-        assertTrue("「最近对局」标题必须保留", home.contains("R.string.home_recent_games"))
+        assertTrue("「最近对局」标题必须保留", home.contains("Res.string.home_recent_games"))
         assertTrue("刷新按钮必须保留", home.contains("Icons.Outlined.Refresh"))
         assertTrue("刷新按钮仍接 viewModel::refresh", home.contains("onClick = viewModel::refresh"))
         // V36/3 任务 B：首页个人信息区照抄统计页 = ProfileCard 直接复用 PlayerInfoHeader

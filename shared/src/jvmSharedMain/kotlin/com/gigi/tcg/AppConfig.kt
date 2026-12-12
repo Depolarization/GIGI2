@@ -20,6 +20,7 @@ object AppConfig {
     const val GITHUB_REPO: String = "Depolarization/GIGI2"
     const val CARDSQUARE_BASE_URL: String = "https://api-takumi.mihoyo.com/event/cardsquare/"
 
-    const val VERSION_NAME: String = "1.0.4"
-    const val VERSION_CODE: Int = 5
+    // V76 已把 :app 升到 1.0.5 / 6（dd3aaf9+e60f9df），此处同步；P1-5 再把两处收敛成单一版本源。
+    const val VERSION_NAME: String = "1.0.5"
+    const val VERSION_CODE: Int = 6
 }

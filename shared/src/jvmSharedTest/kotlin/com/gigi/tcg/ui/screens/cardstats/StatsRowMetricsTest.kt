@@ -19,14 +19,14 @@ import androidx.compose.ui.unit.dp
 class StatsRowMetricsTest {
 
     private val src: String by lazy {
-        val file = File("src/main/java/com/gigi/tcg/ui/screens/cardstats/CardStatsRoute.kt")
+        val file = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/cardstats/CardStatsRoute.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         file.readText()
     }
 
     /** 表格单元格形态：`Text( ... modifier = ComposeModifier.width(RankColumnWidth) )`，DOT_MATCHES_ALL 跨行取块 */
     private val rankCellPattern = Regex(
-        """Text\(\s*(?:rank\.toString\(\)|stringResource\(R\.string\.stat_rank\)),.*?width\(RankColumnWidth\)""",
+        """Text\(\s*(?:rank\.toString\(\)|stringResource\(Res.string.stat_rank\)),.*?width\(RankColumnWidth\)""",
         RegexOption.DOT_MATCHES_ALL,
     )
 
@@ -153,7 +153,9 @@ class StatsRowMetricsTest {
      */
     @Test
     fun `player info header stacks nickname and tier into separate texts`() {
-        val body = codeOnly(src).substringAfter("internal fun PlayerInfoHeader(").substringBefore("\n}")
+        // P1-4b：PlayerInfoHeader 已切到同包的 PlayerInfoHeader.kt（随统计页迁 :shared）
+        val headerSrc = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/cardstats/PlayerInfoHeader.kt").readText()
+        val body = codeOnly(headerSrc).substringAfter("fun PlayerInfoHeader(").substringBefore("\n}")
         assertFalse("不得再合并成单个 Text（共用省略号会截掉段位）", body.contains("buildAnnotatedString"))
         assertFalse("SpanStyle 行内染色随分列作废", body.contains("SpanStyle"))
         assertFalse("withStyle 随分列作废", body.contains("withStyle"))
@@ -166,7 +168,7 @@ class StatsRowMetricsTest {
         assertFalse("不再需要基线 hack", body.contains("alignByBaseline()"))
         assertFalse("昵称↔段位 8dp Spacer 常量声明应删除", Regex("const val PLAYER_INFO_NICK_TIER_GAP_DP").containsMatchIn(codeOnly(src)))
         // 三行同属一个 Column 的同一 start ⇒ 左缘天然对齐；昵称行仍要吃满列宽（缩进由外层 padding 负责）
-        assertTrue("昵称行应 fillMaxWidth", body.contains("modifier = ComposeModifier.fillMaxWidth()"))
-        assertTrue("文本列仍是 weight(1f)", body.contains("ComposeModifier.weight(1f)"))
+        // P1-4b：PlayerInfoHeader 迁 :shared 时 ComposeModifier 别名换回 Modifier（机械改名，结构与语义不变）`r`n        assertTrue("昵称行应 fillMaxWidth", body.contains("modifier = Modifier.fillMaxWidth()"))
+        assertTrue("文本列仍是 weight(1f)", body.contains("Modifier.weight(1f)"))
     }
 }

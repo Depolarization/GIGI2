@@ -4,7 +4,8 @@
 // 判据口径来自 V36-5 定稿：有缓存内容时不置 loading=true，直接静默替换。
 package com.gigi.tcg.ui.screens.cardwiki
 
-import com.gigi.tcg.R
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.card_type_character
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,7 +15,7 @@ class WikiLoadingGateTest {
 
     private fun categoryVm(id: Int, cardCount: Int) = CategoryVm(
         id = id,
-        titleRes = R.string.card_type_character,
+        titleRes = Res.string.card_type_character,
         filterDefs = emptyList(),
         cards = (1..cardCount).map { CardVm(contentId = it.toLong(), title = "卡$it", icon = "", filterArray = emptyList()) },
     )
@@ -65,7 +66,7 @@ class WikiLoadingGateTest {
     // ---- 源文件级不变量（旧写法不得复活） ----
 
     private val vmSrc: String by lazy {
-        val file = File("src/main/java/com/gigi/tcg/ui/screens/cardwiki/CardWikiViewModel.kt")
+        val file = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/cardwiki/CardWikiViewModel.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         file.readText()
     }

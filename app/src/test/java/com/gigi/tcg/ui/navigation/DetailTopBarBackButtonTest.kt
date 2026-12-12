@@ -105,7 +105,8 @@ class DetailTopBarBackButtonTest {
 
     @Test
     fun `page-level section titles keep their own 16dp inset and are not moved by the topbar`() {
-        val subpages = File(SRC_ROOT + "ui/screens/my/MySubpages.kt").readText()
+        // P1-4b：MySubpages.kt 已迁 :shared（MyDecksPage.kt 仍在 :app）⇒ 两个根都试一次
+        val subpages = File(sharedRoot("ui/screens/my/MySubpages.kt")).readText()
         val line = subpages.lines().firstOrNull { it.contains("val MyRowHorizontalPadding") }
         assertTrue("MyRowHorizontalPadding 定义还在（本任务不许改这个文件）", line != null)
         val rhs = line!!.substringAfter("=").trim()
@@ -128,6 +129,12 @@ class DetailTopBarBackButtonTest {
     }
 
     /** 读源码并剔除注释行：断言只针对真实代码，注释改写不该让闸门变红。 */
+    /** P1-4b：迁移期文件可能落在 :shared，先探 shared 再回落 :app */
+    private fun sharedRoot(rel: String): String = listOf(
+        "src/main/java/com/gigi/tcg/$rel",
+        "../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/$rel",
+    ).firstOrNull { File(it).exists() } ?: "src/main/java/com/gigi/tcg/$rel"
+
     private fun fileCode(path: String): String {
         val file = File(path)
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())

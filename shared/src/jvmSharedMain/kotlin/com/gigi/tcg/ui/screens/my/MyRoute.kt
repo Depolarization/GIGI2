@@ -13,7 +13,6 @@
 
 package com.gigi.tcg.ui.screens.my
 
-import android.app.Application
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,13 +45,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.gigi.tcg.R
+import com.gigi.tcg.di.GigiContainer
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.account_add
+import com.gigi.tcg.shared.generated.account_logout_confirm_title
+import com.gigi.tcg.shared.generated.account_logout_item
+import com.gigi.tcg.shared.generated.account_logout_message
+import com.gigi.tcg.shared.generated.action_cancel
+import com.gigi.tcg.shared.generated.action_logout
+import com.gigi.tcg.shared.generated.cd_avatar
+import com.gigi.tcg.shared.generated.deckbuilder_entry
+import com.gigi.tcg.shared.generated.my_account_current
+import com.gigi.tcg.shared.generated.my_account_subtitle
+import com.gigi.tcg.shared.generated.my_cardback_count
+import com.gigi.tcg.shared.generated.my_cardback_entry
+import com.gigi.tcg.shared.generated.my_challenge_entry
+import com.gigi.tcg.shared.generated.my_deck_entry
+import com.gigi.tcg.shared.generated.my_favorites_entry
+import com.gigi.tcg.shared.generated.my_profile_level
+import com.gigi.tcg.shared.generated.my_section_accounts
+import com.gigi.tcg.shared.generated.my_section_assets
+import com.gigi.tcg.shared.generated.my_section_records
+import com.gigi.tcg.shared.generated.my_summary_decks
+import com.gigi.tcg.shared.generated.my_summary_matches
+import com.gigi.tcg.shared.generated.my_summary_schedules
+import org.jetbrains.compose.resources.stringResource
 import com.gigi.tcg.data.auth.StoredAccount
 import com.gigi.tcg.i18n.displayShortName
 import com.gigi.tcg.ui.components.Avatar
@@ -61,6 +82,7 @@ import com.gigi.tcg.ui.login.LocalAccountActions
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyRoute(
+    container: GigiContainer,
     onOpenDeck: () -> Unit,
     onOpenCardBack: () -> Unit,
     onOpenFavorites: () -> Unit,
@@ -69,8 +91,7 @@ fun MyRoute(
     onOpenDeckBuilder: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: MyViewModel = viewModel(key = "my", factory = MyViewModel.factory(app))
+    val viewModel: MyViewModel = viewModel(key = "my", factory = MyViewModel.factory(container))
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val activeUid by viewModel.activeUid.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
@@ -93,16 +114,16 @@ fun MyRoute(
 
     // 摘要口径：数据没到 / 列表为空 ⇒ 整段不显示（显示 0 会把「还没拉到」误报成「真的没有」）
     val deckSummary = deckList?.deckList?.size?.takeIf { it > 0 }
-        ?.let { stringResource(R.string.my_summary_decks, it) }
+        ?.let { stringResource(Res.string.my_summary_decks, it) }
     val cardBacks = cardBackList?.cardBackList.orEmpty()
     val cardBackSummary = cardBacks.takeIf { it.isNotEmpty() }?.let { backs ->
-        stringResource(R.string.my_cardback_count, backs.count { it.hasObtained == true }, backs.size)
+        stringResource(Res.string.my_cardback_count, backs.count { it.hasObtained == true }, backs.size)
     }
     // favouriteMatches 实测恒为 []（未收藏任何一局）⇒ 条数 0 属正常，同样不显示
     val matchSummary = matchList?.favouriteMatches?.size?.takeIf { it > 0 }
-        ?.let { stringResource(R.string.my_summary_matches, it) }
+        ?.let { stringResource(Res.string.my_summary_matches, it) }
     val scheduleSummary = challengeSchedule?.scheduleList?.size?.takeIf { it > 0 }
-        ?.let { stringResource(R.string.my_summary_schedules, it) }
+        ?.let { stringResource(Res.string.my_summary_schedules, it) }
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -118,7 +139,7 @@ fun MyRoute(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "accounts") {
-                SectionCard(title = stringResource(R.string.my_section_accounts)) {
+                SectionCard(title = stringResource(Res.string.my_section_accounts)) {
                     accounts.forEach { account ->
                         AccountRow(
                             account = account,
@@ -134,33 +155,33 @@ fun MyRoute(
                 }
             }
             item(key = "assets") {
-                SectionCard(title = stringResource(R.string.my_section_assets)) {
+                SectionCard(title = stringResource(Res.string.my_section_assets)) {
                     EntryRow(
-                        label = stringResource(R.string.my_deck_entry),
+                        label = stringResource(Res.string.my_deck_entry),
                         trailing = deckSummary,
                         onClick = onOpenDeck,
                     )
                     // V57：组牌器。无摘要可显示（草稿是本地数据，不在这里读）
                     EntryRow(
-                        label = stringResource(R.string.deckbuilder_entry),
+                        label = stringResource(Res.string.deckbuilder_entry),
                         onClick = onOpenDeckBuilder,
                     )
                     EntryRow(
-                        label = stringResource(R.string.my_cardback_entry),
+                        label = stringResource(Res.string.my_cardback_entry),
                         trailing = cardBackSummary,
                         onClick = onOpenCardBack,
                     )
                 }
             }
             item(key = "records") {
-                SectionCard(title = stringResource(R.string.my_section_records)) {
+                SectionCard(title = stringResource(Res.string.my_section_records)) {
                     EntryRow(
-                        label = stringResource(R.string.my_favorites_entry),
+                        label = stringResource(Res.string.my_favorites_entry),
                         trailing = matchSummary,
                         onClick = onOpenFavorites,
                     )
                     EntryRow(
-                        label = stringResource(R.string.my_challenge_entry),
+                        label = stringResource(Res.string.my_challenge_entry),
                         trailing = scheduleSummary,
                         onClick = onOpenChallenge,
                     )
@@ -173,10 +194,10 @@ fun MyRoute(
     if (logoutConfirmOpen) {
         AlertDialog(
             onDismissRequest = { logoutConfirmOpen = false },
-            title = { Text(stringResource(R.string.account_logout_confirm_title)) },
-            text = { Text(stringResource(R.string.account_logout_message)) },
+            title = { Text(stringResource(Res.string.account_logout_confirm_title)) },
+            text = { Text(stringResource(Res.string.account_logout_message)) },
             dismissButton = {
-                TextButton(onClick = { logoutConfirmOpen = false }) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = { logoutConfirmOpen = false }) { Text(stringResource(Res.string.action_cancel)) }
             },
             confirmButton = {
                 TextButton(
@@ -184,7 +205,7 @@ fun MyRoute(
                         logoutConfirmOpen = false
                         actions.logout()
                     },
-                ) { Text(stringResource(R.string.action_logout)) }
+                ) { Text(stringResource(Res.string.action_logout)) }
             },
         )
     }
@@ -244,7 +265,7 @@ private fun AccountRow(
         Avatar(
             url = account.avatar,
             size = MyAccountAvatarSize,
-            contentDescription = stringResource(R.string.cd_avatar),
+            contentDescription = stringResource(Res.string.cd_avatar),
         )
         Column(
             modifier = Modifier
@@ -259,8 +280,8 @@ private fun AccountRow(
             )
             // 分隔符沿用「我的」域既有口径（对局/旬区间也用 " · " 串），不为它单开文案
             val subtitle = listOfNotNull(
-                stringResource(R.string.my_account_subtitle, account.uid, account.server().displayShortName()),
-                level?.let { stringResource(R.string.my_profile_level) + " $it" },
+                stringResource(Res.string.my_account_subtitle, account.uid, account.server().displayShortName()),
+                level?.let { stringResource(Res.string.my_profile_level) + " $it" },
             ).joinToString(" · ")
             Text(
                 subtitle,
@@ -273,7 +294,7 @@ private fun AccountRow(
         if (active) {
             Icon(
                 imageVector = Icons.Outlined.Check,
-                contentDescription = stringResource(R.string.my_account_current),
+                contentDescription = stringResource(Res.string.my_account_current),
                 tint = MaterialTheme.colorScheme.primary,
             )
         }
@@ -296,7 +317,7 @@ private fun AddAccountRow(onClick: () -> Unit) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            stringResource(R.string.account_add),
+            stringResource(Res.string.account_add),
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(start = 12.dp),
         )
@@ -319,7 +340,7 @@ private fun LogoutRow(onClick: () -> Unit) {
             tint = MaterialTheme.colorScheme.error,
         )
         Text(
-            stringResource(R.string.account_logout_item),
+            stringResource(Res.string.account_logout_item),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(start = 12.dp),

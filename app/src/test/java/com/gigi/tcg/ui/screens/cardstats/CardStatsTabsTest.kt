@@ -24,6 +24,9 @@
 package com.gigi.tcg.ui.screens.cardstats
 
 import com.gigi.tcg.R
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.stats_tab_action
+import com.gigi.tcg.shared.generated.stats_tab_char
 import com.gigi.tcg.domain.GcgCard
 import com.gigi.tcg.i18n.LocaleStrings
 import com.gigi.tcg.ui.dialogs.cardcover.EXPORT_DIR_ACTION
@@ -45,8 +48,8 @@ class CardStatsTabsTest {
 
     @Test
     fun tabLabelsUseDedicatedStatsStrings() {
-        assertEquals(R.string.stats_tab_char, STATS_TAB_LABEL_RES[0])
-        assertEquals(R.string.stats_tab_action, STATS_TAB_LABEL_RES[1])
+        assertEquals(Res.string.stats_tab_char, STATS_TAB_LABEL_RES[0])
+        assertEquals(Res.string.stats_tab_action, STATS_TAB_LABEL_RES[1])
     }
 
     @Test
@@ -88,7 +91,12 @@ class CardStatsTabsTest {
     }
 
     private fun srcOf(fileName: String): String {
-        val file = File("src/main/java/com/gigi/tcg/ui/screens/cardstats/$fileName")
+        // P1-4b：CardStatsRoute.kt 已迁 :shared、CardStatsExportAction.kt 仍在 :app ⇒ 两个根都试一次
+        val rel = "com/gigi/tcg/ui/screens/cardstats/$fileName"
+        val file = listOf(
+            File("src/main/java/$rel"),
+            File("../shared/src/jvmSharedMain/kotlin/$rel"),
+        ).firstOrNull { it.exists() } ?: File("src/main/java/$rel")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         return file.readText()
     }
@@ -437,7 +445,7 @@ class CardStatsTabsTest {
     @Test
     fun exportButtonIsLastItemOfDetailPanel() {
         val animated = routeCode.indexOf("AnimatedVisibility(")
-        val footprint = routeCode.indexOf("R.string.stats_footprint")
+        val footprint = routeCode.indexOf("Res.string.stats_footprint")
         // 从「足迹」之后找 Button( ⇒ 避开它上面那个 FilledTonalButton（展开/收起）
         val button = routeCode.indexOf("Button(", footprint)
         assertTrue("详情面板用 AnimatedVisibility", animated >= 0)
@@ -456,14 +464,14 @@ class CardStatsTabsTest {
 
     @Test
     fun exportFeedbackCarriesMergedMessageAndUris() {
-        assertTrue("Route 必须定义宿主接线契约（StatsExportFeedback）", routeCode.contains("typealias StatsExportFeedback = (message: String, uris: List<Uri>) -> Unit"))
-        assertTrue("Route 必须把回调透传给导出动作", routeCode.contains("onResult = onShowExportResult"))
-        assertTrue("exportOneTable 必须回传落盘 Uri（Q+ 非空）", exportActionSrc.contains("TableExportOutcome(succeeded = true, uri = uri)"))
+        // P1-4b：StatsExportFeedback 已迁 :shared 的 StatsExportModel.kt，uris 为平台无关的 List<String>`r`n        assertTrue("导出模型必须定义宿主接线契约（StatsExportFeedback）", srcOf("StatsExportModel.kt").contains("typealias StatsExportFeedback = (message: String, uris: List<String>) -> Unit"))
+        assertTrue("Route 必须把回调透传给导出插槽", routeCode.contains("onShowExportResult,"))
+        // P1-4b：TableExportOutcome.uri 改平台无关 String（落盘后 toString()），语义不变`r`n        assertTrue("exportOneTable 必须回传落盘地址（Q+ 非空）", exportActionSrc.contains("TableExportOutcome(succeeded = true, uri = uri?.toString())"))
         assertTrue("saveBitmap 的返回值必须接住", exportActionSrc.contains("val uri = CardImageSaver(appContext).saveBitmap("))
         // 一次点击只回一条：onResult 在 run 里只出现一次（合并消息），旧的两张各回一条必须消失
         assertEquals("整次导出只回调一次 onResult（两张表合并成一条消息）", 1, Regex("onResult\\(").findAll(exportActionSrc).count())
         assertFalse("不再回相册路径 Toast 文案（合并消息不显示具体路径）", exportActionSrc.contains("toast_saved_to_album_path"))
-        assertTrue("导出按钮文案走 stats_export_button（旧 stats_export_current 已弃用）", routeCode.contains("R.string.stats_export_button"))
+        assertTrue("导出按钮文案走 stats_export_button（旧 stats_export_current 已弃用）", routeCode.contains("Res.string.stats_export_button"))
         assertTrue("失败兜底仍走 error_export_failed", exportActionSrc.contains("R.string.error_export_failed"))
     }
 
@@ -481,9 +489,9 @@ class CardStatsTabsTest {
 
     @Test
     fun exportDialogOptionsCarryRowCountWithPlaceholder() {
-        assertTrue("角色牌条目 = 带占位符成品文案", routeCode.contains("R.string.stats_export_option_char, charCount"))
-        assertTrue("行动牌条目 = 带占位符成品文案", routeCode.contains("R.string.stats_export_option_action, actionCount"))
-        assertFalse("条目文案不再直接复用 tab 名（要带条数）", routeCode.contains("R.string.stats_tab_char, charChecked"))
+        assertTrue("角色牌条目 = 带占位符成品文案", routeCode.contains("Res.string.stats_export_option_char, charCount"))
+        assertTrue("行动牌条目 = 带占位符成品文案", routeCode.contains("Res.string.stats_export_option_action, actionCount"))
+        assertFalse("条目文案不再直接复用 tab 名（要带条数）", routeCode.contains("Res.string.stats_tab_char, charChecked"))
         assertTrue("条数取全量列表口径（导出不跟筛选）", routeCode.contains("exportRowCount(state.charList)"))
         assertTrue("行动牌同样取全量列表（不能用 filteredActionList）", routeCode.contains("exportRowCount(state.actionList)"))
     }
@@ -492,9 +500,9 @@ class CardStatsTabsTest {
     fun exportDialogIsMultiSelectWithSave() {
         assertTrue("必须用 M3 AlertDialog", routeCode.contains("AlertDialog("))
         assertTrue("多选项用 Checkbox 承载", routeCode.contains("Checkbox(checked ="))
-        assertTrue("对话框标题走资源", routeCode.contains("R.string.stats_export_dialog_title"))
-        assertTrue("positive = 保存", routeCode.contains("R.string.action_save"))
-        assertTrue("negative = 取消", routeCode.contains("R.string.action_cancel"))
+        assertTrue("对话框标题走资源", routeCode.contains("Res.string.stats_export_dialog_title"))
+        assertTrue("positive = 保存", routeCode.contains("Res.string.action_save"))
+        assertTrue("negative = 取消", routeCode.contains("Res.string.action_cancel"))
     }
 
     @Test
@@ -512,7 +520,7 @@ class CardStatsTabsTest {
             "M3 confirmButton 不自动关窗 ⇒ 保存后必须显式置 false",
             routeCode.contains("exportDialogOpen = false"),
         )
-        assertTrue("全不勾时给提示（不静默失败）", routeCode.contains("R.string.stats_export_pick_at_least_one"))
+        assertTrue("全不勾时给提示（不静默失败）", routeCode.contains("Res.string.stats_export_pick_at_least_one"))
         assertTrue("按勾选项导出（走 StatsExportSelection）", routeCode.contains("exportAction.run(selection)"))
     }
 

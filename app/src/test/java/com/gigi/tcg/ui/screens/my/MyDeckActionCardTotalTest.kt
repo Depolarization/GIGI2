@@ -149,17 +149,22 @@ class MyDeckActionCardTotalTest {
 
     @Test
     fun `deck name fallback keeps blank-checking and the slash join`() {
-        val code = fileCode("src/main/java/com/gigi/tcg/ui/screens/my/MySubpages.kt")
+        val code = fileCode("com/gigi/tcg/ui/screens/my/MySubpages.kt")  // P1-4b：MySubpages 已迁 :shared
         assertTrue("牌组名要判空白而不是判 null（实测 name 恒为空串）", code.contains("deck?.name?.takeIf { it.isNotBlank() }"))
         assertTrue("二级兜底取角色牌名，斜杠分隔", code.contains("""avatars.joinToString(" / ")"""))
-        assertTrue("三级兜底走 string", code.contains("stringResource(R.string.my_deck_entry)"))
+        assertTrue("三级兜底走 string", code.contains("stringResource(Res.string.my_deck_entry)"))
     }
 
     private fun myDecksCode(): String =
-        fileCode("src/main/java/com/gigi/tcg/ui/screens/my/MyDecksPage.kt")
+        fileCode("ui/screens/my/MyDecksPage.kt")
 
     /** 只看代码行：注释里允许出现被删除的旧写法（KDoc 要写清改了什么）。 */
-    private fun fileCode(path: String): String {
+    private fun fileCode(pathOrRel: String): String {
+        // P1-4b：迁移期先探 :shared 再回落 :app（入参可写全路径或包内相对路径）
+        val rel = pathOrRel.removePrefix("src/main/java/")
+            .let { if (it.startsWith("com/")) it else "com/gigi/tcg/$it" }
+        val path = listOf("src/main/java/$rel", "../shared/src/jvmSharedMain/kotlin/$rel")
+            .firstOrNull { File(it).exists() } ?: "src/main/java/$rel"
         val file = File(path)
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         return file.readText().lines()

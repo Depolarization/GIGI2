@@ -37,6 +37,9 @@ internal object TextKeyAndroid {
         TextKeys.CARD_TYPE_ASSIST -> R.string.card_type_assist
         TextKeys.CARD_TYPE_EVENT -> R.string.card_type_event
         TextKeys.ERROR_CARD_FETCH_FAILED -> R.string.error_card_fetch_failed
+        TextKeys.CARD_TYPE_CHARACTER -> R.string.card_type_character
+        TextKeys.ERROR_FORMAT -> R.string.error_format
+        TextKeys.COMMON_UNKNOWN -> R.string.common_unknown
 
         TextKeys.EXPORT_DIR_QR -> R.string.export_dir_qr
         TextKeys.EXPORT_DIR_SKILL_ICON -> R.string.export_dir_skill_icon

@@ -25,18 +25,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.gigi.tcg.R
 import com.gigi.tcg.data.model.GcgDeck
 import com.gigi.tcg.data.model.GcgTime
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.my_deck_entry
+import org.jetbrains.compose.resources.stringResource
 import java.util.Locale
 
 /**
  * 「我的」域行组件的统一水平内距：此前 AccountRow/EntryRow/MySectionTitle 混用 12dp 与 16dp，
  * 同一页里左右留白不齐（V36/2 审计 N 的内距收敛项）。
  */
-internal val MyRowHorizontalPadding = 16.dp
+val MyRowHorizontalPadding = 16.dp
 
 /**
  * LazyColumn / LazyVerticalGrid 的复合唯一 key：把 id 与下标拼在一起，**同时兜住 null 和重复**。
@@ -47,10 +48,10 @@ internal val MyRowHorizontalPadding = 16.dp
  * **点「收藏对局」直接闪退**。四个二级页的 id 字段（game_id / deck id / cardback id / schedule id）
  * 都可能是这种"看着像主键其实不唯一"的服务端值，故一律走本函数，不要再裸传 id。
  */
-internal fun stableItemKey(id: Any?, index: Int) = "${id ?: "noid"}-$index"
+fun stableItemKey(id: Any?, index: Int) = "${id ?: "noid"}-$index"
 
 /** 接口给的是拆开的年月日时分，展示前自己拼；缺字段返回 null，由调用方整段不显示（不显示 0000-00-00） */
-internal fun formatGcgDate(time: GcgTime?): String? {
+fun formatGcgDate(time: GcgTime?): String? {
     val year = time?.year ?: return null
     val month = time.month ?: return null
     val day = time.day ?: return null
@@ -58,7 +59,7 @@ internal fun formatGcgDate(time: GcgTime?): String? {
 }
 
 /** 同上，补 `HH:mm`；时刻字段缺失时退回只到日期（对局时间缺分秒仍可读，不至于整行空白） */
-internal fun formatGcgDateTime(time: GcgTime?): String? {
+fun formatGcgDateTime(time: GcgTime?): String? {
     val date = formatGcgDate(time) ?: return null
     val hour = time?.hour ?: return date
     val minute = time.minute ?: return date
@@ -72,12 +73,12 @@ internal fun formatGcgDateTime(time: GcgTime?): String? {
  * 回退顺序：接口名 → 三张角色牌名（牌组最可辨识的标识）→ 通用条目名。
  */
 @Composable
-internal fun deckDisplayName(deck: GcgDeck?): String {
+fun deckDisplayName(deck: GcgDeck?): String {
     val named = deck?.name?.takeIf { it.isNotBlank() }
     if (named != null) return named
     val avatars = deck?.avatarCards.orEmpty().mapNotNull { it.name?.takeIf(String::isNotBlank) }
     if (avatars.isNotEmpty()) return avatars.joinToString(" / ")
-    return stringResource(R.string.my_deck_entry)
+    return stringResource(Res.string.my_deck_entry)
 }
 
 /**

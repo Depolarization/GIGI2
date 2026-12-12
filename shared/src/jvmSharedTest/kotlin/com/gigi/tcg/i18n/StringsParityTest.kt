@@ -77,6 +77,8 @@ class StringsParityTest {
         localeDirs.forEach { locale ->
             val app = parse(appFile(locale))
             val shared = parse(sharedFile(locale))
+            // 兜底：文案文件被读成空表（路径/编码炸了）会掩盖下面所有断言
+            assertTrue("[$locale] app 文案为空，路径或解析有问题", app.isNotEmpty())
             val missing = app.keys - shared.keys
             assertTrue("[$locale] shared 缺失 app 的 key：$missing", missing.isEmpty())
 
@@ -85,8 +87,13 @@ class StringsParityTest {
                 "[$locale] 文本与 app 不一致的 key（逐字比对失败）：$mismatched",
                 mismatched.isEmpty(),
             )
-            assertEquals("[$locale] app 侧 key 数变化？", 468, app.size)
+            // P1-4b：不再硬编码 app 键数（V76 删过 1 个键就把 468 写死的断言打红）。
+            // 这里的意图只是「app 有一批键、且 shared 一个不漏」，数量以文件为准。
+            assertTrue("[$locale] app 键数异常过少：${app.size}", app.size > 400)
         }
+        val counts = localeDirs.associateWith { parse(appFile(it)).size }
+        assertEquals("三语 app 键数必须一致：$counts", 1, counts.values.toSet().size)
+        println("[P1-4b] app 键数（三语一致）：${counts.getValue("values")}")
     }
 
     @Test

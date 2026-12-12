@@ -179,7 +179,7 @@ class MyViewModelLoadTest {
     /** 源码回归锁：一级页不得再并发打 5 个接口 */
     @Test
     fun `my page loads through the staggered entry point`() {
-        val src = File("../app/src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt").readText()
+        val src = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyRoute.kt").readText()
         assertTrue("进页只调 loadAllStaggered()", src.contains("viewModel.loadAllStaggered()"))
         assertFalse("不得再逐组并发 load", Regex("viewModel\\.load(DeckList|CardBackList|MatchList|ChallengeSchedule)\\(\\)").containsMatchIn(src))
     }
@@ -232,14 +232,15 @@ class MyViewModelLoadTest {
      */
     @Test
     fun `account row avatar is 48dp and placeholder fallback stays`() {
-        val src = codeOnly(File("../app/src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt").readText())
+        val src = codeOnly(File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyRoute.kt").readText())
 
         assertTrue("尺寸抽成具名常量且值为 48dp", Regex("internal val MyAccountAvatarSize = 48\\.dp").containsMatchIn(src))
         assertTrue("账户行走常量，不留字面量", src.contains("size = MyAccountAvatarSize"))
         assertFalse("旧值 56dp 不得复活", src.contains("size = 56.dp"))
         assertTrue("头像仍取 StoredAccount.avatar（缺值由 Avatar 画圆形 Person 占位）", src.contains("url = account.avatar"))
 
-        val statsSrc = File("../app/src/main/java/com/gigi/tcg/ui/screens/cardstats/CardStatsRoute.kt").readText()
+        // P1-4b：64dp 头像常量随 PlayerInfoHeader 切到同包 PlayerInfoHeader.kt
+        val statsSrc = File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/cardstats/PlayerInfoHeader.kt").readText()
         assertTrue(
             "首页/统计页资料卡的 64dp 头像不在本棒范围，必须原样保留",
             statsSrc.contains("internal const val PLAYER_INFO_AVATAR_DP = 64"),

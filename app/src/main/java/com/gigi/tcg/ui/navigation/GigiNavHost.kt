@@ -96,6 +96,7 @@ import com.gigi.tcg.ui.dialogs.playerdetail.PlayerDetailDialog
 import com.gigi.tcg.ui.dialogs.playerdetail.PlayerDetailTarget
 import com.gigi.tcg.ui.dialogs.playerdetail.PlayerQueryDialog
 import com.gigi.tcg.ui.screens.cardstats.CardStatsRoute
+import com.gigi.tcg.ui.screens.cardstats.rememberAndroidStatsExporter
 import com.gigi.tcg.ui.screens.carddetail.CardDetailScreen
 import com.gigi.tcg.ui.screens.cardwiki.CardWikiRoute
 import com.gigi.tcg.ui.screens.deckbuilder.DeckBuilderRoute
@@ -463,7 +464,8 @@ fun GigiNavHost() {
                                     // uris 为空（全失败 / API 24-28 拿不到 MediaStore uri）时
                                     // 不挂 action，只出纯文本提示。
                                     onShowExportResult = { message, uris ->
-                                        val first = uris.firstOrNull()
+                                        // P1-4b：uris 已是平台无关的 String（落盘侧 toString()），这里还原成 Uri
+                                        val first = uris.firstOrNull()?.let(android.net.Uri::parse)
                                         if (first == null) {
                                             toastController.show(message)
                                         } else {
@@ -473,6 +475,8 @@ fun GigiNavHost() {
                                             ) { openInGallery(appContext, first) }
                                         }
                                     },
+                                    // P1-4b：导出器由宿主注入（页面本体在 :shared，Android 落盘实现留 app）
+                                    exporter = { input, onResult -> rememberAndroidStatsExporter(input, onResult) },
                                 )
                             }
                             composable(ROUTE_CARD_WIKI) {
@@ -513,6 +517,7 @@ fun GigiNavHost() {
                             // 返回键逐级回退；底部导航选中态靠 baseRoute 保持「我的」高亮。
                             composable(ROUTE_MY) {
                                 MyRoute(
+                                    container = container,
                                     onOpenDeck = { navController.navigate(ROUTE_MY_DECK) },
                                     onOpenCardBack = { navController.navigate(ROUTE_MY_CARDBACK) },
                                     onOpenFavorites = { navController.navigate(ROUTE_MY_FAVORITES) },

@@ -48,7 +48,7 @@ class DeckDetailTitleIndentTest {
 
     @Test
     fun `shared inset constant itself stays at 16dp so both sides cannot drift together`() {
-        val subpages = File(MY_SUBPAGES).readText()
+        val subpages = fileCode(MY_SUBPAGES)
         val line = subpages.lines().firstOrNull { it.contains("val MyRowHorizontalPadding") }
         assertTrue("常量定义还在 MySubpages.kt（本任务不许改这个文件）", line != null)
         val rhs = line!!.substringAfter("=").trim()
@@ -107,7 +107,7 @@ class DeckDetailTitleIndentTest {
         // 若把内距补到外层 Column / Scaffold 上，卡面组会被二次内距（32dp）⇒ 整页变窄。
         val code = myDecksCode()
         assertEquals("CardGroup 的 horizontal 内距调用点数不变", 2, code.countOccurrences("padding(horizontal = MyRowHorizontalPadding"))
-        val scaffold = File(MY_SUBPAGES).readText()
+        val scaffold = fileCode(MY_SUBPAGES)
         assertTrue("二级页容器仍不加水平内距（所以动作行必须自己 pad）", scaffold.contains("Column(modifier.fillMaxSize()) { content() }"))
     }
 
@@ -137,12 +137,18 @@ class DeckDetailTitleIndentTest {
 
     private companion object {
         const val MY_DECKS = "src/main/java/com/gigi/tcg/ui/screens/my/MyDecksPage.kt"
-        const val MY_SUBPAGES = "src/main/java/com/gigi/tcg/ui/screens/my/MySubpages.kt"
+        // P1-4b：MySubpages.kt 已迁 :shared jvmSharedMain（fileCode 两个根都试）
+        val MY_SUBPAGES = "com/gigi/tcg/ui/screens/my/MySubpages.kt"
     }
 
     private fun myDecksCode(): String = fileCode(MY_DECKS)
 
-    private fun fileCode(path: String): String {
+    private fun fileCode(pathOrRel: String): String {
+        // P1-4b：迁移期先探 :shared 再回落 :app（入参可写全路径或包内相对路径）
+        val rel = pathOrRel.removePrefix("src/main/java/")
+            .let { if (it.startsWith("com/")) it else "com/gigi/tcg/$it" }
+        val path = listOf("src/main/java/$rel", "../shared/src/jvmSharedMain/kotlin/$rel")
+            .firstOrNull { File(it).exists() } ?: "src/main/java/$rel"
         val file = File(path)
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         return file.readText().lines()

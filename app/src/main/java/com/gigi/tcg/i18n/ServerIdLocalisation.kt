@@ -1,8 +1,6 @@
 package com.gigi.tcg.i18n
 
 import androidx.annotation.StringRes
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import com.gigi.tcg.R
 import com.gigi.tcg.data.ServerId
 
@@ -22,13 +20,8 @@ private fun ServerId.shortNameRes(): Int = when (this) {
     ServerId.Channel -> R.string.server_cn_qd01_short
 }
 
-/** 服务器显示名（跟随系统语言）；非 Compose 上下文用 LocaleStrings.get(...) */
-@Composable
-fun ServerId.displayName(): String = stringResource(nameRes())
-
-/** 服务器简称（跟随系统语言） */
-@Composable
-fun ServerId.displayShortName(): String = stringResource(shortNameRes())
+// P1-4b：displayName() / displayShortName() 两个 Compose 通道已迁到 :shared（同包同名
+// ServerIdLabels.kt，走 Res.string）。本文件只保留 @StringRes + LocaleStrings 的 Sync 通道。
 
 /** 非 Compose 通道：按当前系统语言取显示名，未注册桥时回落简中 */
 fun ServerId.displayNameSync(): String =
