@@ -184,6 +184,34 @@ class DesktopInteractionGateTest {
     }
 
     @Test
+    fun `卡池两个网格的右键菜单语义正确`() {
+        val pool = code("$screens/deckbuilder/DeckPool.kt")
+        // ① 角色池：文案随 selected 切换（选中 = 移出角色），动作仍是切换回调
+        assertTrue(
+            "角色池菜单文案必须按 selected 切换（选中=移出，否则=加入）",
+            pool.contains("label = if (selected) removeRoleLabel else addLabel"),
+        )
+        assertTrue("角色池仍导 p0_ctx_remove_role 文案", pool.contains("Res.string.p0_ctx_remove_role"))
+        // ② 行动牌池：加/减两条都在，且「加一张」不得在 count 已满时可用（cycle 会清零）
+        assertTrue("行动牌池必须有「加一张」", pool.contains("label = addOneLabel"))
+        assertTrue("行动牌池必须有「减一张」", pool.contains("label = removeOneLabel"))
+        assertTrue("行动牌池仍导 p0_ctx_remove_one 文案", pool.contains("Res.string.p0_ctx_remove_one"))
+        assertTrue(
+            "「加一张」必须以 count < maxCount 且未满编为前提",
+            pool.contains("count < card.maxCount && !actionsFull"),
+        )
+        assertTrue("「减一张」必须走独立回调，不借循环", pool.contains("onClick = { onRemoveOneAction(card.id) }"))
+        assertTrue("「减一张」以 count > 0 为前提", pool.contains("val canRemoveOne = !readOnly && !busy && !resolving && count > 0"))
+        // ③ 接线：VM 入口一路传到网格
+        assertTrue("DeckPool 必须收到 onRemoveOneAction", pool.contains("onRemoveOneAction: (Int) -> Unit,"))
+        val route = code("$screens/deckbuilder/DeckBuilderRoute.kt")
+        assertTrue(
+            "Route 必须把 removeOneActionCard 接进卡池",
+            route.contains("onRemoveOneAction = viewModel::removeOneActionCard"),
+        )
+    }
+
+    @Test
     fun `Android 侧长按手势原样保留`() {
         listOf("home/HomeRoute.kt", "rank/RankRoute.kt").forEach { path ->
             val text = code("$screens/$path")

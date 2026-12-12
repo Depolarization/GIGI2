@@ -273,6 +273,8 @@ internal fun DeckBuilderRoute(
                 onResetFilters = viewModel::resetPoolFilters,
                 onCycleRole = viewModel::toggleRoleCard,
                 onCycleAction = viewModel::cycleActionCard,
+                // P2-6 右键「减一张」：与抽屉 −1 同一入口；只读预览不接（VM 自己也会拦 readOnly）
+                onRemoveOneAction = viewModel::removeOneActionCard,
                 onOpenCard = { card -> state.wikiId(card)?.let(onOpenCard) },
                 onRetry = viewModel::retryResolveCards,
                 readOnly = state.readOnly,

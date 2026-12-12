@@ -128,6 +128,8 @@ import com.gigi.tcg.ui.components.DeckCardShape
 import com.gigi.tcg.ui.layout.adaptiveColumns
 import com.gigi.tcg.shared.generated.p0_ctx_add_card
 import com.gigi.tcg.shared.generated.p0_ctx_add_one
+import com.gigi.tcg.shared.generated.p0_ctx_remove_one
+import com.gigi.tcg.shared.generated.p0_ctx_remove_role
 import com.gigi.tcg.shared.generated.p0_ctx_view_detail
 
 /**
@@ -352,6 +354,8 @@ internal fun DeckPool(
     onResetFilters: () -> Unit,
     onCycleRole: (Int) -> Unit,
     onCycleAction: (DeckCard) -> Unit,
+    /** 右键菜单「减一张」：与抽屉的 −1 同一 VM 入口（`removeOneActionCard`），不复用循环回调 */
+    onRemoveOneAction: (Int) -> Unit,
     onOpenCard: (DeckCard) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -584,6 +588,7 @@ internal fun DeckPool(
                             actionsFull = actionsFull,
                             wikiId = { card -> state.wikiId(card) },
                             onCycleAction = onCycleAction,
+                            onRemoveOneAction = onRemoveOneAction,
                             onOpenCard = onOpenCard,
                             state = actionGridState,
                             animateItems = !actionFx.bulk,
@@ -633,6 +638,7 @@ internal fun DeckPool(
                                 actionsFull = actionsFull,
                                 wikiId = { null },
                                 onCycleAction = {},
+                                onRemoveOneAction = {},
                                 onOpenCard = {},
                                 state = frozen,
                                 animateItems = false,
@@ -743,8 +749,10 @@ private fun RolePoolGrid(
     modifier: Modifier = Modifier,
     userScrollEnabled: Boolean = true,
 ) {
-    // P2-6：桌面右键菜单文案（角色池 = 加入牌组 / 查看详情），动作全部复用原点击与长按回调
+    // P2-6：桌面右键菜单文案。🔴 角色池的点击是「切换」语义（选中再点 = 移出），
+    // 所以菜单文案必须跟着 selected 走，否则会出现「写着加入、点了其实移出」的错语义。
     val addLabel = stringResource(Res.string.p0_ctx_add_card)
+    val removeRoleLabel = stringResource(Res.string.p0_ctx_remove_role)
     val detailLabel = stringResource(Res.string.p0_ctx_view_detail)
     BoxWithConstraints(modifier = modifier) {
         val columns = adaptiveColumns(
@@ -779,7 +787,8 @@ private fun RolePoolGrid(
                         val openDetail = wikiId(card)?.let { { onOpenCard(card) } }
                         val menu = listOf(
                             ContextMenuItem(
-                                label = addLabel,
+                                // 选中 ⇒ 这一项此刻的语义是「移出角色」；未选中 ⇒ 「加入牌组」
+                                label = if (selected) removeRoleLabel else addLabel,
                                 enabled = !readOnly && !busy && !resolving,
                                 onClick = { onCycleRole(card.id) },
                             ),
@@ -815,6 +824,7 @@ private fun ActionPoolGrid(
     actionsFull: Boolean,
     wikiId: (DeckCard) -> Long?,
     onCycleAction: (DeckCard) -> Unit,
+    onRemoveOneAction: (Int) -> Unit,
     onOpenCard: (DeckCard) -> Unit,
     state: LazyGridState,
     /** false = 排序换页中，逐卡动画全关 */
@@ -823,8 +833,9 @@ private fun ActionPoolGrid(
     modifier: Modifier = Modifier,
     userScrollEnabled: Boolean = true,
 ) {
-    // P2-6：桌面右键菜单文案（行动牌池 = 加一张 / 查看详情）
+    // P2-6：桌面右键菜单文案（行动牌池 = 加一张 / 减一张 / 查看详情）
     val addOneLabel = stringResource(Res.string.p0_ctx_add_one)
+    val removeOneLabel = stringResource(Res.string.p0_ctx_remove_one)
     val detailLabel = stringResource(Res.string.p0_ctx_view_detail)
     BoxWithConstraints(modifier = modifier) {
         val columns = adaptiveColumns(
@@ -857,11 +868,22 @@ private fun ActionPoolGrid(
                         val card = entry.card
                         val count = actionCount(draft, card.id)
                         val openDetail = wikiId(card)?.let { { onOpenCard(card) } }
+                        // 🔴 onCycleAction 是 0→1→2→0 循环：count=2 时再调就是清零，语义上不是「加一张」。
+                        // 所以「加一张」只在 count < maxCount 且未满 30 时可用（此时循环的下一跳必然是 +1），
+                        // 「减一张」走独立的 removeOneActionCard，绝不借循环回调。
+                        val canAddOne = !readOnly && !busy && !resolving &&
+                            count < card.maxCount && !actionsFull
+                        val canRemoveOne = !readOnly && !busy && !resolving && count > 0
                         val menu = listOf(
                             ContextMenuItem(
                                 label = addOneLabel,
-                                enabled = !readOnly && !busy && !resolving,
+                                enabled = canAddOne,
                                 onClick = { onCycleAction(card) },
+                            ),
+                            ContextMenuItem(
+                                label = removeOneLabel,
+                                enabled = canRemoveOne,
+                                onClick = { onRemoveOneAction(card.id) },
                             ),
                             ContextMenuItem(
                                 label = detailLabel,
