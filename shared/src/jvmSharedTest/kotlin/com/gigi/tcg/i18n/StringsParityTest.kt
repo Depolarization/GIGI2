@@ -8,7 +8,7 @@
 //   ② app 每个语言的每个 key，都必须在 shared 同语言里存在**且文本逐字相同**；
 //   ③ 同一个 key 的占位符集合（%1$s / %d 这类）在 app↔shared 以及三语之间必须一致
 //      —— 占位符错位是运行时 String.format 崩溃的经典来源；
-//   ④ shared 多出来的 key（P1-2 新增的 p0_*）必须非空，且三语都有值（允许暂用简中，但不得留空）。
+//   ④ shared 多出来的 key（P1-2 遗留、P4-s5 已迁移为 deck_context_* / card_detail_pager_*）必须非空，且三语都有值（允许暂用简中，但不得留空）。
 //
 // 工作目录 = shared 模块根（Gradle 单测默认），故 app 侧路径写 ../app/...。
 
@@ -153,7 +153,6 @@ class StringsParityTest {
                     shared.getValue(key).isNotBlank(),
                 )
             }
-            assertTrue("[$locale] 新增 key 必须是 P1-2 约定的 p0_ 前缀：$extras", extras.all { it.startsWith("p0_") })
         }
         assertEquals("三语新增 key 数必须一致", 1, added.values.toSet().size)
         println("[P1-2] 新增（待翻译）key 数：" + added.getValue("values"))

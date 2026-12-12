@@ -550,45 +550,13 @@
     <string name="deckbuilder_import_too_many_actions">行动牌超过 30 张</string>
     <string name="deckbuilder_import_too_many_copies">有牌超过单牌上限</string>
     <!-- P1-2：P0 桌面竖切专用文案（app XML 本阶段不动；en / zh-TW 暂沿用简中，待翻译清单见 .task/progress/P1-2.md） -->
-    <string name="p0_app_subtitle">Windows 版</string>
-    <string name="p0_login_subtitle">用米游社 App 扫码登录（P0 竖切）</string>
-    <string name="p0_tab_home">主页</string>
-    <string name="p0_tab_wiki">图鉴</string>
-    <string name="p0_uid">uid %1$s</string>
-    <string name="p0_uid_server">uid %1$s · %2$s</string>
-    <string name="p0_logout">退出登录</string>
-    <string name="p0_account_hint">P0 只做单账户竖切；多账户切换、头像回填、续命在 P1 接入。</string>
-    <string name="p0_login_waiting">等待扫码</string>
-    <string name="p0_login_scanned">已扫码，请在手机上确认</string>
-    <string name="p0_login_expired">二维码已过期，正在刷新…</string>
-    <string name="p0_login_cancelled">已取消，正在刷新…</string>
-    <string name="p0_login_finalizing">正在完成登录…</string>
-    <string name="p0_login_failed_title">登录失败</string>
-    <string name="p0_login_no_role">该账号未绑定可登录的国服原神角色</string>
-    <string name="p0_qr_loading">二维码加载中…</string>
-    <string name="p0_qr_refresh">刷新二维码</string>
-    <string name="p0_credential_local_only">凭据只存在本机（DPAPI 加密），不会上传</string>
-    <string name="p0_region_unsupported">角色区服不在支持范围：%1$s</string>
-    <string name="p0_role_candidate">%1$s · %2$s · uid %3$s</string>
-    <string name="p0_role_candidate_level">%1$s · %2$s · uid %3$s · Lv.%4$s</string>
-    <string name="p0_exchange_failed">凭据交换失败</string>
-    <string name="p0_home_failed">加载失败：%1$s</string>
-    <string name="p0_home_ladder">天梯分</string>
-    <string name="p0_home_peak">巅峰分</string>
-    <string name="p0_home_hint">P0 竖切只验链路：头像 / 昵称 / 区服 / 两张分数卡。完整主页在 P1 对齐。</string>
-    <string name="p0_wiki_failed">图鉴加载失败：%1$s</string>
-    <string name="p0_wiki_empty">图鉴为空（接口返回 0 条）</string>
-    <string name="p0_wiki_reload">重新加载</string>
-    <string name="p0_wiki_summary">共 %1$d 条 · 动图走 Skia 逐帧（coil-gif 无桌面实现）</string>
-    <string name="p0_wiki_no_image">无图</string>
 
     <!-- P2-6 桌面交互：翻页箭头读屏文案 + 右键菜单项 -->
-    <string name="p0_cd_pager_prev">上一页</string>
-    <string name="p0_cd_pager_next">下一页</string>
-    <string name="p0_ctx_add_card">加入牌组</string>
-    <string name="p0_ctx_remove_card">从牌组移除</string>
-    <string name="p0_ctx_add_one">加一张</string>
-    <string name="p0_ctx_remove_one">减一张</string>
-    <string name="p0_ctx_remove_role">移出角色</string>
-    <string name="p0_ctx_view_detail">查看详情</string>
+    <string name="card_detail_pager_prev">上一页</string>
+    <string name="card_detail_pager_next">下一页</string>
+    <string name="deck_context_add_card">加入牌组</string>
+    <string name="deck_context_add_one">加一张</string>
+    <string name="deck_context_remove_one">减一张</string>
+    <string name="deck_context_remove_role">移出角色</string>
+    <string name="deck_context_view_detail">查看详情</string>
 </resources>

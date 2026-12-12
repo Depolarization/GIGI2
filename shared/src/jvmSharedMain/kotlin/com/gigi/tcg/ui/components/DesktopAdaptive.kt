@@ -27,8 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.cd_refresh
-import com.gigi.tcg.shared.generated.p0_cd_pager_next
-import com.gigi.tcg.shared.generated.p0_cd_pager_prev
+import com.gigi.tcg.shared.generated.card_detail_pager_next
+import com.gigi.tcg.shared.generated.card_detail_pager_prev
 import com.gigi.tcg.ui.layout.DESKTOP_CONTENT_MAX_WIDTH_DP
 import com.gigi.tcg.ui.platform.LocalPlatform
 import kotlinx.coroutines.launch
@@ -94,7 +94,7 @@ fun PagerArrows(
         ) {
             Icon(
                 Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                contentDescription = stringResource(Res.string.p0_cd_pager_prev),
+                contentDescription = stringResource(Res.string.card_detail_pager_prev),
             )
         }
         IconButton(
@@ -105,7 +105,7 @@ fun PagerArrows(
         ) {
             Icon(
                 Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = stringResource(Res.string.p0_cd_pager_next),
+                contentDescription = stringResource(Res.string.card_detail_pager_next),
             )
         }
     }
