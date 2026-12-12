@@ -354,6 +354,7 @@
 - 修法：按行记录每枚徽章矩形（left/right/top/bottom），日期与所有矩形做相交判断，相交则下移到「最低相交盒底 + 间距」；如仍不稳，改页眉右侧竖排 logo/日期、徽章流独占左侧。
 - 验收：新增离屏单测「徽章-日期矩形不相交」（`desktopTest`，合成 4 徽章 + 长昵称 + 长日期）；重跑 `.task/evidence/P2-1` 同口径渲染，目视 part0 顶部无叠压；`:shared:desktopTest` 全绿。
 - 风险：页眉高度链变化会让既有快照/几何断言数字漂移；窄画布徽章换行更多，需同时覆盖 750/1080 两档。
+- **施工后遗留风险（2026-12-12，实测 1080 档 4 枚真徽章不触发）**：兜底分支「徽章在日期左缘 − 8px 提前换行」会让 `badgeFlowY` 超出固定的 `computeHeaderBlockHeight = 240`。此时表格整体下移，但画布高度仍按 240 的页眉块预算，理论上会出现底部裁切。触发条件极窄（徽章文案长到需要提前换行），1080 档真实账户 4 枚徽章不会走到；若后续放开自定义徽章或新增第 5 枚，必须同步让 `computeHeaderBlockHeight` 感知徽章行数。
 - 依赖：无（缺陷修复）。
 
 ### S2 · 卡组图品牌行移除
@@ -413,6 +414,7 @@
 - 改动文件：离屏部分新增纯函数用例（`WindowPlacement`/`AdaptiveLayout`/导出布局边界表）；真窗部分只产出证据（`.task/evidence/P4/…`），不改代码。
 - 验收（离屏）：`clampWindowSize` 在 960×640 工作区、1280×720、1463×866、1920×1080、2560×1440 下的输出表；`adaptiveColumns` 在 360/600/840/960/1280/1920 下的列数表；导出布局 0 行 / 1 行 / 369 行的高度表（校验 515 + n×50）。
 - 验收（真窗，干净机，勿操作主屏）：100/125/150/175/200% 五档 × 深/浅两态 × {首页、图鉴、组牌器、胜冠、我的} 目视；最小窗 960×640 不溢出；右键/hover/滚轮/拖拽手感。
+  - **实际执行口径（2026-12-12，改判）**：本机只有一块屏（`\\.\DISPLAY1` 1463×914 @175%），真窗冒烟一旦启动就会改变前台/抢焦点（实测 `foreground unchanged: False (1771448 -> 1053030)`），违反「不得操作主屏」红线，故**真窗路线整体放弃**。改为纯离屏：`Density(1.0/1.25/1.5/1.75/2.0)` × 深/浅两态 × 1280dp 逻辑宽的布局断言 + 截图（`P4RenderEvidenceTest`，`ImageComposeScene`，不建 AWT 窗口）；640 最小窗、右键/hover/滚轮/拖拽**手感项未执行**。详见 §10。
 - 风险：真窗项不可用隐藏桌面截屏（此前枚举不到窗口），必须可见受控环境人工或脚本模拟输入。
 - 依赖：无。
 
@@ -433,3 +435,47 @@
   - 建议默认：**否**，接受 1080 单栏现状（D1）。现状成因见「事实更正 A」：双栏判据是「溢出率 ≤5%」，96 行样本已不达标，369 行同比例仍不达标。
   - 待批准：若确需双栏，可选 ①放宽容忍度到 10~15%；②改压缩策略（缩字号/允许更多换行）；③桌面单独出 750 宽（与 Android 同版式）。
   - 不批准保守：不改，维持单栏 + 32760px 高度上限兜底。
+
+---
+
+## 10. 施工落地回执（2026-12-12，P4 执行结果）
+
+### 10.1 各项 commit 与结论
+
+| 项 | commit | 落地结论 |
+| --- | --- | --- |
+| S1 长图页眉碰撞 | `a8db3d0` | 徽章循环改为逐枚记录矩形（`layoutBadges` / `resolveHeaderBadgeAndDate` / `HeaderRect.collidesWith`，间距 `HEADER_DATE_BADGE_GAP_PX=8f`），日期与所有徽章矩形相交即下移到「最低相交盒底 + 8px」；`computeHeaderBlockHeight` 恒为 240 未改。真实字重（CJK 25px / ASCII 13px）四枚徽章 1080/750 档均触发修复且日期不越页眉块；极端超宽单枚徽章标为已知局限（不崩溃、日期不越界）。遗留风险见 §8 S1 段（earlyWrapped 会让 `badgeFlowY` 越过 240）。 |
+| S2 卡组图品牌行 | `979c97b` | 删 `DesktopDeckExport` 的 footerBrandLine 赋值与 versionBrand 链路，`DeckExportSpec` 形参退役；1080 档总高 1965 → **1923**（footerTop 1793 + footerHeight 130），断言反转为「无品牌行 + else 分支高度 + divider/baseline=0」。 |
+| S3 弹层兜底 | `583de0f` | 三浮层（导入/分享码/筛选）加 `BoxWithConstraints` + `0.8×maxHeight` 限高（上限 560dp）+ `verticalScroll`；修正 `maxHeight` 作用域与 `widthIn` 在外的 modifier 顺序。 |
+| S4 卡面上限/不拉伸 | `9942c0c` + 本轮返工 | 见 §10.2。 |
+| S5 `p0_*` 清理 | `2068382` | 实测 39 个 `p0_*` 里 7 个在用 → 「重命名迁移 + 清 32」；三语键 506 → **474**，`p0_` 全库 0 命中。 |
+| S6 退出后覆盖解压 | `63b62b9` | `DesktopPendingUpdate.kt`（校验/登记/脚本生成/结果解析）+ `DesktopUpdateApply.kt`（启动检查、退出前拉起 helper：`%TEMP%\GIGI\apply-update-<ts>.ps1`，等 PID ≤120s，日志 `%APPDATA%\GIGI\logs\update-apply.log`）；成功/坏 ZIP 两例真脚本演练见 `.task/evidence/P4/S6/`。真机覆盖安装留待用户确认后执行（施工令口径）。 |
+| S7 文案纪律 | `7ddcb4a` | 发布流程文档新增 §7 文案规范表 + §6 清单「文案自查」项；实测自查命令命中 `update.json:4` 历史 body。 |
+| S8 验证矩阵 | 本轮 | 见 §10.3。 |
+
+### 10.2 S4 最终口径（两轮返工后定稿）
+
+1. **上限值**：`DESKTOP_CARD_MAX_WIDTH_DP = 160f`（D8），五屏共用（图鉴/卡池/抽屉/我的卡组/胜冠）。
+2. **上限如何真正生效**：`LazyVerticalGrid(GridCells.Fixed(n))` 给 item 的约束是 `min=max=格子宽`，item 上写 `widthIn(max=160)` 会被顶回去（旧证据 `cardgrid-1920` 每格 236px 即此因）。修法是「缩容器」：网格根 `widthIn(max = n·cell+(n-1)·gap+2·padding).fillMaxSize()`，外套居中 Box；格子天然等于卡宽，卡片不再被拉满。
+3. **列数算法（本轮返工的核心）**：`cardColumns` 改为**按上限求列**——
+   - 可用宽 `< DESKTOP_GRID_BREAKPOINT_DP(840)`（与导航 Rail 同断点）⇒ 沿用原 `adaptiveColumns`（按最小格宽塞最多列），保证 Android 观感逐像素不变；
+   - 反之 ⇒ `n = ceil((W+gap)/(maxItem+gap))`，再按「单格不得窄于 minItem」逐列减（下限优先），最后夹 `[1, maxColumns]`。
+   - 反例（已否决）：按 minItem 求列 + 抬高上限 ⇒ 1463 宽变 13 列 × 105dp，比 P2-6 的 8 列 × 160dp 更小，与「卡宽到 160 就增列」相反。
+4. **上限同步**：`WIKI_MAX_COLUMNS` 8 → **16**、`POOL_MAX_COLUMNS` 10 → **12**、`DECK_GRID_COLUMNS` 3 → **12**（抽屉仍 6、荣誉仍 3）。
+5. **实测列数/卡宽**（图鉴口径 min=100/max=160/gap=8/cap=16，见 `.task/evidence/P4/S8/matrix.txt`）：
+
+   | 可用宽 dp | 360 | 412 | 600 | 840 | 960 | 1280 | 1463 | 1920 | 2560 |
+   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+   | 列数 | 3 | 3 | 5 | 6 | 6 | 8 | **9** | **12** | 16（封顶） |
+   | 卡宽 dp | 114.7 | 132.0 | 113.6 | 133.3 | 153.3 | 153.0 | **155.4** | **152.7** | 152.5 |
+
+   跨 840 断点时列数会从 7（手机算法 839dp）回落到 6（桌面算法 841dp），这是「宽窗优先保卡宽」的预期行为，卡片变大而非变小。
+6. **离屏证据**：`cardgrid-960/1280/1463/1920/2560.png`（真实 7:12 卡面 + 标题条 + 实测卡宽标注，生产同一条 `cardColumns`/`cardItemWidthDp`/缩容器链），`dpi-1_0…2_0-{dark,light}.png` 十张。
+7. **导出贴图**：`DeckImage.drawSlot` 改 center-crop（`centerCropSrcRect`），非 7:12 源图偏差 ≤1%（`DeckImageCropTest`）。
+
+### 10.3 S8 结论与限制（如实记录）
+
+- **离屏矩阵（已执行）**：窗口尺寸表（960×640→960×640、1280×720→1152×648、1463×866→1280×779、1920×1080→1280×800、2560×1440→1280×800、取不到→1280×800）；列数表见 §10.2；长图高度表（0 行 515px、1 行 565px、369 行 18965px、预算内 644 行占满 32715px，645 行抛含 `32760` 的可读错）。
+- **离屏渲染证据**：`stats-header-1080.png`（S1：真实 146/148、947/953、3979 场、56.2%，日期在徽章行下方）、`deck-export-1080.png`（S2：1080×1923 无品牌行）、五档宽卡面网格 + 五档 DPI × 深浅（S4/S8）。
+- **真窗项未执行**：本机单屏（工作区 1463×914 @175%），任何真窗冒烟都会改变前台窗口（实测 `foreground unchanged: False (1771448 -> 1053030)`），违反「不得操作主屏」红线；机器没有第二块屏，`SetWindowPos` 移到 x=3000 仍会被系统拉回可见区域并激活。**因此「真窗 5 DPI × 深浅 × 5 屏目视」「640 最小窗实机不溢出」「右键菜单/拖拽/hover/滚轮惯性手感」三项未做真窗验证**，只保留了离屏等价断言（布局/列数/高度/截图）与 Compose 层状态测试。这是本轮唯一未闭合项，需一块副屏或可独占的干净机才能补齐。
+- **回归状态（本轮最新一次）**：`:shared:desktopTest` 771 tests 全绿（含 `CardColumnsTest` 全量重算的期望值、`StatsHeaderDateNoOverlapTest` 真实字重用例、`P4MatrixTest`、`P4RenderEvidenceTest`）；`:app:assembleDebug` 通过；`:desktop:verifyGreenZip` → `verifyGreenZip: PASS`（无 commonstubs/jvmstubs、JDK 模块齐全），ZIP `GIGI-1.0.5-windows-x64.zip = 69,340,989 B`（预算 94,371,840 B）。
