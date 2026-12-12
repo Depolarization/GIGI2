@@ -11,6 +11,7 @@
 package com.gigi.tcg.ui.screens.rank
 
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.action_copy_uid
 import com.gigi.tcg.shared.generated.rank_empty
 import com.gigi.tcg.shared.generated.rank_shown_count
 import com.gigi.tcg.shared.generated.score_competition
@@ -65,10 +67,15 @@ import com.gigi.tcg.data.repo.RankTab
 import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.ui.components.Avatar
 import com.gigi.tcg.ui.components.CenteredScrollableContainer
+import com.gigi.tcg.ui.components.ContextMenuItem
+import com.gigi.tcg.ui.components.DesktopContentFrame
+import com.gigi.tcg.ui.components.DesktopContextMenuArea
+import com.gigi.tcg.ui.components.DesktopRefreshAction
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
 import com.gigi.tcg.ui.components.LocalToast
+import com.gigi.tcg.ui.components.PagerArrows
 import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.ui.theme.ContrastUtils
 import com.gigi.tcg.ui.theme.LocalSemanticColors
@@ -185,7 +192,11 @@ fun RankRoute(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    DesktopContentFrame(modifier = modifier) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // P2-6：Tab 行右侧是桌面专属的「翻页箭头 + 刷新按钮」；手机上两者都不渲染，TabRow 仍铺满整行
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.weight(1f)) {
         TabRow(
             selectedTabIndex = pagerState.currentPage.coerceIn(0, rankTabs.lastIndex),
             indicator = { tabPositions ->
@@ -223,6 +234,10 @@ fun RankRoute(
                 )
             }
         }
+            }
+            PagerArrows(pagerState = pagerState, pageCount = rankTabs.size)
+            DesktopRefreshAction(refreshing = isRefreshing, onClick = viewModel::retry)
+        }
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = viewModel::retry,
@@ -239,6 +254,7 @@ fun RankRoute(
                 )
             }
         }
+    }
     }
 }
 
@@ -325,6 +341,20 @@ private fun RankRow(
     // （Android=ClipboardManager、桌面=AWT），页面不再碰平台 API。
     val platform = LocalPlatform.current
     val copiedToast = stringResource(Res.string.toast_copied_uid, uid)
+    // P2-6 桌面右键：与长按同一动作（复制 UID）；文案复用既有 action_copy_uid
+    val copyLabel = stringResource(Res.string.action_copy_uid)
+    val menu = remember(copyLabel, uid) {
+        listOf(
+            ContextMenuItem(
+                label = copyLabel,
+                onClick = {
+                    platform.copyToClipboard(uid)
+                    showToast(copiedToast)
+                },
+            ),
+        )
+    }
+    val rankRow: @Composable () -> Unit = {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -376,4 +406,6 @@ private fun RankRow(
             )
         }
     }
+    }
+    DesktopContextMenuArea(items = menu) { rankRow() }
 }

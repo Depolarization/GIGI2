@@ -73,6 +73,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -122,13 +123,26 @@ import com.gigi.tcg.domain.deck.DECK_ROLE_LIMIT
 import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.domain.deck.actionCount
 import com.gigi.tcg.ui.components.CompactSearchField
+import com.gigi.tcg.ui.components.ContextMenuItem
 import com.gigi.tcg.ui.components.DeckCardShape
+import com.gigi.tcg.ui.layout.adaptiveColumns
+import com.gigi.tcg.shared.generated.p0_ctx_add_card
+import com.gigi.tcg.shared.generated.p0_ctx_add_one
+import com.gigi.tcg.shared.generated.p0_ctx_view_detail
 
-/** 角色池列数：148 张角色用 5 列压密度；默认排序按元素分区，搜索负责缩小范围 */
-private const val ROLE_POOL_COLUMNS = 5
+/**
+ * P2-6 自适应口径：手机列数是「下限」，桌面宽窗才往上加。
+ * 反推自 360dp 屏：内容宽 336dp（左右各 12dp）、间距 6dp
+ *   角色 5 列 ⇒ 最小格宽 62dp（(336+6)/(62+6)=5.03）
+ *   行动 6 列 ⇒ 最小格宽 50dp（(336+6)/(50+6)=6.1）
+ */
+private const val ROLE_POOL_MIN_ITEM_WIDTH_DP = 62f
+private const val ACTION_POOL_MIN_ITEM_WIDTH_DP = 50f
 
-/** 行动牌池列数：600 张行动牌 6 列一屏约 24 张 */
-private const val ACTION_POOL_COLUMNS = 6
+/** 桌面宽窗上限：卡池最多 10 列，再宽卡面就成巨型图了 */
+private const val POOL_MAX_COLUMNS = 10
+private val POOL_CONTENT_PADDING = 12.dp
+private val POOL_ITEM_SPACING = 6.dp
 
 /** 数字筛选 chip：[id] 为 null = 不限 */
 internal data class PoolFilterOption(val id: Int?, val labelRes: StringResource)
@@ -729,38 +743,63 @@ private fun RolePoolGrid(
     modifier: Modifier = Modifier,
     userScrollEnabled: Boolean = true,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(ROLE_POOL_COLUMNS),
-        modifier = modifier,
-        state = state,
-        userScrollEnabled = userScrollEnabled,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(
-            items = entries,
-            key = { it.key },
-            span = { entry -> if (entry is PoolEntry.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
-            contentType = { entry -> if (entry is PoolEntry.Header) "role-section" else "role" },
-        ) { entry ->
-            when (entry) {
-                is PoolEntry.Header -> PoolSectionHeader(
-                    elementLabel(entry.element!!),
-                    modifier = if (animateItems) poolHeaderMotion() else Modifier,
-                )
-                is PoolEntry.Card -> {
-                    val card = entry.card
-                    val selected = card.id in draft.roleIds
-                    PoolCard(
-                        card = card,
-                        selected = selected,
-                        dimmed = if (readOnly) false else rolesFull && !selected,
-                        enabled = !busy && !resolving,
-                        onClick = if (readOnly) { { onOpenCard(card) } } else { { onCycleRole(card.id) } },
-                        onLongClick = wikiId(card)?.let { { onOpenCard(card) } },
-                        modifier = if (animateItems) poolCardMotion() else Modifier,
+    // P2-6：桌面右键菜单文案（角色池 = 加入牌组 / 查看详情），动作全部复用原点击与长按回调
+    val addLabel = stringResource(Res.string.p0_ctx_add_card)
+    val detailLabel = stringResource(Res.string.p0_ctx_view_detail)
+    BoxWithConstraints(modifier = modifier) {
+        val columns = adaptiveColumns(
+            availableWidthDp = maxWidth.value - POOL_CONTENT_PADDING.value * 2,
+            minItemWidthDp = ROLE_POOL_MIN_ITEM_WIDTH_DP,
+            gapDp = POOL_ITEM_SPACING.value,
+            maxColumns = POOL_MAX_COLUMNS,
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.fillMaxSize(),
+            state = state,
+            userScrollEnabled = userScrollEnabled,
+            contentPadding = PaddingValues(horizontal = POOL_CONTENT_PADDING, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
+            verticalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
+        ) {
+            items(
+                items = entries,
+                key = { it.key },
+                span = { entry -> if (entry is PoolEntry.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+                contentType = { entry -> if (entry is PoolEntry.Header) "role-section" else "role" },
+            ) { entry ->
+                when (entry) {
+                    is PoolEntry.Header -> PoolSectionHeader(
+                        elementLabel(entry.element!!),
+                        modifier = if (animateItems) poolHeaderMotion() else Modifier,
                     )
+                    is PoolEntry.Card -> {
+                        val card = entry.card
+                        val selected = card.id in draft.roleIds
+                        val openDetail = wikiId(card)?.let { { onOpenCard(card) } }
+                        val menu = listOf(
+                            ContextMenuItem(
+                                label = addLabel,
+                                enabled = !readOnly && !busy && !resolving,
+                                onClick = { onCycleRole(card.id) },
+                            ),
+                            ContextMenuItem(
+                                label = detailLabel,
+                                enabled = openDetail != null,
+                                onClick = { openDetail?.invoke() },
+                            ),
+                        )
+                        PoolCard(
+                            card = card,
+                            selected = selected,
+                            dimmed = if (readOnly) false else rolesFull && !selected,
+                            enabled = !busy && !resolving,
+                            onClick = if (readOnly) { { onOpenCard(card) } } else { { onCycleRole(card.id) } },
+                            onLongClick = openDetail,
+                            contextMenu = menu,
+                            modifier = if (animateItems) poolCardMotion() else Modifier,
+                        )
+                    }
                 }
             }
         }
@@ -784,39 +823,64 @@ private fun ActionPoolGrid(
     modifier: Modifier = Modifier,
     userScrollEnabled: Boolean = true,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(ACTION_POOL_COLUMNS),
-        modifier = modifier,
-        state = state,
-        userScrollEnabled = userScrollEnabled,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(
-            items = entries,
-            key = { it.key },
-            span = { entry -> if (entry is PoolEntry.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
-            contentType = { entry -> if (entry is PoolEntry.Header) "action-section" else "action" },
-        ) { entry ->
-            when (entry) {
-                is PoolEntry.Header -> PoolSectionHeader(
-                    actionSectionLabel(entry.section!!),
-                    modifier = if (animateItems) poolHeaderMotion() else Modifier,
-                )
-                is PoolEntry.Card -> {
-                    val card = entry.card
-                    val count = actionCount(draft, card.id)
-                    PoolCard(
-                        card = card,
-                        badgeText = if (count > 0) "${count}/${card.maxCount}" else null,
-                        selected = count > 0,
-                        dimmed = if (readOnly) false else actionsFull && count == 0,
-                        enabled = !busy && !resolving,
-                        onClick = if (readOnly) { { onOpenCard(card) } } else { { onCycleAction(card) } },
-                        onLongClick = wikiId(card)?.let { { onOpenCard(card) } },
-                        modifier = if (animateItems) poolCardMotion() else Modifier,
+    // P2-6：桌面右键菜单文案（行动牌池 = 加一张 / 查看详情）
+    val addOneLabel = stringResource(Res.string.p0_ctx_add_one)
+    val detailLabel = stringResource(Res.string.p0_ctx_view_detail)
+    BoxWithConstraints(modifier = modifier) {
+        val columns = adaptiveColumns(
+            availableWidthDp = maxWidth.value - POOL_CONTENT_PADDING.value * 2,
+            minItemWidthDp = ACTION_POOL_MIN_ITEM_WIDTH_DP,
+            gapDp = POOL_ITEM_SPACING.value,
+            maxColumns = POOL_MAX_COLUMNS,
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.fillMaxSize(),
+            state = state,
+            userScrollEnabled = userScrollEnabled,
+            contentPadding = PaddingValues(horizontal = POOL_CONTENT_PADDING, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
+            verticalArrangement = Arrangement.spacedBy(POOL_ITEM_SPACING),
+        ) {
+            items(
+                items = entries,
+                key = { it.key },
+                span = { entry -> if (entry is PoolEntry.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+                contentType = { entry -> if (entry is PoolEntry.Header) "action-section" else "action" },
+            ) { entry ->
+                when (entry) {
+                    is PoolEntry.Header -> PoolSectionHeader(
+                        actionSectionLabel(entry.section!!),
+                        modifier = if (animateItems) poolHeaderMotion() else Modifier,
                     )
+                    is PoolEntry.Card -> {
+                        val card = entry.card
+                        val count = actionCount(draft, card.id)
+                        val openDetail = wikiId(card)?.let { { onOpenCard(card) } }
+                        val menu = listOf(
+                            ContextMenuItem(
+                                label = addOneLabel,
+                                enabled = !readOnly && !busy && !resolving,
+                                onClick = { onCycleAction(card) },
+                            ),
+                            ContextMenuItem(
+                                label = detailLabel,
+                                enabled = openDetail != null,
+                                onClick = { openDetail?.invoke() },
+                            ),
+                        )
+                        PoolCard(
+                            card = card,
+                            badgeText = if (count > 0) "${count}/${card.maxCount}" else null,
+                            selected = count > 0,
+                            dimmed = if (readOnly) false else actionsFull && count == 0,
+                            enabled = !busy && !resolving,
+                            onClick = if (readOnly) { { onOpenCard(card) } } else { { onCycleAction(card) } },
+                            onLongClick = openDetail,
+                            contextMenu = menu,
+                            modifier = if (animateItems) poolCardMotion() else Modifier,
+                        )
+                    }
                 }
             }
         }
@@ -892,6 +956,7 @@ private fun PoolCard(
     modifier: Modifier = Modifier,
     badgeText: String? = null,
     onLongClick: (() -> Unit)? = null,
+    contextMenu: List<ContextMenuItem> = emptyList(),
 ) {
     Column(modifier = modifier.alpha(if (dimmed) 0.45f else 1f)) {
         Box {
@@ -904,6 +969,7 @@ private fun PoolCard(
                 onClick = onClick,
                 onLongClick = onLongClick,
                 enabled = enabled,
+                contextMenu = contextMenu,
             )
             if (selected) {
                 Box(

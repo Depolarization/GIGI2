@@ -24,6 +24,9 @@ import com.gigi.tcg.shared.generated.deckbuilder_removed_after_role
 import com.gigi.tcg.shared.generated.deckbuilder_role_count
 import com.gigi.tcg.shared.generated.deckbuilder_undo
 import com.gigi.tcg.shared.generated.my_deck_card_count_prefix
+import com.gigi.tcg.shared.generated.p0_ctx_remove_one
+import com.gigi.tcg.shared.generated.p0_ctx_remove_role
+import com.gigi.tcg.shared.generated.p0_ctx_view_detail
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,6 +81,7 @@ import com.gigi.tcg.domain.deck.DECK_ACTION_LIMIT
 import com.gigi.tcg.domain.deck.DECK_ROLE_LIMIT
 import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.domain.deck.actionStacks
+import com.gigi.tcg.ui.components.ContextMenuItem
 
 /** 抽屉收起态高度（手柄 48 + 标题行 48）= 96dp */
 internal val DRAWER_PEEK_HEIGHT = 96.dp
@@ -483,6 +487,23 @@ private fun RoleSlot(
 ) {
     val card = cards[id] ?: unknownDeckCard(id)
     val openDetail = (card.wikiContentId ?: roleWikiIndex[card.name])?.let { { onOpenCard(card) } }
+    // P2-6 桌面右键：移出角色 / 查看详情，动作复用原点击与长按回调
+    val removeLabel = stringResource(Res.string.p0_ctx_remove_role)
+    val detailLabel = stringResource(Res.string.p0_ctx_view_detail)
+    val menu = remember(readOnly, openDetail != null, removeLabel, detailLabel) {
+        listOf(
+            ContextMenuItem(
+                label = removeLabel,
+                enabled = !readOnly,
+                onClick = { onRemoveRole(id) },
+            ),
+            ContextMenuItem(
+                label = detailLabel,
+                enabled = openDetail != null,
+                onClick = { openDetail?.invoke() },
+            ),
+        )
+    }
     Column(modifier = modifier) {
         Box {
             DeckCardFace(
@@ -492,6 +513,7 @@ private fun RoleSlot(
                     .cardFaceAspectRatio(),
                 onClick = if (readOnly) openDetail else { { onRemoveRole(id) } },
                 onLongClick = openDetail,
+                contextMenu = menu,
             )
             if (!readOnly) {
                 Text(
@@ -631,6 +653,37 @@ private fun SlotCell(
     } else {
         card.wikiContentId?.let { { onOpenCard(card) } }
     }
+    // P2-6 桌面右键：减一张 / 清空这一叠（有张数时才有）/ 查看详情，动作全部复用既有回调
+    val removeOneLabel = stringResource(Res.string.p0_ctx_remove_one)
+    val clearLabel = stringResource(Res.string.deckbuilder_clear)
+    val detailLabel = stringResource(Res.string.p0_ctx_view_detail)
+    val menu = remember(readOnly, count, onRemoveOne, onRemoveAll, openDetail != null) {
+        buildList {
+            add(
+                ContextMenuItem(
+                    label = removeOneLabel,
+                    enabled = !readOnly && onRemoveOne != null,
+                    onClick = { onRemoveOne?.invoke(id) },
+                ),
+            )
+            if (count != null && onRemoveAll != null) {
+                add(
+                    ContextMenuItem(
+                        label = clearLabel,
+                        enabled = !readOnly,
+                        onClick = { onRemoveAll(id) },
+                    ),
+                )
+            }
+            add(
+                ContextMenuItem(
+                    label = detailLabel,
+                    enabled = openDetail != null,
+                    onClick = { openDetail?.invoke() },
+                ),
+            )
+        }
+    }
     DeckCardFace(
         card = card,
         modifier = modifier,
@@ -638,6 +691,7 @@ private fun SlotCell(
         onClick = if (readOnly) openDetail else onRemoveOne?.let { remove -> { remove(id) } },
         onLongClick = openDetail,
         onCountClick = if (readOnly) null else onRemoveAll?.let { removeAll -> { removeAll(id) } },
+        contextMenu = menu,
     )
 }
 

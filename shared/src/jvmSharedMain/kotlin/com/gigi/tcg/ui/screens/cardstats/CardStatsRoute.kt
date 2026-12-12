@@ -172,9 +172,12 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 import com.gigi.tcg.ui.components.Avatar
+import com.gigi.tcg.ui.components.DesktopContentFrame
+import com.gigi.tcg.ui.components.DesktopRefreshAction
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
+import com.gigi.tcg.ui.components.PagerArrows
 import com.gigi.tcg.ui.theme.Motion
 import com.gigi.tcg.ui.theme.tierColor
 import kotlinx.coroutines.launch
@@ -413,12 +416,14 @@ private fun CardStatsContent(
         )
     }
     val exportEnabled = exportAction.enabled && !exportAction.exporting
-    Column(modifier = modifier.fillMaxSize()) {
+    // P2-6：桌面宽窗内容列限宽 + 居中（对话框与导出图不受影响，它们不在这个容器里）
+    DesktopContentFrame(modifier = modifier) {
+    Column(modifier = ComposeModifier.fillMaxSize()) {
         CollapsibleHeaderContainer(headerCollapsePx, headerNaturalHeightPx) {
             StatsInfoCardItem(state, uid, viewModel::toggleDetail, exportEnabled) { exportDialogOpen = true }
         }
         // tab 行常驻：不折叠、不进 pager ⇒ 翻页时纹丝不动（用户报的病根就是它跟着横滑）
-        StatsTabRowItem(pagerState)
+        StatsTabRowItem(pagerState, refreshing = refreshing, onRefresh = viewModel::refresh)
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = viewModel::refresh,
@@ -443,6 +448,7 @@ private fun CardStatsContent(
                 }
             }
         }
+    }
     }
 
     if (exportDialogOpen) {
@@ -632,9 +638,12 @@ private class HeaderCollapseConnection(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StatsTabRow(pagerState: PagerState) {
+private fun StatsTabRow(pagerState: PagerState, refreshing: Boolean, onRefresh: () -> Unit) {
     // tab 点击 → 翻页：与 RankRoute / CardWikiRoute 同一写法（rememberCoroutineScope + launch）
     val scope = rememberCoroutineScope()
+    // P2-6：右侧是桌面专属的「翻页箭头 + 刷新按钮」；手机上两者都不渲染，TabRow 仍铺满整行
+    Row(modifier = ComposeModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = ComposeModifier.weight(1f)) {
     TabRow(
         modifier = ComposeModifier.fillMaxWidth(),
         selectedTabIndex = pagerState.currentPage.coerceIn(0, STATS_TAB_COUNT - 1),
@@ -674,6 +683,10 @@ private fun StatsTabRow(pagerState: PagerState) {
                 text = { Text(stringResource(labelRes)) },
             )
         }
+    }
+        }
+        PagerArrows(pagerState = pagerState, pageCount = STATS_TAB_COUNT)
+        DesktopRefreshAction(refreshing = refreshing, onClick = onRefresh)
     }
 }
 
@@ -717,8 +730,8 @@ private fun StatsInfoCardItem(
  * 榜一 [RankRoute] 的 tab 行就是直接挂在根 Column 上、不带任何 padding —— 与它对齐。
  */
 @Composable
-private fun StatsTabRowItem(pagerState: PagerState) {
-    StatsTabRow(pagerState = pagerState)
+private fun StatsTabRowItem(pagerState: PagerState, refreshing: Boolean, onRefresh: () -> Unit) {
+    StatsTabRow(pagerState = pagerState, refreshing = refreshing, onRefresh = onRefresh)
 }
 
 /**

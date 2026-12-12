@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -82,9 +83,12 @@ import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.ui.components.AppImage
 import com.gigi.tcg.ui.components.CenteredScrollableContainer
 import com.gigi.tcg.ui.components.CompactSearchField
+import com.gigi.tcg.ui.components.DesktopContentFrame
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
+import com.gigi.tcg.ui.components.PagerArrows
+import com.gigi.tcg.ui.layout.adaptiveColumns
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.state_wiki_loading
 import com.gigi.tcg.shared.generated.wiki_card_data_error
@@ -101,6 +105,14 @@ private const val CARD_ASPECT_RATIO: Float = 7f / 12f
 
 private val GRID_SPACING = 8.dp
 private val GRID_CONTENT_PADDING = 12.dp
+
+/**
+ * P2-6 自适应列数的两个口径（反推自「360dp 手机仍是 3 列」）：
+ * 可用宽 336dp（360 − 左右 12dp×2）时 `(336 + 8) / (100 + 8) = 3`；
+ * 桌面宽窗由 [WIKI_MAX_COLUMNS] 封顶，不让卡面长成巨型图。
+ */
+private const val WIKI_MIN_ITEM_WIDTH_DP = 100f
+private const val WIKI_MAX_COLUMNS = 8
 
 /** M3 文本框默认 56dp，图鉴要留出网格高度：48dp 仍满足最小触控目标且高于清空按钮的触摸目标下限 */
 private val SEARCH_FIELD_HEIGHT = 48.dp
@@ -184,33 +196,35 @@ fun CardWikiRoute(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        WikiTabs(
-            categories = state.categories,
-            pagerState = pagerState,
-            onTabClick = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-        )
+    DesktopContentFrame(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            WikiTabs(
+                categories = state.categories,
+                pagerState = pagerState,
+                onTabClick = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+            )
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            val error = state.error
-            when {
-                // 加载/错误是"整页一次"的公共态（三分类共用同一份列表请求），
-                // 因此留在 pager 之外：否则每个页面都要各画一遍菊花/错误块。
-                // 加载态走共享容器：与主页/排行榜/卡牌统计同为整屏居中（图鉴页无 PullToRefreshBox，
-                // 换容器不改变下拉行为，纯为视觉一致）
-                state.loading -> CenteredScrollableContainer {
-                    LoadingView(label = stringResource(Res.string.state_wiki_loading))
-                }
-                error != null -> ErrorState(
-                    modifier = Modifier.align(Alignment.Center),
-                    message = error,
-                    onRetry = { viewModel.load(force = true) },
-                )
-                else -> HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                    WikiPage(page = page, state = state, onCardClick = { card, autoMode ->
-                        val id = card.contentId
-                        if (id == null) onShowToast(cardDataError) else viewModel.openCard(id, autoMode)
-                    })
+            Box(modifier = Modifier.fillMaxSize()) {
+                val error = state.error
+                when {
+                    // 加载/错误是"整页一次"的公共态（三分类共用同一份列表请求），
+                    // 因此留在 pager 之外：否则每个页面都要各画一遍菊花/错误块。
+                    // 加载态走共享容器：与主页/排行榜/卡牌统计同为整屏居中（图鉴页无 PullToRefreshBox，
+                    // 换容器不改变下拉行为，纯为视觉一致）
+                    state.loading -> CenteredScrollableContainer {
+                        LoadingView(label = stringResource(Res.string.state_wiki_loading))
+                    }
+                    error != null -> ErrorState(
+                        modifier = Modifier.align(Alignment.Center),
+                        message = error,
+                        onRetry = { viewModel.load(force = true) },
+                    )
+                    else -> HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                        WikiPage(page = page, state = state, onCardClick = { card, autoMode ->
+                            val id = card.contentId
+                            if (id == null) onShowToast(cardDataError) else viewModel.openCard(id, autoMode)
+                        })
+                    }
                 }
             }
         }
@@ -294,9 +308,12 @@ private fun WikiTabs(
 ) {
     // 数据未就绪时 categories 为空（加载态），lastIndex = -1 会让 coerceIn 抛异常，夹到 0 兜底
     val selectedTabIndex = pagerState.currentPage.coerceIn(0, (categories.size - 1).coerceAtLeast(0))
-    TabRow(
-        selectedTabIndex = selectedTabIndex,
-        indicator = { tabPositions ->
+    // P2-6：Tab 行右侧挂桌面翻页箭头（手机上 PagerArrows 直接返回 ⇒ 布局不变）
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.weight(1f)) {
+            TabRow(
+                selectedTabIndex = selectedTabIndex,
+                indicator = { tabPositions ->
             // 位置表与页签同源，空表时无从插值（数据未就绪的极窄窗口）
             if (tabPositions.isNotEmpty()) {
                 val lastIndex = tabPositions.lastIndex
@@ -325,14 +342,17 @@ private fun WikiTabs(
                 )
             }
         },
-    ) {
-        categories.forEachIndexed { index, category ->
-            Tab(
-                selected = pagerState.currentPage == index,
-                onClick = { onTabClick(index) },
-                text = { Text(stringResource(category.titleRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            )
+        ) {
+            categories.forEachIndexed { index, category ->
+                Tab(
+                    selected = pagerState.currentPage == index,
+                    onClick = { onTabClick(index) },
+                    text = { Text(stringResource(category.titleRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
+            }
         }
+        }
+        PagerArrows(pagerState = pagerState, pageCount = categories.size)
     }
 }
 
@@ -484,18 +504,27 @@ private fun CardGrid(
     state: LazyGridState,
     onCardClick: (CardVm) -> Unit,
 ) {
-    LazyVerticalGrid(
-        // 固定 3 列：真机 393dp 宽下每列约 118dp，竖版缩略图（7:12）仍清晰可辨
-        columns = GridCells.Fixed(3),
-        state = state, // 每页各传一份：滑到别的分类再滑回来，仍停在本类自己的滚动位置
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(GRID_CONTENT_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
-        verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
-    ) {
-        // contentId 可能缺失（数据异常），用下标兜底避免 LazyGrid 重复 key 崩溃
-        itemsIndexed(cards, key = { index, card -> card.contentId ?: "noid-$index" }) { _, card ->
-            WikiCard(card = card, onClick = { onCardClick(card) })
+    // P2-6：列数按实测宽自适应。360dp 手机 = 3 列（每列约 118dp，竖版缩略图 7:12 仍清晰），
+    // 宽窗最多 8 列（再宽只会把卡面拉成巨型图，没有信息量）。
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val columns = adaptiveColumns(
+            availableWidthDp = maxWidth.value - GRID_CONTENT_PADDING.value * 2,
+            minItemWidthDp = WIKI_MIN_ITEM_WIDTH_DP,
+            gapDp = GRID_SPACING.value,
+            maxColumns = WIKI_MAX_COLUMNS,
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            state = state, // 每页各传一份：滑到别的分类再滑回来，仍停在本类自己的滚动位置
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(GRID_CONTENT_PADDING),
+            horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
+            verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
+        ) {
+            // contentId 可能缺失（数据异常），用下标兜底避免 LazyGrid 重复 key 崩溃
+            itemsIndexed(cards, key = { index, card -> card.contentId ?: "noid-$index" }) { _, card ->
+                WikiCard(card = card, onClick = { onCardClick(card) })
+            }
         }
     }
 }

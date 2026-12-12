@@ -27,6 +27,7 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -65,6 +66,7 @@ import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
 import com.gigi.tcg.ui.components.LocalToast
+import com.gigi.tcg.ui.components.PagerArrows
 import kotlinx.coroutines.launch
 
 @Composable
@@ -313,6 +315,9 @@ private fun DetailTabs(
     onTabClick: (Int) -> Unit,
 ) {
     val selectedTabIndex = pagerState.currentPage.coerceIn(0, (titles.size - 1).coerceAtLeast(0))
+    // P2-6：右侧翻页箭头只在桌面出现，手机上 TabRow 仍铺满整行
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.weight(1f)) {
     TabRow(
         selectedTabIndex = selectedTabIndex,
         indicator = { tabPositions ->
@@ -346,5 +351,8 @@ private fun DetailTabs(
                 text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
+    }
+        }
+        PagerArrows(pagerState = pagerState, pageCount = titles.size)
     }
 }

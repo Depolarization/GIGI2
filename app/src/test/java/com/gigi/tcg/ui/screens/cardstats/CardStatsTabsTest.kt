@@ -434,9 +434,13 @@ class CardStatsTabsTest {
             itemBody.contains("padding("),
         )
         assertTrue(
+            // P2-6：右侧多了桌面专属的「翻页箭头 + 刷新」（手机上两者都不渲染、不占位），
+            // 故 StatsTabRowItem 多传 refreshing / onRefresh 两个参数；本守卫仍守「直接转调 StatsTabRow」
             "tab 行外层应直接把 StatsTabRow 挂在根 Column 上（与榜一 RankRoute 同构）",
-            Regex("""private fun StatsTabRowItem\(pagerState: PagerState\) \{\s*\n\s*StatsTabRow\(pagerState = pagerState\)""")
-                .containsMatchIn(routeCode),
+            Regex(
+                """private fun StatsTabRowItem\(pagerState: PagerState.*?\) \{\s*StatsTabRow\(pagerState = pagerState""",
+                RegexOption.DOT_MATCHES_ALL,
+            ).containsMatchIn(routeCode),
         )
     }
 

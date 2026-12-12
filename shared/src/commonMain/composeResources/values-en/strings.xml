@@ -581,4 +581,13 @@
     <string name="p0_wiki_summary">共 %1$d 条 · 动图走 Skia 逐帧（coil-gif 无桌面实现）</string>
     <string name="p0_wiki_no_image">无图</string>
 
+    <!-- P2-6 desktop interaction: pager arrow labels + context menu items -->
+    <string name="p0_cd_pager_prev">Previous page</string>
+    <string name="p0_cd_pager_next">Next page</string>
+    <string name="p0_ctx_add_card">Add to deck</string>
+    <string name="p0_ctx_remove_card">Remove from deck</string>
+    <string name="p0_ctx_add_one">Add one</string>
+    <string name="p0_ctx_remove_one">Remove one</string>
+    <string name="p0_ctx_remove_role">Remove character</string>
+    <string name="p0_ctx_view_detail">View details</string>
 </resources>

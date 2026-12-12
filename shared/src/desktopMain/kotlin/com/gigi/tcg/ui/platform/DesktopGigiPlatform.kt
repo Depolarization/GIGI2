@@ -21,6 +21,9 @@ import java.nio.file.Paths
 
 class DesktopGigiPlatform : GigiPlatform {
 
+    /** P2-6：桌面专用交互（刷新按钮 / 翻页箭头 / 右键菜单 / 内容限宽）的唯一判定点 */
+    override val isDesktop: Boolean = true
+
     override fun copyToClipboard(text: String) {
         Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
     }

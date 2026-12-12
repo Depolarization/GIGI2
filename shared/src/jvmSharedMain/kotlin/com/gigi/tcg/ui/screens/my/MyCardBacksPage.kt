@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -48,15 +49,30 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gigi.tcg.data.model.GcgCardBack
+import com.gigi.tcg.shared.generated.action_view
 import com.gigi.tcg.ui.components.AppImage
+import com.gigi.tcg.ui.components.ContextMenuItem
+import com.gigi.tcg.ui.components.DesktopContextMenuArea
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.dialogs.cardback.CardBackDownloadSheet
 import com.gigi.tcg.ui.dialogs.cardback.resolveCardBackImageUrl
+import com.gigi.tcg.ui.layout.adaptiveColumns
 
 private const val CARD_BACK_ASPECT_RATIO: Float = 160f / 275f
 
 /** 未收集置灰：只压图，角标保持实色，否则「未收集」三个字会跟着一起淡掉 */
 private const val LOCKED_ALPHA = 0.35f
+
+/**
+ * P2-6 自适应列数（反推自「360dp 仍是 3 列」）：可用宽 328dp（360 − 左右 16dp×2）、间距 8dp 时
+ * `(328 + 8) / (100 + 8) = 3`；宽窗封顶 8 列。
+ */
+private const val CARDBACK_MIN_ITEM_WIDTH_DP = 100f
+private const val CARDBACK_MAX_COLUMNS = 8
+
+/** 原值照搬：网格内容内边距 16dp、格间距 8dp（Android 观感一个像素都不动） */
+private val CARDBACK_GRID_PADDING = 16.dp
+private val CARDBACK_GRID_SPACING = 8.dp
 
 private val CardBackShape = RoundedCornerShape(8.dp)
 
@@ -95,17 +111,25 @@ fun MyCardBacksPage(container: GigiContainer, modifier: Modifier = Modifier) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                LazyVerticalGrid(
-                    // 固定 3 列：与图鉴页同一口径（393dp 宽每列约 118dp，竖版卡面仍清晰）
-                    columns = GridCells.Fixed(3),
-                    // weight(1f) 而非 fillMaxSize：只吃计数行之后的剩余高度（此前两者叠加会溢出）
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    itemsIndexed(cardBacks, key = { index, item -> stableItemKey(item.id, index) }) { _, item ->
-                        CardBackTile(cardBack = item, onClick = { sheetCardBack = item })
+                // P2-6：列数按实测宽自适应 —— 360dp 手机仍是 3 列（与图鉴页同一口径），宽窗最多 8 列。
+                // weight(1f) 必须留在 BoxWithConstraints 上：它才是「计数行之后的剩余高度」的持有者。
+                BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                    val columns = adaptiveColumns(
+                        availableWidthDp = maxWidth.value - CARDBACK_GRID_PADDING.value * 2,
+                        minItemWidthDp = CARDBACK_MIN_ITEM_WIDTH_DP,
+                        gapDp = CARDBACK_GRID_SPACING.value,
+                        maxColumns = CARDBACK_MAX_COLUMNS,
+                    )
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(CARDBACK_GRID_PADDING),
+                        horizontalArrangement = Arrangement.spacedBy(CARDBACK_GRID_SPACING),
+                        verticalArrangement = Arrangement.spacedBy(CARDBACK_GRID_SPACING),
+                    ) {
+                        itemsIndexed(cardBacks, key = { index, item -> stableItemKey(item.id, index) }) { _, item ->
+                            CardBackTile(cardBack = item, onClick = { sheetCardBack = item })
+                        }
                     }
                 }
             }
@@ -118,41 +142,49 @@ fun MyCardBacksPage(container: GigiContainer, modifier: Modifier = Modifier) {
 @Composable
 private fun CardBackTile(cardBack: GcgCardBack, onClick: () -> Unit) {
     val obtained = cardBack.hasObtained == true
+    val canOpen = resolveCardBackImageUrl(cardBack) != null
+    // P2-6 桌面右键：「查看」复用点击的同一回调（打开下载弹层），不新写业务；Android 侧 actual 直接放行
+    val viewLabel = stringResource(Res.string.action_view)
+    val menuItems = remember(canOpen, viewLabel) {
+        listOf(ContextMenuItem(label = viewLabel, enabled = canOpen, onClick = onClick))
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(CARD_BACK_ASPECT_RATIO)
-                .clip(CardBackShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                // 未收集的卡背也可点开查看大图并下载原图：
-                // 🔴 只有「两个图字段都空、连预览都拿不到」时才不可点。
-                .clickable(enabled = resolveCardBackImageUrl(cardBack) != null, onClick = onClick),
-        ) {
-            AppImage(
-                // 与下载弹层同一个取图判据（image_v2 优先、缺失回落 image）⇒ 看到的就是能下下来的那张
-                model = resolveCardBackImageUrl(cardBack),
-                // 卡背接口没有名字字段（只有 id），装饰性内容不给读屏播报
-                contentDescription = null,
+        DesktopContextMenuArea(items = menuItems) {
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(if (obtained) 1f else LOCKED_ALPHA),
-                contentScale = ContentScale.Fit,
-            )
-            if (!obtained) {
-                Text(
-                    stringResource(Res.string.my_cardback_locked),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    .fillMaxWidth()
+                    .aspectRatio(CARD_BACK_ASPECT_RATIO)
+                    .clip(CardBackShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    // 未收集的卡背也可点开查看大图并下载原图：
+                    // 🔴 只有「两个图字段都空、连预览都拿不到」时才不可点。
+                    .clickable(enabled = canOpen, onClick = onClick),
+            ) {
+                AppImage(
+                    // 与下载弹层同一个取图判据（image_v2 优先、缺失回落 image）⇒ 看到的就是能下下来的那张
+                    model = resolveCardBackImageUrl(cardBack),
+                    // 卡背接口没有名字字段（只有 id），装饰性内容不给读屏播报
+                    contentDescription = null,
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                        .fillMaxSize()
+                        .alpha(if (obtained) 1f else LOCKED_ALPHA),
+                    contentScale = ContentScale.Fit,
                 )
+                if (!obtained) {
+                    Text(
+                        stringResource(Res.string.my_cardback_locked),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                    )
+                }
             }
         }
     }

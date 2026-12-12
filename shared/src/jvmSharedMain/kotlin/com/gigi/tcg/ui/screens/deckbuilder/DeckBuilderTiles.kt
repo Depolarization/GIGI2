@@ -30,7 +30,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gigi.tcg.ui.components.AppImage
 import com.gigi.tcg.ui.components.CARD_FACE_ASPECT_RATIO
+import com.gigi.tcg.ui.components.ContextMenuItem
 import com.gigi.tcg.ui.components.DeckCardShape
+import com.gigi.tcg.ui.components.DesktopContextMenuArea
 
 private val SLOT_CORNER = 8.dp
 private val SLOT_DASH = 6.dp
@@ -52,6 +54,7 @@ internal fun DeckCardFace(
     onLongClick: (() -> Unit)? = null,
     onCountClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    contextMenu: List<ContextMenuItem> = emptyList(),
 ) {
     // clip 在 clickable 之前：点击水波纹才会被圆角裁掉（反过来会溢出成直角）
     val base = modifier
@@ -67,10 +70,11 @@ internal fun DeckCardFace(
             onLongClick = onLongClick,
         )
     }
-    Box(
-        modifier = interactive,
-        contentAlignment = Alignment.Center,
-    ) {
+    val face: @Composable () -> Unit = {
+        Box(
+            modifier = interactive,
+            contentAlignment = Alignment.Center,
+        ) {
         AppImage(
             model = card.thumbUrl,
             contentDescription = card.name,
@@ -101,7 +105,10 @@ internal fun DeckCardFace(
                 enabled = enabled,
             )
         }
+        }
     }
+    // P2-6：桌面右键入口（菜单项由调用点给，动作复用原业务回调）；Android actual 直接渲染 face
+    DesktopContextMenuArea(items = contextMenu) { face() }
 }
 
 /** 角色空位：虚线框 +「空位」，提示这里还能放一张角色牌 */

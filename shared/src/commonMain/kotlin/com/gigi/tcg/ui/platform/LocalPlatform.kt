@@ -36,6 +36,12 @@ interface GigiPlatform {
     val needsLegacyStoragePermission: Boolean get() = false
 
     /**
+     * 是否桌面端（P2-6）：鼠标/宽窗那套桌面专用交互（刷新按钮、翻页箭头、右键菜单、内容限宽）
+     * 只按这一个开关判定，**不要**在页面里散落判断 `Platform.env.platformName`。
+     */
+    val isDesktop: Boolean get() = false
+
+    /**
      * 返回一个「申请写相册权限」的触发器：调用后启动系统授权流程，
      * 结果经 `onResult(granted)` 回调；**无需权限或已授权时立即回调 true**。
      * 默认实现直接放行（桌面恒有权限）。

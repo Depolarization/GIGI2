@@ -1,0 +1,195 @@
+// P2-6 桌面交互的闸门测试：右键菜单契约 + 「四处网格 / 四个刷新入口 / 四个 Pager / 五个页面限宽」的源码接线。
+//
+// 为什么不点 UI：工程没有 Robolectric，Compose 桌面真窗本轮又禁开（用户在用主屏）。
+// 所以口径照抄工程既有的 SourceGate 惯例：**在剥掉注释的源码上断言符号存在/不存在**，
+// 这样「改坏了必红、还原必绿」，同时不依赖任何渲染环境。
+package com.gigi.tcg.ui.components
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DesktopInteractionGateTest {
+
+    private val screens = "src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens"
+
+    /** 去注释：注释里提到某符号不算接线（既有 SourceGate 同一口径） */
+    private fun code(relativePath: String): String {
+        val file = File(relativePath)
+        assertTrue("找不到源码文件：${file.absolutePath}", file.isFile)
+        return file.readText()
+            .replace(Regex("""(?s)/\*.*?\*/"""), "")
+            .replace(Regex("""(?m)^\s*//.*$"""), "")
+    }
+
+    // ---------- 右键菜单契约（纯数据类，可直接单测） ----------
+
+    @Test
+    fun `菜单项默认可用且回调原样保存`() {
+        var hits = 0
+        val item = ContextMenuItem(label = "查看详情", onClick = { hits++ })
+        assertTrue("默认应可用", item.enabled)
+        assertEquals("查看详情", item.label)
+        item.onClick()
+        assertEquals("回调必须原样保存（不得包一层新业务）", 1, hits)
+    }
+
+    @Test
+    fun `禁用项仍保留回调，由平台层决定是否触发`() {
+        var hits = 0
+        val item = ContextMenuItem(label = "加入牌组", enabled = false, onClick = { hits++ })
+        assertFalse(item.enabled)
+        // 契约：enabled 只是「显示但不响应」的标记，数据类本身不吞回调（桌面 actual 里判 enabled）
+        item.onClick()
+        assertEquals(1, hits)
+    }
+
+    // ---------- expect / actual 的边界 ----------
+
+    @Test
+    fun `commonMain 只声明 expect，桌面专有 API 不得进 common`() {
+        val common = code("src/commonMain/kotlin/com/gigi/tcg/ui/components/DesktopContextMenuArea.kt")
+        assertTrue("common 必须有 expect 声明", common.contains("expect fun DesktopContextMenuArea"))
+        assertFalse("commonMain 不得出现 desktop 专有 ContextMenuArea", common.contains("androidx.compose.foundation.ContextMenuArea"))
+    }
+
+    @Test
+    fun `Android actual 直接放行且不插手势`() {
+        val android = code("src/androidMain/kotlin/com/gigi/tcg/ui/components/DesktopContextMenuArea.android.kt")
+        assertTrue("Android actual 必须渲染 content()", android.contains("content()"))
+        assertFalse(
+            "Android 不得引用 desktop 专有的 androidx.compose.foundation.ContextMenuArea",
+            android.contains("androidx.compose.foundation.ContextMenuArea"),
+        )
+        assertFalse("Android 不得插长按/组合点击", android.contains("combinedClickable") || android.contains("onLongClick"))
+    }
+
+    @Test
+    fun `桌面 actual 用 foundation 的 ContextMenuArea 且尊重 enabled`() {
+        val desktop = code("src/desktopMain/kotlin/com/gigi/tcg/ui/components/DesktopContextMenuArea.desktop.kt")
+        assertTrue("桌面 actual 必须用 foundation ContextMenuArea", desktop.contains("ContextMenuArea(items = { menuItems })"))
+        assertTrue("禁用项不得触发回调", desktop.contains("if (item.enabled) item.onClick()"))
+        assertTrue("空菜单不挂 ContextMenuArea（否则右键被吞）", desktop.contains("if (items.isEmpty())"))
+    }
+
+    // ---------- 四处网格：固定列数必须换成自适应 ----------
+
+    @Test
+    fun `四处网格都按自适应列数建表`() {
+        val wiki = code("$screens/cardwiki/CardWikiRoute.kt")
+        assertTrue("图鉴网格必须自适应", wiki.contains("adaptiveColumns(") && wiki.contains("GridCells.Fixed(columns)"))
+        assertFalse("图鉴不得残留写死 3 列", wiki.contains("GridCells.Fixed(3)"))
+
+        val cardBacks = code("$screens/my/MyCardBacksPage.kt")
+        assertTrue("卡背网格必须自适应", cardBacks.contains("adaptiveColumns(") && cardBacks.contains("GridCells.Fixed(columns)"))
+        assertFalse("卡背不得残留写死 3 列", cardBacks.contains("GridCells.Fixed(3)"))
+
+        val pool = code("$screens/deckbuilder/DeckPool.kt")
+        assertEquals("角色池与行动池各一处自适应", 2, Regex("""GridCells\.Fixed\(columns\)""").findAll(pool).count())
+        assertTrue("角色池最小格宽常量必须在", pool.contains("ROLE_POOL_MIN_ITEM_WIDTH_DP"))
+        assertTrue("行动池最小格宽常量必须在", pool.contains("ACTION_POOL_MIN_ITEM_WIDTH_DP"))
+        assertTrue("卡池上限 10 列", pool.contains("POOL_MAX_COLUMNS = 10"))
+    }
+
+    // ---------- 四个刷新入口 ----------
+
+    @Test
+    fun `四个路由都有刷新入口且只在桌面出现`() {
+        val home = code("$screens/home/HomeRoute.kt")
+        assertTrue("首页刷新图标走 RefreshAction（桌面刷新中转圈）", home.contains("RefreshAction("))
+
+        listOf("rank/RankRoute.kt", "my/MyRoute.kt", "cardstats/CardStatsRoute.kt").forEach { path ->
+            val text = code("$screens/$path")
+            assertTrue("$path 必须有桌面刷新入口", text.contains("DesktopRefreshAction("))
+        }
+    }
+
+    // ---------- 四个 Pager 的左右箭头 ----------
+
+    @Test
+    fun `四个 Pager 都接了左右箭头`() {
+        listOf(
+            "rank/RankRoute.kt",
+            "cardwiki/CardWikiRoute.kt",
+            "cardstats/CardStatsRoute.kt",
+            "carddetail/CardDetailScreen.kt",
+        ).forEach { path ->
+            val text = code("$screens/$path")
+            assertTrue("$path 必须接 PagerArrows", text.contains("PagerArrows(pagerState = pagerState"))
+        }
+        val arrows = code("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/components/DesktopAdaptive.kt")
+        assertTrue("箭头在非桌面直接返回（不占位）", arrows.contains("if (!LocalPlatform.current.isDesktop) return"))
+        assertTrue("翻页用 animateScrollToPage", arrows.contains("animateScrollToPage"))
+    }
+
+    // ---------- 宽窗内容宽 ----------
+
+    @Test
+    fun `五个 tab 根页面与二级页都套了内容限宽`() {
+        listOf(
+            "home/HomeRoute.kt",
+            "rank/RankRoute.kt",
+            "cardwiki/CardWikiRoute.kt",
+            "cardstats/CardStatsRoute.kt",
+            "my/MyRoute.kt",
+        ).forEach { path ->
+            val text = code("$screens/$path")
+            assertTrue("$path 必须套 DesktopContentFrame", text.contains("DesktopContentFrame("))
+        }
+        val subpages = code("$screens/my/MySubpages.kt")
+        assertTrue("四张二级页共用容器必须限宽", subpages.contains("DesktopContentFrame("))
+    }
+
+    // ---------- 右键覆盖：5 处真实长按站点 ----------
+
+    @Test
+    fun `五处长按站点都有桌面右键入口`() {
+        // 首页对局卡 / 排行榜行：整卡包一层 DesktopContextMenuArea
+        listOf("home/HomeRoute.kt", "rank/RankRoute.kt").forEach { path ->
+            val text = code("$screens/$path")
+            assertTrue("$path 必须包 DesktopContextMenuArea", text.contains("DesktopContextMenuArea(items = menu)"))
+        }
+        // 卡池两处（角色/行动）与抽屉两处：都通过 DeckCardFace 的 contextMenu 参数下发
+        val pool = code("$screens/deckbuilder/DeckPool.kt")
+        assertEquals("卡池两处都要传 contextMenu", 2, Regex("""contextMenu = menu""").findAll(pool).count())
+        val drawer = code("$screens/deckbuilder/DeckDrawer.kt")
+        assertEquals("抽屉角色槽 + 行动格各一处", 2, Regex("""contextMenu = menu""").findAll(drawer).count())
+        // 卡背图鉴
+        val cardBacks = code("$screens/my/MyCardBacksPage.kt")
+        assertTrue("卡背必须有右键「查看」", cardBacks.contains("DesktopContextMenuArea(items = menuItems)"))
+        // 卡面小件是唯一挂载点，动作必须来自参数（不复制业务）
+        val tiles = code("$screens/deckbuilder/DeckBuilderTiles.kt")
+        assertTrue("DeckCardFace 必须暴露 contextMenu 参数", tiles.contains("contextMenu: List<ContextMenuItem> = emptyList()"))
+        assertTrue("DeckCardFace 内挂 DesktopContextMenuArea", tiles.contains("DesktopContextMenuArea(items = contextMenu)"))
+    }
+
+    @Test
+    fun `右键动作复用既有回调而非另写业务`() {
+        // 卡池：菜单里的「加入牌组」就是原点击回调 onCycleRole / onCycleAction
+        val pool = code("$screens/deckbuilder/DeckPool.kt")
+        assertTrue(pool.contains("onClick = { onCycleRole(card.id) }"))
+        assertTrue(pool.contains("onClick = { onCycleAction(card) }"))
+        // 抽屉：移出角色 / 减一张 / 清空这一叠 = 原 onClick / 角标点击回调
+        val drawer = code("$screens/deckbuilder/DeckDrawer.kt")
+        assertTrue(drawer.contains("onClick = { onRemoveRole(id) }"))
+        assertTrue(drawer.contains("onClick = { onRemoveOne?.invoke(id) }"))
+        assertTrue(drawer.contains("onClick = { onRemoveAll(id) }"))
+        // 首页与排行榜：复制 UID = 原长按动作（同一份 copyToClipboard + toast）
+        listOf("home/HomeRoute.kt", "rank/RankRoute.kt").forEach { path ->
+            val text = code("$screens/$path")
+            assertTrue("$path 右键必须复制 UID", text.contains("platform.copyToClipboard("))
+        }
+    }
+
+    @Test
+    fun `Android 侧长按手势原样保留`() {
+        listOf("home/HomeRoute.kt", "rank/RankRoute.kt").forEach { path ->
+            val text = code("$screens/$path")
+            assertTrue("$path 的 combinedClickable/onLongClick 不得被右键菜单替代", text.contains("onLongClick = {"))
+        }
+        val tiles = code("$screens/deckbuilder/DeckBuilderTiles.kt")
+        assertTrue("卡面仍走 combinedClickable 双手势位", tiles.contains("base.combinedClickable("))
+    }
+}

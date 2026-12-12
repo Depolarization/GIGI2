@@ -578,4 +578,13 @@
     <string name="p0_wiki_reload">重新加载</string>
     <string name="p0_wiki_summary">共 %1$d 条 · 动图走 Skia 逐帧（coil-gif 无桌面实现）</string>
     <string name="p0_wiki_no_image">无图</string>
+    <!-- P2-6 桌面互動：翻頁箭頭讀屏文案 + 右鍵選單項目 -->
+    <string name="p0_cd_pager_prev">上一頁</string>
+    <string name="p0_cd_pager_next">下一頁</string>
+    <string name="p0_ctx_add_card">加入牌組</string>
+    <string name="p0_ctx_remove_card">從牌組移除</string>
+    <string name="p0_ctx_add_one">加一張</string>
+    <string name="p0_ctx_remove_one">減一張</string>
+    <string name="p0_ctx_remove_role">移出角色</string>
+    <string name="p0_ctx_view_detail">查看詳情</string>
 </resources>

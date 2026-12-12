@@ -64,10 +64,14 @@ import com.gigi.tcg.domain.formatScoreChange
 import com.gigi.tcg.domain.getTierStars
 import com.gigi.tcg.ui.components.Avatar
 import com.gigi.tcg.ui.components.CenteredScrollableContainer
+import com.gigi.tcg.ui.components.ContextMenuItem
+import com.gigi.tcg.ui.components.DesktopContentFrame
+import com.gigi.tcg.ui.components.DesktopContextMenuArea
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
 import com.gigi.tcg.ui.components.LocalToast
+import com.gigi.tcg.ui.components.RefreshAction
 import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.ui.components.tierLabel
 import com.gigi.tcg.ui.screens.cardstats.PlayerInfoHeader
@@ -75,6 +79,7 @@ import com.gigi.tcg.ui.theme.LocalSemanticColors
 import com.gigi.tcg.ui.theme.SemanticColors
 import com.gigi.tcg.ui.theme.scoreDeltaColor
 import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.action_copy_uid
 import com.gigi.tcg.shared.generated.cd_refresh
 import com.gigi.tcg.shared.generated.common_unknown
 import com.gigi.tcg.shared.generated.home_empty_records
@@ -145,10 +150,12 @@ fun HomeRoute(
     // 否则冷启动首屏顶部圈会与居中 LoadingView 同转（两个 progressbar）
     val isRefreshing by viewModel.refreshing.collectAsStateWithLifecycle()
 
+    // P2-6：桌面宽窗内容列限宽 + 居中（背景仍全宽）；手机上等价于原样渲染
+    DesktopContentFrame(modifier = modifier) {
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = viewModel::refresh,
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
     ) {
         // V36 任务 D/E：三态排布统一为「整屏一个视图」——
         // 首屏两块同在加载 → 整屏 LoadingView；任一块失败 → 整屏一个 ErrorState（二合一，
@@ -214,9 +221,11 @@ fun HomeRoute(
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(onClick = viewModel::refresh) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = stringResource(Res.string.cd_refresh))
-                        }
+                        // P2-6：桌面刷新中禁用并转圈（手机上仍是同一个图标，观感不变）
+                        RefreshAction(
+                            refreshing = isRefreshing,
+                            onClick = viewModel::refresh,
+                        )
                     }
                     Spacer(Modifier.height(4.dp))
 
@@ -267,6 +276,7 @@ fun HomeRoute(
                 }
             }
         }
+    }
     }
 }
 
@@ -387,6 +397,21 @@ private fun RecordItem(
     val peakPrefix = stringResource(Res.string.home_peak_prefix)
     val peakPlaceholder = stringResource(Res.string.home_peak_placeholder)
 
+    // P2-6 桌面右键：与长按同一动作（复制对手 UID）；菜单文案复用既有 action_copy_uid
+    val copyUidLabel = stringResource(Res.string.action_copy_uid)
+    val menu = remember(copyUidLabel, opponentUid, unknown) {
+        listOf(
+            ContextMenuItem(
+                label = copyUidLabel,
+                enabled = !unknown,
+                onClick = {
+                    platform.copyToClipboard(opponentUid)
+                    showToast(copiedToast)
+                },
+            ),
+        )
+    }
+    val recordCard: @Composable () -> Unit = {
     Card(
         modifier
             .fillMaxWidth()
@@ -510,4 +535,6 @@ private fun RecordItem(
             )
         }
     }
+    }
+    DesktopContextMenuArea(items = menu) { recordCard() }
 }

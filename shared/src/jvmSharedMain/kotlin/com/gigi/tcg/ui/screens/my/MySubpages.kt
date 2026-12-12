@@ -30,6 +30,7 @@ import com.gigi.tcg.data.model.GcgDeck
 import com.gigi.tcg.data.model.GcgTime
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.my_deck_entry
+import com.gigi.tcg.ui.components.DesktopContentFrame
 import org.jetbrains.compose.resources.stringResource
 import java.util.Locale
 
@@ -90,7 +91,11 @@ fun MySubpageScaffold(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.fillMaxSize()) { content() }
+    // P2-6：桌面宽窗下四张二级页共用内容列限宽 + 居中（背景仍全宽）；手机等价于原样渲染。
+    // 🔴 内层仍是 `Column(modifier.fillMaxSize())`：容器**不加水平内距**（卡面组自己 pad，见守卫测试）。
+    DesktopContentFrame(modifier = modifier) {
+        Column(modifier.fillMaxSize()) { content() }
+    }
 }
 
 /** 页内小节标题（卡组详情的「角色牌 / 行动牌」等），沿用一级页区块小标题的 primary 弱化口径 */

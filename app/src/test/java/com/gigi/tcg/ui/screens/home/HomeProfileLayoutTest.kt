@@ -386,7 +386,12 @@ class HomeProfileLayoutTest {
         assertTrue("HomeRoute 函数体定位失败", start >= 0 && end > start)
         val home = src.substring(start, end)
         assertTrue("「最近对局」标题必须保留", home.contains("Res.string.home_recent_games"))
-        assertTrue("刷新按钮必须保留", home.contains("Icons.Outlined.Refresh"))
+        // P2-6：刷新入口收敛到共享 RefreshAction（桌面刷新中显示 16dp 转圈并禁用；
+        // 手机上仍是同一个刷新图标，只是那次绘制由组件内部完成）⇒ 图标不再直接出现在本文件
+        assertTrue(
+            "刷新按钮必须保留（P2-6 起由 RefreshAction 渲染）",
+            home.contains("RefreshAction(") || home.contains("Icons.Outlined.Refresh"),
+        )
         assertTrue("刷新按钮仍接 viewModel::refresh", home.contains("onClick = viewModel::refresh"))
         // V36/3 任务 B：首页个人信息区照抄统计页 = ProfileCard 直接复用 PlayerInfoHeader
         assertTrue("首页资料卡应复用共享 PlayerInfoHeader", profileBody.contains("PlayerInfoHeader("))
