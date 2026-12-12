@@ -386,7 +386,10 @@
 
 - 改动文件：`shared/src/commonMain/composeResources/values|values-en|values-zh-rTW/strings.xml`（各 39 个 `p0_*`，共 117 行）；`CardStatsRoute.kt:54`（删 `horizontalScroll` import）。
 - 前置：先跑三语零引用扫描（`.task/tools/` 脚本），确认 `p0_*` 在 `src/**/*.kt` 与 XML 中 0 引用且三语键集合一致。
-- 验收：`StringsParityTest` / `ComposeStringQuotesTest` 全绿；`:app:assembleDebug` 编译通过（AAPT 不因缺键失败）；键总数 506 → 467（三语同步）。
+- **施工实测更正（2026-12-12）**：39 个 `p0_*` 里 **7 个仍在主代码里被引用**，不是零引用——
+  `p0_ctx_add_card`/`p0_ctx_add_one`/`p0_ctx_remove_one`/`p0_ctx_remove_role`/`p0_ctx_view_detail`（`DeckPool.kt`、`DeckDrawer.kt`，后两个另被 `DesktopInteractionGateTest.kt:194,198` 断言）与 `p0_cd_pager_prev`/`p0_cd_pager_next`（`DesktopAdaptive.kt:97,108`）。
+  直接删这 7 个会编译失败，且 XML 里没有同义副本可改指向。故施工采用「**重命名迁移 + 清 32**」：7 键改名为 `deck_context_*` / `card_detail_pager_*`（三语 value 一字不动，代码 import 与断言同步），其余 32 个零引用键三语删除；另同步改了 `StringsParityTest.kt` 的 `startsWith("p0_")` 前缀断言（改名后不再成立，非空值校验保留）。
+- 验收（按实测口径改判）：`StringsParityTest` / `ComposeStringQuotesTest` 全绿；`:app:assembleDebug` 编译通过（AAPT 不因缺键失败）；键总数 **506 → 474**（三语同步：删 32、改名 7 不减少数量；原文「→467」是「39 全删」的算法，作废）；`p0_` 在 XML 与全部 kt 中 **0 命中**。
 - 风险：若某键被 `Res.string.p0_*` 间接引用会编译失败（正好被闸门挡住）；Compose 生成代码需重新 build。
 - 依赖：D7（已批）。
 
@@ -425,6 +428,7 @@
   - 建议默认：覆盖前把旧安装目录**整体备份**（同盘 `GIGI.old-<timestamp>`），解压校验失败 → 自动回滚并保留下载的 ZIP 供手工重试。
   - 待批准：备份是否保留（占 ~70MB）、失败提示文案、是否提供「打开所在文件夹」入口。
   - 不批准保守：不备份，失败即报错并保留 ZIP，由用户手工解压覆盖。
+  - **回执（2026-12-12）**：采用「不批准保守」一支——**不做备份、不做自动回滚**，失败保留 ZIP、写日志、给可读报错。
 - **D10 是否让长图真正双栏**
   - 建议默认：**否**，接受 1080 单栏现状（D1）。现状成因见「事实更正 A」：双栏判据是「溢出率 ≤5%」，96 行样本已不达标，369 行同比例仍不达标。
   - 待批准：若确需双栏，可选 ①放宽容忍度到 10~15%；②改压缩策略（缩字号/允许更多换行）；③桌面单独出 750 宽（与 Android 同版式）。

@@ -195,3 +195,35 @@ python scripts/generate_update_manifest.py --assets-dir .manifest --tag v1.0.5 `
 - [ ] 关闭窗口：无导出/下载时直接退出；有导出/下载时弹确认框，取消后程序仍在
 - [ ] 退出后任务管理器里没有残留 `GIGI.exe`
 - [ ] 卸载：删解压目录 + 删 `%APPDATA%\GIGI`，系统无残留（不写注册表、无后台服务）
+- [ ] 文案自查：Release 正文与 `announcement.json` 不含任何 Markdown 标记（见 §7）
+
+---
+
+## 7. 文案规范（发布纪律，D5 决策）
+
+客户端**不解析、也不清洗** Markdown：`update.json` 的 `body`、`announcement.json` 的 `title`/`body`
+都由 `Text` 直接渲染。上游一旦写入标记，两端会把这些符号原样显示出来 —— 所以约束落在**发布侧**，
+不是代码侧。
+
+| 字段 | 来源 | 禁止 | 换行 | 链接 |
+| --- | --- | --- | --- | --- |
+| `update.json` → `body`（及 `platforms.*.body`） | GitHub Release 正文 | `**`、单个 `*`、`#` 标题、`- ` 列表、`> ` 引用、代码围栏（三个反引号）、行内反引号 | 只用真实换行（`\n`） | 放 `downloadUrl`/Release 页，不写 `[文字](url)` |
+| `announcement.json` → `title` | 手写 | 同上（标题尤其不要加标记） | 标题不换行 | — |
+| `announcement.json` → `body` | 手写 | 同上 | 只用 `\n` | 走同条目的 `url` 字段 |
+| GitHub Release notes | Release 页 | 同上（它会被抓成 `body`） | 只用换行 | 直接贴裸 URL |
+
+- **要分段**：用空行（`\n\n`），不要用 `####`；**要强调**：用中文书名号/引号或大写，不要 `**`。
+- `announcement.json` 的 `url` 与 `update.json` 的 `downloadUrl` 由程序处理，用户看到的是可点文本。
+- 检查命令（发版前手跑，命中即改；判据是「出现 Markdown 标记特征」）：
+
+  ```powershell
+  # 命中任意一行都不要发版（announcement.json 为空数组时只会输出 update.json 的结果）
+  $marks = @('**', '# ', '- ', '> ', '```', '`')
+  Select-String -Path update.json,announcement.json -SimpleMatch -Pattern $marks |
+    Select-Object Path, LineNumber, Line
+  ```
+
+  > 命中后按上表改文案，**不要**在客户端加解析器来"兼容"标记。
+  > 存量说明：`update.json` 里 1.0.4 的 `body` 已带 `- ` 列表（历史正文），属已发布内容，
+  > 不改写历史；本条纪律从**下一次发版**起执行 —— 新 Release 正文不要再写列表符号。
+
