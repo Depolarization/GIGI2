@@ -371,6 +371,8 @@ private fun CardStatsContent(
             charCards = state.charList,
             actionCards = state.actionList,
             summary = state.summary,
+            // P2-1：桌面导出图的头部账户卡要画头像（Android Canvas 版忽略该字段）
+            avatarUrl = state.avatarUrl,
         ),
         onShowExportResult,
     )

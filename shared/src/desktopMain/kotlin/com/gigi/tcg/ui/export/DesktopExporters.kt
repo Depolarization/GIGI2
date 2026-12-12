@@ -26,12 +26,11 @@ fun rememberDesktopDeckExporter(
     run = { onResult(P2_PENDING_MESSAGE, emptyList()) },
 )
 
-/** 桌面统计导出器：同上，不关心勾选（任何勾选都只回一条 P2 提示） */
-val DesktopStatsExporter: StatsExporterSlot = { _: StatsExportInput, onResult: StatsExportFeedback ->
-    StatsExportAction(
-        enabled = true,
-        exporting = false,
-        run = { _ -> onResult(P2_PENDING_MESSAGE, emptyList()) },
-    )
+/**
+ * 桌面统计导出器（P2-1 起为**真实现**）：Skia 渲染 1080px 长图 + FileDialog 落盘 + toast 打开文件夹。
+ * 见 DesktopStatsExport.kt。卡组图导出（P2-2）仍是上面的 P2 提示版。
+ */
+val DesktopStatsExporter: StatsExporterSlot = { input: StatsExportInput, onResult: StatsExportFeedback ->
+    rememberDesktopStatsExporter(input, onResult)
 }
 

@@ -68,6 +68,8 @@ data class StatsExportInput(
     val charCards: List<GcgCard>,
     val actionCards: List<GcgCard>,
     val summary: GcgSummary?,
+    /** P2-1：导出图头部账户卡的头像 URL（桌面 Skia 渲染用；Android Canvas 版不画头像，忽略此字段） */
+    val avatarUrl: String? = null,
 )
 
 /**

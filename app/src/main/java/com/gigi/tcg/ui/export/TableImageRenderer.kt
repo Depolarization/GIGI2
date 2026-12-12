@@ -25,11 +25,9 @@ import kotlin.math.ceil
 // 画布宽由表格内容反推（SPEC-export.md「我们的适配」第 1 条），不再由调用方指定。
 // 字号直接按 px 定（不随屏幕密度），因为分享出去的图规格必须跨设备统一。
 
-/** 文本测量注入：运行期用 Paint，JVM 单测用近似实现（CJK=字号，拉丁≈0.55×字号） */
-fun interface TextMeasurer {
-    fun measure(text: String, textSizePx: Float): Float
-}
-
+// P2-1：纯布局模型（TextMeasurer / TableSpec / TableLayout / 列宽算术 / 版式常量 / ellipsize）
+// 已下沉到 :shared 的 ui/export/TableLayoutModel.kt（同包同名），本文件只保留 **Android Canvas 渲染**：
+// Paint 测量、资源解码、Bitmap 分配预算与绘制。桌面 Skia 版走同一套模型（export/stats/StatsLongImage.kt）。
 /**
  * 生产实现：单张 Paint 复用，避免每格重建 Paint。
  * 测量 Paint 开 fakeBold：表头与首列序号是按伪粗体画的，而 TextMeasurer 只吃 (文本, 字号)、
@@ -43,112 +41,6 @@ fun paintTextMeasurer(): TextMeasurer {
     }
 }
 
-/** 单元格水平对齐：# 列 START，其余列 CENTER */
-enum class CellAlign { START, CENTER, END }
-
-/** 列定义；[minWidthPx] 是列宽下限（0 = 不设），用于内容测不出可用宽度时兜底 */
-data class TableColumn(
-    val header: String,
-    val align: CellAlign,
-    val minWidthPx: Int = 0,
-)
-
-/** 一张表的完整内容（页眉文案 + 表体） */
-data class TableSpec(
-    /** 分区标题带文字（角色牌数据 / 行动牌数据） */
-    val title: String,
-    /** 页眉第 1 行，形如 "Clin - 110526730" */
-    val nickname: String,
-    /** 页眉第 2 行，形如 "牌手等级 10"；null 时整行连同间距都不占 */
-    val levelText: String?,
-    /** 蓝底胶囊（已得/总数、场次、胜率） */
-    val badges: List<String>,
-    val columns: List<TableColumn>,
-    /** 每行的单元格文本，每行长度必须 == columns.size */
-    val rows: List<List<String>>,
-    /** 导出日期；画在右上角 logo 正下方、右对齐到 logo 右缘（自成视觉组，不占页眉竖向流）；null 不画 */
-    val exportDateText: String?,
-)
-
-/** 纯计算的布局结果（不引用 android.graphics，可 JVM 单测） */
-data class TableLayout(
-    /** 画布宽 = 表格内容宽 + 2×(24+2)，双栏再加 15px 栏间距 */
-    val widthPx: Int,
-    val heightPx: Int,
-    /** 表格内容宽（双栏时 = 单栏宽 × 2，即两栏合计占用的内容宽） */
-    val tableWidthPx: Int,
-    /** 单栏表格内容宽 = 列宽之和（双栏时两栏共用同一套全局列宽 ⇒ 两栏等宽） */
-    val bandWidthPx: Int,
-    /** 各列左缘，相对表格内容区左缘 */
-    val columnX: List<Int>,
-    val columnWidth: List<Int>,
-    val columnsPerBand: Int,
-    /** 每栏行数（单栏 = rows.size；双栏 = ceil(rows.size/2)，第 2 栏取剩余） */
-    val rowsPerBand: Int,
-)
-
-// ---- 表格本体：1:1 照抄参考图实测（字号 20、行高 50、内边距 10/15、斑马 #E2E8F0、无色线）----
-internal const val TEXT_SIZE_BODY_PX = 20f
-internal const val TEXT_SIZE_HEADER_PX = 20f
-internal const val ROW_HEIGHT_PX = 50
-internal const val HEADER_HEIGHT_PX = 50
-internal const val CELL_PADDING_PX = 10
-/** 首列左内边距（参考图 `sm:pl-3` 覆盖 `px-2`）；START 对齐只用于首列 */
-internal const val FIRST_CELL_LEFT_PADDING_PX = 15
-/** 页边距；表格盒边框 2px ⇒ 表格内容左缘 = 24 + 2 = 26（参考图实测） */
-internal const val PAGE_MARGIN_PX = 24
-internal const val TABLE_BORDER_PX = 2
-internal const val TABLE_CORNER_RADIUS_PX = 6f
-/** 双栏栏间距（参考图 `space-x-3`） */
-internal const val BAND_GAP_PX = 15
-
-// ---- 页眉（参考图数值整体 ×1.25，见 SPEC-export.md「我们的适配」第 2 条）----
-private const val HEADER_TOP_PADDING_PX = 40
-private const val NICKNAME_TEXT_SIZE_PX = 35f
-private const val NICKNAME_LINE_HEIGHT_PX = 40
-private const val NICKNAME_TOP_MARGIN_PX = 5
-private const val NICKNAME_BOTTOM_MARGIN_PX = 10
-private const val LEVEL_TEXT_SIZE_PX = 25f
-private const val LEVEL_LINE_HEIGHT_PX = 25
-private const val LEVEL_BOTTOM_MARGIN_PX = 25
-private const val BADGE_TEXT_SIZE_PX = 25f
-private const val BADGE_HEIGHT_PX = 45
-private const val BADGE_RADIUS_PX = 8f
-private const val BADGE_HORIZONTAL_PADDING_PX = 20
-private const val BADGE_RIGHT_MARGIN_PX = 20
-private const val BADGE_BOTTOM_MARGIN_PX = 13
-private const val BADGE_ROW_BOTTOM_MARGIN_PX = 8
-/**
- * 页眉最后一行 → 分隔虚线顶 的留白。
- * V29-B 移除签名框后，这里接替原先 SIGNATURE_BOTTOM_MARGIN_PX 的 25（与 LEVEL_BOTTOM_MARGIN_PX
- * 同一档间距），保证「文字行结束」到「虚线」不会挤成一行。
- */
-private const val HEADER_BOTTOM_MARGIN_PX = 25
-private const val DIVIDER_HEIGHT_PX = 4
-/** 分隔虚线左右缩进（参考图 `left/right: 28px`） */
-private const val DIVIDER_INSET_PX = 28
-internal const val LOGO_WIDTH_PX = 225
-internal const val LOGO_HEIGHT_PX = 75
-internal const val LOGO_TOP_PX = 72
-internal const val LOGO_RIGHT_INSET_PX = 40
-/**
- * 日期顶 → logo 底 的间距。页眉流的间距档位是 5/10/13/25/28，日期要和 logo 成一组
- * （同组必须明显小于组间），故取次小档 8：小于 8 会蹭到 logo 下缘，大于 13 就散成两行独立信息。
- */
-internal const val DATE_BELOW_LOGO_GAP_PX = 8
-
-// ---- 分区标题带 / 日期 / 页脚 ----
-private const val BANNER_HEIGHT_PX = 80
-private const val BANNER_BOTTOM_MARGIN_PX = 30
-private const val BANNER_TEXT_SIZE_PX = 31f
-private const val BANNER_LETTER_SPACING_PX = 8f
-/** 日期沿用页眉档字号（×1.25 后的 25px）：从独立行挪到 logo 下方后仍是弱化信息，不喧宾夺主 */
-internal const val DATE_TEXT_SIZE_PX = 25f
-private const val FOOTER_TOP_MARGIN_PX = 67
-private const val FOOTER_LINE_HEIGHT_PX = 22
-private const val FOOTER_BOTTOM_MARGIN_PX = 22
-private const val FOOTER_TEXT_SIZE_PX = 15f
-
 // ARGB_8888 估算内存超过它则降级 RGB_565。
 private const val MAX_BITMAP_MEMORY_BYTES = 64L * 1024L * 1024L
 
@@ -156,97 +48,6 @@ private const val MAX_BITMAP_MEMORY_BYTES = 64L * 1024L * 1024L
 // 取 100MB：真实最大用例（行动牌 941 行双栏）RGB_565 必须放行，
 // 再大很多在低端机堆上必 OOM，不如提前失败。
 private const val MAX_RENDERABLE_MEMORY_BYTES = 100L * 1024L * 1024L
-
-private const val ELLIPSIS = "…"
-
-private const val COLOR_PAGE_BG = 0xFFFAFAF9.toInt()
-private const val COLOR_TABLE_BG = 0xFFFFFFFF.toInt()
-private const val COLOR_ROW_STRIPE = 0xFFE2E8F0.toInt()
-/** 页眉/表头/首列/标题带/页脚共用的暖灰棕（参考图 #675856） */
-private const val COLOR_MUTED_TEXT = 0xFF675856.toInt()
-private const val COLOR_BODY_TEXT = 0xFF111827.toInt()
-private const val COLOR_BADGE_BG = 0xFF4CA1F8.toInt()
-private const val COLOR_BADGE_TEXT = 0xFFFFFFFF.toInt()
-private const val COLOR_BORDER_LINE = 0xFFEBEBEB.toInt()
-
-/**
- * 纯函数：算布局。**不引用任何 android.graphics 类型**。
- *
- * 列宽对**全部行**取 max（双栏时两栏共用同一套全局列宽 ⇒ 两栏等宽）；
- * 画布宽由列宽反推，调用方不能再指定（旧 `widthPx` 参数与 weight 拉伸模型一起删除）。
- *
- * @param twoColumnThreshold 行数超过它才分双栏
- */
-fun computeTableLayout(
-    spec: TableSpec,
-    measurer: TextMeasurer,
-    twoColumnThreshold: Int,
-): TableLayout {
-    require(twoColumnThreshold > 0) { "twoColumnThreshold must be positive, got $twoColumnThreshold" }
-    require(spec.columns.isNotEmpty()) { "columns must not be empty" }
-    spec.rows.forEachIndexed { index, row ->
-        require(row.size == spec.columns.size) {
-            "row #$index has ${row.size} cells but columns.size=${spec.columns.size}"
-        }
-    }
-
-    val columnWidth = spec.columns.mapIndexed { i, column ->
-        var textWidth = measurer.measure(column.header, TEXT_SIZE_HEADER_PX)
-        for (row in spec.rows) {
-            val w = measurer.measure(row[i], TEXT_SIZE_BODY_PX)
-            if (w > textWidth) textWidth = w
-        }
-        // 首列 15+10，其余 10+10（参考图 px-2 / sm:pl-3）；测量值向上取整，宁宽半像素也不压字
-        val padding = if (i == 0) FIRST_CELL_LEFT_PADDING_PX + CELL_PADDING_PX else 2 * CELL_PADDING_PX
-        maxOf(ceil(textWidth).toInt() + padding, column.minWidthPx)
-    }
-    val columnX = ArrayList<Int>(columnWidth.size)
-    var x = 0
-    for (w in columnWidth) {
-        columnX.add(x)
-        x += w
-    }
-
-    val twoColumn = spec.rows.size > twoColumnThreshold
-    val columnsPerBand = if (twoColumn) 2 else 1
-    val rowsPerBand = if (twoColumn) ceil(spec.rows.size / 2.0).toInt() else spec.rows.size
-
-    val bandWidthPx = columnWidth.sum()
-    // 画布宽 = 表格内容宽（双栏含两栏 + 栏间距）+ 两侧页边距与边框各 24+2
-    val widthPx = bandWidthPx * columnsPerBand +
-        (if (twoColumn) BAND_GAP_PX else 0) +
-        2 * (PAGE_MARGIN_PX + TABLE_BORDER_PX)
-
-    // 日期画在 logo 下方（绝对定位，与页眉左侧文字行、虚线都不重叠），不参与竖向流 ⇒ 不占高
-    // 两栏各自成盒，行数可能差 1（奇数行）；高度按最高的那栏算 ⇒ 页脚位置与画布高都取 rowsPerBand
-    val bandRows = minOf(rowsPerBand, spec.rows.size)
-    // 竖向堆叠：页眉块 → 标题带 80 + mb 30 → 上边框 2 → 表头 50 → 数据行 → 下边框 2 → 页脚 111（67+22+22）
-    val heightPx = computeHeaderBlockHeight(spec) + BANNER_HEIGHT_PX + BANNER_BOTTOM_MARGIN_PX +
-        TABLE_BORDER_PX + HEADER_HEIGHT_PX + bandRows * ROW_HEIGHT_PX + TABLE_BORDER_PX +
-        FOOTER_TOP_MARGIN_PX + FOOTER_LINE_HEIGHT_PX + FOOTER_BOTTOM_MARGIN_PX
-
-    return TableLayout(
-        widthPx = widthPx,
-        heightPx = heightPx,
-        tableWidthPx = bandWidthPx * columnsPerBand,
-        bandWidthPx = bandWidthPx,
-        columnX = columnX,
-        columnWidth = columnWidth,
-        columnsPerBand = columnsPerBand,
-        rowsPerBand = rowsPerBand,
-    )
-}
-
-/**
- * 页眉块高（含顶部内边距与分隔虚线占位）：等级行/胶囊为空时整行连同间距都不占。
- * 虚线底 = 页眉块底。internal 供单测按同一口径核对画布总高。
- */
-internal fun computeHeaderBlockHeight(spec: TableSpec): Int {
-    var y = HEADER_TOP_PADDING_PX + NICKNAME_TOP_MARGIN_PX + NICKNAME_LINE_HEIGHT_PX + NICKNAME_BOTTOM_MARGIN_PX
-    if (!spec.levelText.isNullOrEmpty()) y += LEVEL_LINE_HEIGHT_PX + LEVEL_BOTTOM_MARGIN_PX
-    if (spec.badges.isNotEmpty()) y += BADGE_HEIGHT_PX + BADGE_BOTTOM_MARGIN_PX + BADGE_ROW_BOTTOM_MARGIN_PX
-    return y + HEADER_BOTTOM_MARGIN_PX + DIVIDER_HEIGHT_PX
-}
 
 /** 内存预算内的位图配置选择（纯算术，可 JVM 单测） */
 internal fun chooseBitmapConfig(widthPx: Int, heightPx: Int): Bitmap.Config {
@@ -273,31 +74,6 @@ internal fun checkRenderMemoryBudget(widthPx: Int, heightPx: Int, config: Bitmap
         )
     }
 }
-
-/**
- * 截断超长文本（可 JVM 单测：测量器由参数注入，不依赖 Paint）。
- * 未超长时原样返回；超长时二分找最长的能放下「前缀 + …」的截断点。
- * 🔴 表格本体不用它（nowrap 模型下没有该截断的文本）；V29-B 删掉「最近对局」导出卡片后
- * 目前只有 TableLayoutTest 在锁这套截断语义，是否清理由集成方裁决。
- */
-internal fun ellipsize(text: String, maxWidthPx: Float, measure: (String) -> Float): String {
-    if (text.isEmpty() || measure(text) <= maxWidthPx) return text
-    if (maxWidthPx <= 0f) return ""
-    var lo = 0
-    var hi = text.length - 1
-    var best = -1
-    while (lo <= hi) {
-        val mid = (lo + hi) / 2
-        if (measure(text.substring(0, mid) + ELLIPSIS) <= maxWidthPx) {
-            best = mid
-            lo = mid + 1
-        } else {
-            hi = mid - 1
-        }
-    }
-    return if (best >= 0) text.substring(0, best) + ELLIPSIS else ELLIPSIS
-}
-
 /** 参考图资源（divider / section-background / logo），由调用方解码一次注入 */
 data class ExportAssets(val divider: Bitmap, val sectionBg: Bitmap, val logo: Bitmap)
 
@@ -380,11 +156,12 @@ fun renderTableBitmap(spec: TableSpec, layout: TableLayout, assets: ExportAssets
         height = LOGO_HEIGHT_PX, srcRect = srcRect, dstRect = dstRect,
     )
     // 日期贴 logo 下方、右对齐到 logo 右缘：与 logo 竖排成同一视觉列（原来贴画布右缘会多出 40px 悬空）
-    if (!spec.exportDateText.isNullOrEmpty()) {
+    val dateText = spec.exportDateText
+    if (!dateText.isNullOrEmpty()) {
         val dateTop = LOGO_TOP_PX + LOGO_HEIGHT_PX + DATE_BELOW_LOGO_GAP_PX
         datePaint.textAlign = Paint.Align.RIGHT
         canvas.drawText(
-            spec.exportDateText, logoRight.toFloat(),
+            dateText, logoRight.toFloat(),
             dateTop + baselineInBox(datePaint, DATE_TEXT_SIZE_PX), datePaint,
         )
     }
@@ -414,7 +191,8 @@ fun renderTableBitmap(spec: TableSpec, layout: TableLayout, assets: ExportAssets
     // 6. 页脚：距最高的表格盒底 67，行高 22，其后留 22
     footerPaint.textAlign = Paint.Align.CENTER
     canvas.drawText(
-        LocaleStrings.getOrDefault(R.string.export_footer, "七圣召唤"), width / 2f,
+        spec.footerText.ifEmpty { LocaleStrings.getOrDefault(R.string.export_footer, "七圣召唤") },
+        width / 2f,
         tallestBoxBottom + FOOTER_TOP_MARGIN_PX + baselineInBox(footerPaint, FOOTER_LINE_HEIGHT_PX.toFloat()),
         footerPaint,
     )

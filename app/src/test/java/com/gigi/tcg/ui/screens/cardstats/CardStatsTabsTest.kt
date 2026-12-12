@@ -479,10 +479,15 @@ class CardStatsTabsTest {
 
     @Test
     fun exportRowCountMatchesSpecFilterPredicate() {
-        // 与 CardStatsExport 的 buildCharTableSpec / buildActionTableSpec 同谓词，防两处漂移
+        // P2-1：spec 组装已下沉 :shared 的 StatsExportSpec.kt（app 侧只剩三语适配薄层）
+        val sharedSpec = File(
+            "../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/cardstats/StatsExportSpec.kt",
+        )
+        assertTrue("源码文件不存在: ${sharedSpec.absolutePath}", sharedSpec.exists())
+        // 与 buildCharTableSpec / buildActionTableSpec 同谓词，防两处漂移
         assertTrue(
-            "导出表过滤谓词（CardStatsExport）必须仍是 useCount > 0",
-            srcOf("CardStatsExport.kt").contains("filter { (it.useCount ?: 0) > 0 }"),
+            "导出表过滤谓词（StatsExportSpec）必须仍是 useCount > 0",
+            sharedSpec.readText().contains("filter { (it.useCount ?: 0) > 0 }"),
         )
         assertEquals("出场次数为 0 或 null 的牌不计数", 2, exportRowCount(listOf(GcgCard(name = "a", useCount = 3), GcgCard(name = "b", useCount = 0), GcgCard(name = "c", useCount = null), GcgCard(name = "d", useCount = 1))))
     }
