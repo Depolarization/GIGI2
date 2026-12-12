@@ -1,7 +1,8 @@
 // P2-2：卡组图渲染（桌面 Skia）单测。
 //
-// 覆盖派单要求：1080 宽、三档（完整 3+30 / 缺卡 / 长名）不崩、页脚版本串与墨迹位置（≤1px）、
-// 缺图占位、PNG 魔数。页脚/网格的「与 Android 750 档同源」由 :app 既有 DeckImageExportTest
+// 覆盖派单要求：1080 宽、三档（完整 3+30 / 缺卡 / 长名）不崩、页脚墨迹位置（≤1px）、
+// 缺图占位、PNG 魔数；S2 起桌面不画品牌行，高度走与 Android 同一无品牌行 else 分支。
+// 页脚/网格的「与 Android 750 档同源」由 :app 既有 DeckImageExportTest
 // （750 档常量与版式断言）与本文件的 750/1080 对照共同锁定。
 package com.gigi.tcg.export.deck
 
@@ -10,13 +11,13 @@ import com.gigi.tcg.data.model.GcgDeckCard
 import com.gigi.tcg.export.stats.SkiaTextMeasurer
 import com.gigi.tcg.ui.export.DECK_CANVAS_WIDTH_PX
 import com.gigi.tcg.ui.export.DECK_DESKTOP_CANVAS_WIDTH_PX
-import com.gigi.tcg.ui.export.DeckCardFace
 import com.gigi.tcg.ui.export.DeckExportTexts
 import com.gigi.tcg.ui.export.buildDeckImageSpec
 import com.gigi.tcg.ui.export.computeDeckImageLayout
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DeckImageTest {
@@ -60,7 +61,6 @@ class DeckImageTest {
         deckName: String = "甘雨迪奥娜凯亚",
         roleNames: List<String> = this.roleNames,
         actionNames: List<String> = this.actionNames,
-        brandLine: String = "GIGI 1.0.5（6） · 七圣召唤 · 2026-12-12",
     ) = buildDeckImageSpec(
         deck = deck(deckName, roleNames, actionNames),
         deckTitle = deckName,
@@ -68,7 +68,6 @@ class DeckImageTest {
         uid = "261958214",
         dateText = "2026-12-12",
         texts = DeckExportTexts.Chinese,
-        footerBrandLine = brandLine,
     )
 
     @Test
@@ -133,17 +132,20 @@ class DeckImageTest {
     }
 
     @Test
-    fun footerBrandLineCarriesVersionString() {
+    fun desktop1080HasNoBrandLineAndUsesLegacyFooterHeight() {
+        // S2：桌面导出与 Android 同口径——不画品牌行，总高走无品牌行 else 分支：
+        // heightPx = footerTopPx + footerHeightPx（品牌行分隔线 / 基线均回落为 0）。
         val s = spec()
+        assertTrue(s.footerBrandLine.isEmpty(), "桌面 spec 不带品牌串")
         val layout = computeDeckImageLayout(s, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
+        assertEquals(1080, layout.widthPx)
+        // else 分支高度口径：页脚顶 + 页脚预留高；空品牌串不得仍占一行品牌行高度
+        assertEquals(layout.footerTopPx + layout.footerHeightPx, layout.heightPx)
+        assertEquals(layout.footerHeightPx, layout.heightPx - layout.footerTopPx)
+        assertEquals(0, layout.footerDividerTopPx)
+        assertEquals(0, layout.footerBrandBaselinePx)
         val (_, report) = renderDeckImage(s, layout, assets)
-        assertTrue(report.brandDrawn, "页脚品牌行必须画出来")
-        assertTrue(s.footerBrandLine.contains("GIGI 1.0.5（6）"))
-        assertTrue(s.footerBrandLine.contains("七圣召唤"))
-        // 品牌行 = 两行页脚文字 + 分隔线 + 一行 ⇒ 比 Android（无品牌行）高
-        val androidLayout = computeDeckImageLayout(s.copy(footerBrandLine = ""), measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
-        assertTrue(layout.heightPx > androidLayout.heightPx)
-        assertTrue(layout.footerDividerTopPx > layout.footerTopPx)
+        assertFalse(report.brandDrawn, "桌面 1080 档不得画出品牌行")
     }
 
     @Test

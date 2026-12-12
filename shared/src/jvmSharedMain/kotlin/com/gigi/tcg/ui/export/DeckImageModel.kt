@@ -114,7 +114,7 @@ data class DeckImageSpec(
     val actionCards: List<DeckCardFace>,
     /** 页脚左下角 UID（Android 由 session 注入；桌面同） */
     val uid: String? = null,
-    /** 页脚品牌行（桌面临加：`GIGI 1.0.5（6） · 七圣召唤 · 2026-12-12`）；空则不画 */
+    /** 页脚品牌行开关；默认空串 = 不画。S2 起桌面导出不再喂品牌串，与 Android 同口径 */
     val footerBrandLine: String = "",
 )
 

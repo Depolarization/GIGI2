@@ -49,7 +49,6 @@ fun buildDeckImageSpec(
     dateText = dateText,
     footerTitleLines = footerTitleLines,
     texts = androidDeckExportTexts(),
-    footerBrandLine = "",
 )
 
 /** 一次导出的反馈：成功→「已保存卡组图片到相册」；失败→带原因的「导出失败：…」；原因缺失→纯失败文案 */

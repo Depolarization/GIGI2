@@ -9,7 +9,7 @@
 // 🔴 文件名：`卡组_<卡组名>_yyyyMMdd_HHmm.png`（用户 P2-2 指定；卡组名的非法字符由
 //    StatsExportFileNames 同一套替换规则清洗）。
 // 🔴 取消保存对话框 = 没发生：不 toast、不回调。
-// 🔴 页脚品牌行：`GIGI 1.0.5（6） · 七圣召唤 · 2026-12-12`（Android 无此行，桌面新增）。
+// 🔴 页脚口径与 Android 一致：不画品牌行（footerBrandLine 保持默认空串，走无品牌行版式高度）。
 
 package com.gigi.tcg.ui.export
 
@@ -25,7 +25,6 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import com.gigi.tcg.AppConfig
 import com.gigi.tcg.export.deck.DeckRenderAssets
 import com.gigi.tcg.export.deck.MAX_DECK_IMAGE_HEIGHT_PX
 import com.gigi.tcg.export.deck.checkDeckRenderBudget
@@ -70,9 +69,7 @@ fun rememberDesktopDeckExporter(
             dialogTitle = StatsPngExporter.DECK_SAVE_DIALOG_TITLE,
         )
     }
-    val versionBrand = "${AppConfig.VERSION_NAME}（${AppConfig.VERSION_CODE}）"
-
-    val run: () -> Unit = remember(request, exporting, assets, measurer, versionBrand) {
+    val run: () -> Unit = remember(request, exporting, assets, measurer) {
         {
             if (request.enabled && !exporting) {
                 exporting = true
@@ -84,7 +81,6 @@ fun rememberDesktopDeckExporter(
                             measurer = measurer,
                             exporter = exporter,
                             platformContext = platformContext,
-                            versionBrand = versionBrand,
                         )) {
                             is StatsSaveResult.Saved -> {
                                 val folder = result.file.toAbsolutePath().parent
@@ -123,7 +119,6 @@ private suspend fun exportDeck(
     measurer: SkiaTextMeasurer?,
     exporter: StatsPngExporter,
     platformContext: PlatformContext,
-    versionBrand: String,
 ): StatsSaveResult = withContext(Dispatchers.IO) {
     try {
         if (assets == null || measurer == null) {
@@ -138,7 +133,6 @@ private suspend fun exportDeck(
             dateText = dateText,
             footerTitleLines = request.footerTitleLines,
             texts = DeckExportTexts.Chinese,
-            footerBrandLine = "GIGI $versionBrand · ${DeckExportTexts.Chinese.brand} · $dateText",
         )
         val layout = computeDeckImageLayout(spec, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
         checkDeckRenderBudget(layout.widthPx, layout.heightPx)

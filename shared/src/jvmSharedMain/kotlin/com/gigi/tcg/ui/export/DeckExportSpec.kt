@@ -29,7 +29,6 @@ data class DeckExportTexts(
  * 由 [GcgDeck] 组装导出内容。
  *
  * @param deckTitle 调用方在组合期算好的牌组名（`deckDisplayName(deck)`，永不空白）
- * @param footerBrandLine 页脚品牌行（桌面用；Android 传空 = 不画，保持旧版式高度）
  */
 fun buildDeckImageSpec(
     deck: GcgDeck,
@@ -39,7 +38,6 @@ fun buildDeckImageSpec(
     dateText: String,
     footerTitleLines: List<String> = emptyList(),
     texts: DeckExportTexts = DeckExportTexts.Chinese,
-    footerBrandLine: String = "",
 ): DeckImageSpec {
     val roleCards = deck.avatarCards.orEmpty().map { DeckCardFace(it.name, it.image) }
     val actionCards = expandActionCardsByCount(deck.actionCards.orEmpty())
@@ -60,6 +58,5 @@ fun buildDeckImageSpec(
         roleCards = roleCards,
         actionCards = actionCards,
         uid = uid,
-        footerBrandLine = footerBrandLine,
     )
 }
