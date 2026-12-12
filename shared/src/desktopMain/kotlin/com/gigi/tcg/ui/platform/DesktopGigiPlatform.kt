@@ -15,12 +15,15 @@ class DesktopGigiPlatform : GigiPlatform {
         Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
     }
 
-    override fun openUrl(url: String) {
+    override fun openUrl(url: String): Boolean = runCatching {
         val desktop = if (Desktop.isDesktopSupported()) Desktop.getDesktop() else null
         if (desktop != null && desktop.isSupported(Desktop.Action.BROWSE)) {
             desktop.browse(URI(url))
+            true
+        } else {
+            false
         }
-    }
+    }.getOrDefault(false)
 
     override fun share(text: String) {
         copyToClipboard(text)

@@ -29,7 +29,7 @@ interface ImageSaverPort {
         mimeType: String,
         subDir: String?,
         accountUid: String?,
-    )
+    ): String?
 }
 
 /** 二维码专有的相册通道（登录页 V27-E） */
@@ -66,4 +66,29 @@ interface BugReportPort {
 interface AnnouncementReadStore {
     fun readIds(): Set<String>
     fun markRead(id: String)
+}
+
+/**
+ * 更新包的「系统下载器」通道（P1-4c）。关于页要判断某个链接是不是可直下的 APK，
+ * 以及把它交给系统下载器（通知栏进度、完成后可点安装）——两者都是 Android 概念，
+ * 留在 app 实现；桌面端为 null ⇒ 对话框一律回落「用浏览器打开」这条路（行为闭环，不崩）。
+ */
+interface UpdateDownloaderPort {
+
+    /** 是否「可直接交给系统下载器的文件直链」（判据只看 path 末段是否 .apk） */
+    fun isDirectApk(url: String): Boolean
+
+    /**
+     * 入队下载。@return 任务 id；**null 表示没交给系统下载器**，调用方必须回落浏览器。
+     */
+    fun enqueue(candidates: List<String>, versionName: String?, expectedSha256: String?): Boolean
+}
+/**
+ * 轻量 UI 偏好（P1-4c）：组牌器「行动牌布局」这类**纯界面记忆**原先直接写 SharedPreferences。
+ * 改成端口后页面只认 key/value；Android 依旧是 SharedPreferences（同名文件），
+ * 桌面用进程内 Properties（重启不保留 —— 桌面还没有偏好落盘实现，记 P2）。
+ */
+interface UiPrefsPort {
+    fun get(key: String): String?
+    fun put(key: String, value: String)
 }

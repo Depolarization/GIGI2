@@ -38,6 +38,12 @@ internal object TextKeyAndroid {
         TextKeys.CARD_TYPE_EVENT -> R.string.card_type_event
         TextKeys.ERROR_CARD_FETCH_FAILED -> R.string.error_card_fetch_failed
         TextKeys.CARD_TYPE_CHARACTER -> R.string.card_type_character
+        TextKeys.SERVER_CN_GF01 -> R.string.server_cn_gf01
+        TextKeys.SERVER_CN_QD01 -> R.string.server_cn_qd01
+        TextKeys.DECK_IMPORT_TOO_MANY_ROLES -> R.string.deckbuilder_import_too_many_roles
+        TextKeys.DECK_IMPORT_TOO_MANY_ACTIONS -> R.string.deckbuilder_import_too_many_actions
+        TextKeys.DECK_IMPORT_TOO_MANY_COPIES -> R.string.deckbuilder_import_too_many_copies
+        TextKeys.DECK_IMPORT_NOT_RECOGNIZED -> R.string.deckbuilder_import_not_recognized
         TextKeys.ERROR_FORMAT -> R.string.error_format
         TextKeys.COMMON_UNKNOWN -> R.string.common_unknown
 

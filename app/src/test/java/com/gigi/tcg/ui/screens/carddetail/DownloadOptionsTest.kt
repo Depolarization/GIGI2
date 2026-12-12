@@ -4,7 +4,11 @@
 
 package com.gigi.tcg.ui.screens.carddetail
 
-import com.gigi.tcg.R
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.download_option_common
+import com.gigi.tcg.shared.generated.download_option_dynamic
+import com.gigi.tcg.shared.generated.download_option_icon
+
 import com.gigi.tcg.data.model.CardBasicInfo
 import com.gigi.tcg.domain.CardSkill
 import org.junit.Assert.assertEquals
@@ -32,10 +36,10 @@ class DownloadOptionsTest {
         val options = CardDownloads.coverOptions(info("c.png", "g.gif"))
 
         assertEquals(2, options.size)
-        assertEquals(R.string.download_option_common, downloadLabelRes(options[0].labelKey))
+        assertEquals(Res.string.download_option_common, downloadLabelRes(options[0].labelKey))
         assertEquals("png", options[0].extension)
         assertEquals("image/png", options[0].mimeType)
-        assertEquals(R.string.download_option_dynamic, downloadLabelRes(options[1].labelKey))
+        assertEquals(Res.string.download_option_dynamic, downloadLabelRes(options[1].labelKey))
         assertEquals("gif", options[1].extension)
         assertEquals("image/gif", options[1].mimeType)
     }
@@ -45,7 +49,7 @@ class DownloadOptionsTest {
         val options = CardDownloads.coverOptions(info("c.png", null))
 
         assertEquals(1, options.size)
-        assertEquals(R.string.download_option_common, downloadLabelRes(options.single().labelKey))
+        assertEquals(Res.string.download_option_common, downloadLabelRes(options.single().labelKey))
     }
 
     @Test
@@ -53,7 +57,7 @@ class DownloadOptionsTest {
         val options = CardDownloads.coverOptions(info(null, "g.gif"))
 
         assertEquals(1, options.size)
-        assertEquals(R.string.download_option_dynamic, downloadLabelRes(options.single().labelKey))
+        assertEquals(Res.string.download_option_dynamic, downloadLabelRes(options.single().labelKey))
     }
 
     @Test
@@ -79,7 +83,7 @@ class DownloadOptionsTest {
     fun `技能图标永远只有一个选项且落技能图标目录`() {
         val option = CardDownloads.iconOption(skill("i.png"))!!
 
-        assertEquals(R.string.download_option_icon, downloadLabelRes(option.labelKey))
+        assertEquals(Res.string.download_option_icon, downloadLabelRes(option.labelKey))
         assertEquals(DownloadDir.SkillIcon, option.dir)
         assertEquals("png", option.extension)
 

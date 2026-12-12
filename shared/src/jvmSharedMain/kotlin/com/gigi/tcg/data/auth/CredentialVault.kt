@@ -39,7 +39,7 @@ data class StoredAccount(
     /**
      * 菜单展示名：昵称缺失时以 uid 尾号兜底，保证可区分。
      * P0-B2a：不再持有 R 常量 ⇒ id 固定 -1（平台解析器对非法 id 必抛）恒回落字面量；
-     * 文案与 R.string.account_default_nickname（"玩家%1$s"）逐字一致，P1 迁 Compose Resources 时恢复多语言。
+     * 文案与 Android 侧 account_default_nickname（"玩家%1$s"）逐字一致，P1 迁 Compose Resources 时恢复多语言。
      */
     fun displayName(): String = nickname?.takeIf { it.isNotBlank() }
         ?: LocaleStrings.getOrDefault(-1, "玩家%1\$s", uid.takeLast(4))

@@ -12,6 +12,8 @@
 // Compose UI 测试依赖），照本目录先例 DeckDetailTitleIndentTest 做**源码结构断言**：只读源码文本。
 package com.gigi.tcg.ui.navigation
 
+import com.gigi.tcg.sourceFile
+
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,7 +72,7 @@ class DetailTopBarBackButtonTest {
         val block = navCode().blockAfter("navigationIcon = {", NAV_ICON_LINES)
         assertTrue("仍是 IconButton + navigateUp", block.contains("IconButton(onClick = { navController.navigateUp() })"))
         assertTrue("图标未换", block.contains("Icons.AutoMirrored.Outlined.ArrowBack"))
-        assertTrue("无障碍文案仍用 R.string.action_back", block.contains("stringResource(R.string.action_back)"))
+        assertTrue("无障碍文案仍用 Res.string.action_back", block.contains("stringResource(Res.string.action_back)"))
         assertEquals("箭头只有一个，别叠成双返回", 1, block.lines().count { it.trim().startsWith("IconButton(") })
     }
 
@@ -82,8 +84,8 @@ class DetailTopBarBackButtonTest {
         val whenBlock = code.blockAfter("val subpageTitleRes = when {")
         assertTrue(
             "详情页主标题走固定「卡组详情」（V39-G2 用户要求：主标题不再显示牌组名）",
-            whenBlock.contains("isDeckDetailPage -> R.string.my_deck_detail_title") ||
-                whenBlock.contains("ROUTE_MY_DECK_DETAIL -> R.string.my_deck_detail_title"),
+            whenBlock.contains("isDeckDetailPage -> Res.string.my_deck_detail_title") ||
+                whenBlock.contains("ROUTE_MY_DECK_DETAIL -> Res.string.my_deck_detail_title"),
         )
         assertFalse(
             "顶栏标题取值链不再消费牌组名（牌组名只留在页内小标题）",
@@ -112,7 +114,7 @@ class DetailTopBarBackButtonTest {
         val rhs = line!!.substringAfter("=").trim()
         assertEquals("页内内距常量仍是 16dp（顶栏补箭头后下方小标题不许跟着右移）", 16f, rhs.substringBefore(".dp").trim().toFloatOrNull() ?: -1f, 0.001f)
 
-        val decks = File(SRC_ROOT + "ui/screens/my/MyDecksPage.kt").readText()
+        val decks = sourceFile(SRC_ROOT + "ui/screens/my/MyDecksPage.kt").readText()
         assertTrue("页内动作行仍自己 pad start（与顶栏箭头无关，未被动过）", decks.contains(".padding(start = MyRowHorizontalPadding)"))
     }
 
@@ -136,7 +138,7 @@ class DetailTopBarBackButtonTest {
     ).firstOrNull { File(it).exists() } ?: "src/main/java/com/gigi/tcg/$rel"
 
     private fun fileCode(path: String): String {
-        val file = File(path)
+        val file = sourceFile(path)
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         return file.readText().lines()
             .filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") || it.trim().startsWith("/*") }

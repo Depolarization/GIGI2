@@ -1,5 +1,7 @@
 package com.gigi.tcg.ui.theme
 
+import com.gigi.tcg.sourceFile
+
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import java.io.File
@@ -317,7 +319,7 @@ class ThemeContrastTest {
      */
     @Test
     fun sourceGate_loginScreen_snackbarHostUsesExplicitColors() {
-        val loginFile = File("src/main/java/com/gigi/tcg/ui/login/LoginScreen.kt")
+        val loginFile = sourceFile("src/main/java/com/gigi/tcg/ui/login/LoginScreen.kt")
         assertTrue(
             "LoginScreen.kt 不存在: ${loginFile.absolutePath}（工程路径变化时更新此闸门）",
             loginFile.exists(),

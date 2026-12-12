@@ -4,19 +4,26 @@
 // 工程无 Robolectric，构造真实 Intent/Uri 在纯 JVM 走不通（android.jar 方法全部 not mocked），
 // 故这里两条腿：① 对可内联的 Intent.FLAG_* 常量做真断言（GALLERY_VIEW_INTENT_FLAGS 是编译期内联值）；
 // ② 对源码文本做断言，锁死「startActivity 必须被 runCatching 兜住」的形态，防止回退成窄 try/catch。
+//
+// P1-4c：`GigiToast`（含 `ToastHost`）已下沉 :shared，Android 专属的 `openInGallery` +
+// `GALLERY_VIEW_INTENT_FLAGS` 拆到 app 的 ui/components/OpenInGallery.kt ⇒ 闸门改为分别读两个文件。
 package com.gigi.tcg.ui.components
 
 import android.content.Intent
-import java.io.File
+import com.gigi.tcg.sourceText
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenInGalleryTest {
 
-    private val src: String by lazy {
-        val file = File("src/main/java/com/gigi/tcg/ui/components/GigiToast.kt")
-        assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
-        file.readText()
+    /** 平台无关的 Toast 壳（:shared） */
+    private val toastSrc: String by lazy {
+        sourceText("src/main/java/com/gigi/tcg/ui/components/GigiToast.kt")
+    }
+
+    /** Android 特有的「查看相册」实现（:app） */
+    private val gallerySrc: String by lazy {
+        sourceText("src/main/java/com/gigi/tcg/ui/components/OpenInGallery.kt")
     }
 
     @Test
@@ -34,7 +41,7 @@ class OpenInGalleryTest {
 
     @Test
     fun `openInGallery builds intent from the flag constant and wraps startActivity in runCatching`() {
-        val body = src.substringAfter("fun openInGallery(")
+        val body = gallerySrc.substringAfter("fun openInGallery(")
         assertTrue("intent 应经 addFlags(GALLERY_VIEW_INTENT_FLAGS) 挂上新任务标志", body.contains("addFlags(GALLERY_VIEW_INTENT_FLAGS)"))
         assertTrue("startActivity 必须被 runCatching 兜住（AndroidRuntimeException/SecurityException 都要吞）", body.contains("runCatching { context.startActivity(intent) }"))
         assertTrue("不得回退成只抓 ActivityNotFoundException 的窄 catch", !body.contains("catch (e: ActivityNotFoundException)"))
@@ -42,7 +49,7 @@ class OpenInGalleryTest {
 
     @Test
     fun `toastHost guards action callback`() {
-        val host = src.substringAfter("fun ToastHost(").substringBefore("SnackbarHost(")
+        val host = toastSrc.substringAfter("fun ToastHost(").substringBefore("SnackbarHost(")
         assertTrue("onAction 调用必须包在 runCatching 里（action 抛错不得杀死 Snackbar 消费协程）", host.contains("runCatching { current.onAction?.invoke() }"))
     }
 }

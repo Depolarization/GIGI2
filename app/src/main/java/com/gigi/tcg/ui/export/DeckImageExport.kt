@@ -11,8 +11,10 @@
 
 package com.gigi.tcg.ui.export
 
-import androidx.annotation.StringRes
 import com.gigi.tcg.R
+
+import org.jetbrains.compose.resources.stringResource
+import androidx.annotation.StringRes
 import com.gigi.tcg.data.model.GcgDeck
 import com.gigi.tcg.data.model.GcgDeckCard
 import com.gigi.tcg.i18n.LocaleStrings

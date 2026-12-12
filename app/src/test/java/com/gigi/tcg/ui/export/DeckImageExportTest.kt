@@ -5,6 +5,10 @@
 // 假 measurer 与 TableLayoutTest 同一口径：CJK=1.0×字号、拉丁≈0.55×字号（真机字宽只小不大 ⇒ 保守上界）。
 package com.gigi.tcg.ui.export
 
+import com.gigi.tcg.sourceText
+
+import com.gigi.tcg.sourceFile
+
 import com.gigi.tcg.R
 import com.gigi.tcg.data.model.GcgDeck
 import com.gigi.tcg.data.model.GcgDeckCard
@@ -285,7 +289,7 @@ class DeckImageExportTest {
 
     @Test
     fun pureLayer_mustNotReferenceAndroidGraphics() {
-        val src = File("src/main/java/com/gigi/tcg/ui/export/DeckImageExport.kt")
+        val src = sourceFile("src/main/java/com/gigi/tcg/ui/export/DeckImageExport.kt")
         assertTrue("源码文件不存在: ${src.absolutePath}", src.exists())
         src.readText().lines().forEach { line ->
             assertFalse("纯逻辑层不得引用 android.graphics（约定见 CardStatsExport.kt:2）：$line", line.startsWith("import android.graphics"))
@@ -294,7 +298,7 @@ class DeckImageExportTest {
 
     @Test
     fun deckDetailPage_noLongerDrawsItsOwnTitleRow() {
-        val src = File("src/main/java/com/gigi/tcg/ui/screens/my/MyDecksPage.kt").readText()
+        val src = sourceText("src/main/java/com/gigi/tcg/ui/screens/my/MyDecksPage.kt")
         val code = src.lines().filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") }.joinToString("\n")
         assertFalse("双标题栏回归：页内不得再画返回箭头", code.contains("ArrowBack"))
         assertFalse("双标题栏回归：详情不再是页内状态（应已升为独立路由）", code.contains("selectedDeck"))
@@ -340,7 +344,7 @@ class DeckImageExportTest {
     fun renderer_topBannerRemoved_mihoyoLogoAndZhiShengTextGone() {
         // 🔴 用户原话「无需米游社logo和其下方的七圣召唤文本（移除顶部banner）」——本条是最高优先闸门。
         // 只看代码行：注释里允许出现「七圣召唤」等字样（KDoc 要写清删了什么）。
-        val code = File("src/main/java/com/gigi/tcg/ui/export/DeckImageRenderer.kt").readText()
+        val code = sourceText("src/main/java/com/gigi/tcg/ui/export/DeckImageRenderer.kt")
             .lines().filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") }.joinToString("\n")
         assertFalse("渲染层不得再引用米游社 logo 素材", code.contains("export_logo"))
         assertFalse("渲染层不得再画七圣召唤品牌文本", code.contains("七圣召唤"))
@@ -411,7 +415,7 @@ class DeckImageExportTest {
     @Test
     fun renderer_usesCardFrameAssetFromNodpi() {
         // 卡框素材必须落 drawable-nodpi（否则 Android 按 dpi 缩放会糊），且资源真实存在
-        val src = File("src/main/java/com/gigi/tcg/ui/export/DeckImageRenderer.kt").readText()
+        val src = sourceText("src/main/java/com/gigi/tcg/ui/export/DeckImageRenderer.kt")
         assertTrue("渲染层要叠官方卡框", src.contains("v38_card_frame"))
         assertTrue("素材必须放 nodpi 目录", File("src/main/res/drawable-nodpi/v38_card_frame.png").exists())
     }
@@ -457,7 +461,7 @@ class DeckImageExportTest {
     /** 绘制层闸门：页脚必须消费 layout 的两个新字段，且不得再用 body padding 画 UID 行左缘 */
     @Test
     fun renderer_footerDrawsOnGridLayoutLanes() {
-        val code = File("src/main/java/com/gigi/tcg/ui/export/DeckImageRenderer.kt").readText()
+        val code = sourceText("src/main/java/com/gigi/tcg/ui/export/DeckImageRenderer.kt")
             .lines().filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") }.joinToString("\n")
         assertTrue("UID 行左缘要走 layout.footerLeftPx", code.contains("layout.footerLeftPx"))
         assertTrue("卡组名右缘要走 layout.footerRightPx", code.contains("layout.footerRightPx"))
@@ -507,7 +511,7 @@ class DeckImageExportTest {
     /** 绘制层闸门：页脚必须逐行取墨迹包围盒并走两个纯函数，右列不得再用 Align.RIGHT */
     @Test
     fun renderer_footerAlignsInkEdgesNotOrigins() {
-        val code = File("src/main/java/com/gigi/tcg/ui/export/DeckImageRenderer.kt").readText()
+        val code = sourceText("src/main/java/com/gigi/tcg/ui/export/DeckImageRenderer.kt")
             .lines().filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") }.joinToString("\n")
         assertTrue("左列要走墨迹 origin 纯函数", code.contains("footerTextOriginX(layout.footerLeftPx"))
         assertTrue("右列要走墨迹 origin 纯函数", code.contains("footerTextOriginXRight(layout.footerRightPx"))
@@ -551,7 +555,7 @@ class DeckImageExportTest {
     @Test
     fun buildSpec_hasNoRoleLabelOverrideChannel() {
         // F12：顶部文案不允许被调用方覆盖；参数一旦回来，这条闸门会先红
-        val source = File("src/main/java/com/gigi/tcg/ui/export/DeckImageExport.kt").readText()
+        val source = sourceText("src/main/java/com/gigi/tcg/ui/export/DeckImageExport.kt")
             .lines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
         assertFalse(
             "buildDeckImageSpec 不得再接受 roleLabel 入参",
@@ -559,7 +563,7 @@ class DeckImageExportTest {
         )
         assertFalse(
             "组牌器导出不得再传 roleLabel",
-            File("src/main/java/com/gigi/tcg/ui/screens/deckbuilder/DeckExport.kt").readText().contains("roleLabel ="),
+            sourceText("src/main/java/com/gigi/tcg/ui/screens/deckbuilder/DeckExport.kt").contains("roleLabel ="),
         )
     }
 }

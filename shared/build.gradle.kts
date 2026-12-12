@@ -76,6 +76,8 @@ kotlin {
             // 同版本轴 2.9.0，与 :app 经 compose-bom 解析到的 lifecycle 完全一致。
             implementation("androidx.lifecycle:lifecycle-viewmodel:2.9.0")
             implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
+            // P1-4c：GigiNavHost 下沉后，导航 API（androidx.navigation.*）在 jvmSharedMain 只用符号，
+            // 具体实现按平台给：Android 走 androidx AAR（androidMain），桌面走 JetBrains fork（desktopMain）。
         }
         jvmSharedTest.dependencies {
             implementation(kotlin("test"))
@@ -95,11 +97,19 @@ kotlin {
             // 桌面真实现只存在于 JetBrains fork（与 CMP 1.8.2 同版本轴 2.8.4）。
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
+            // P1-4c：CMP 导航。2.9.0 的 POM 依赖 org.jetbrains.compose.runtime:runtime:1.8.2
+            // （与本工程 CMP 1.8.2 精确对齐）；2.9.1/2.9.2 已抬到 1.9.x 且要 kotlin-stdlib 2.2.20 ⇒ 不动。
+            // 包名仍是 androidx.navigation.*（JB fork 保持 androidx 包名）⇒ 迁移后的 import 与 Android 侧同形。
+            implementation("org.jetbrains.androidx.navigation:navigation-compose:2.9.0")
         }
         // P1-4a：AppImage 迁入 commonMain 后取图走 PlatformRemoteImage，Android 侧实现用 Coil 2
         // （与 :app 同一套栈、同一版本 2.7.0，不新增版本轴；桌面侧才是 coil3）。
         androidMain.dependencies {
             implementation("io.coil-kt:coil-compose:2.7.0")
+            // P1-4c：Android 侧导航实现（版本与 :app 逐字一致 2.9.8，由 compose-bom 添的同一轴解析）。
+            implementation("androidx.navigation:navigation-compose:2.9.8")
+            // P1-4c：平台侧 BackHandler / 运行时权限 launcher（AndroidGigiPlatform、MainActivity）。
+            implementation("androidx.activity:activity-compose:1.8.2")
         }
     }
 }

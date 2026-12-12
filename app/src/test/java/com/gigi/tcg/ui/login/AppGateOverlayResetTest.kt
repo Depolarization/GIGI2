@@ -6,6 +6,8 @@
 // 本测试对真实源码做文本断言，防止后人删掉该 DisposableEffect 复发缺陷。
 package com.gigi.tcg.ui.login
 
+import com.gigi.tcg.sourceFile
+
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,7 +15,7 @@ import org.junit.Test
 class AppGateOverlayResetTest {
 
     private val src: String by lazy {
-        val file = File("src/main/java/com/gigi/tcg/ui/login/AppGate.kt")
+        val file = sourceFile("src/main/java/com/gigi/tcg/ui/login/AppGate.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         file.readText()
     }

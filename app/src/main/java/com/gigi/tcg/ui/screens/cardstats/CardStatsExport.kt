@@ -6,8 +6,10 @@
 
 package com.gigi.tcg.ui.screens.cardstats
 
-import androidx.annotation.StringRes
 import com.gigi.tcg.R
+
+import org.jetbrains.compose.resources.stringResource
+import androidx.annotation.StringRes
 import com.gigi.tcg.domain.CARD_TYPE_ASSIST
 import com.gigi.tcg.domain.CARD_TYPE_EVENT
 import com.gigi.tcg.domain.CARD_TYPE_MODIFY

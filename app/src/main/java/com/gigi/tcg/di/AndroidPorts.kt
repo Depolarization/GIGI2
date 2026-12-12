@@ -61,9 +61,7 @@ class AndroidImageSaverPort(context: Context) : ImageSaverPort {
         mimeType: String,
         subDir: String?,
         accountUid: String?,
-    ) {
-        saver.save(url, name, extension, mimeType, subDir, accountUid)
-    }
+    ): String? = saver.save(url, name, extension, mimeType, subDir, accountUid)?.toString()
 }
 
 /**
@@ -125,3 +123,15 @@ class AndroidBugReportPort(
 fun announcementReadStore(context: Context): AnnouncementReadStore = AnnouncementStore(context)
 
 
+
+/** 纯界面偏好：沿用迁移前的同一份 SharedPreferences（"deckbuilder_ui"），键值语义不变 */
+class AndroidUiPrefsPort(context: Context) : UiPrefsPort {
+
+    private val prefs = context.getSharedPreferences("deckbuilder_ui", Context.MODE_PRIVATE)
+
+    override fun get(key: String): String? = prefs.getString(key, null)
+
+    override fun put(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+    }
+}

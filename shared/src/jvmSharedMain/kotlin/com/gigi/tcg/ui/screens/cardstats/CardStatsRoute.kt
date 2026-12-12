@@ -280,8 +280,8 @@ fun CardStatsRoute(
     onShowExportResult: StatsExportFeedback = { _, _ -> },
     /** 点列表行 / 玩家信息里的角色 → 打开卡牌详情（按 contentId 导航） */
     onOpenCard: (Long) -> Unit = {},
-    /** 导出器插槽：Android 宿主传 rememberAndroidStatsExporter；不传则按钮禁用（桌面端） */
-    exporter: StatsExporterSlot = DisabledStatsExporter,
+    /** 导出器插槽：默认取宿主注入的 [LocalStatsExporter]（Android = rememberAndroidStatsExporter；桌面 = P2 提示版） */
+    exporter: StatsExporterSlot = LocalStatsExporter.current,
     modifier: ComposeModifier = ComposeModifier,
 ) {
     val viewModel: CardStatsViewModel = viewModel(key = "cardStats", factory = CardStatsViewModel.factory(container))

@@ -44,6 +44,8 @@ import com.gigi.tcg.di.DeckDraftPort
 import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.di.GigiRepositoryPort
 import com.gigi.tcg.di.ImageSaverPort
+import com.gigi.tcg.di.UiPrefsPort
+import com.gigi.tcg.di.UpdateDownloaderPort
 import com.gigi.tcg.di.QrAlbumPort
 import com.gigi.tcg.di.UpdateCheckPort
 import com.gigi.tcg.domain.CardDetailCache
@@ -67,6 +69,9 @@ class DesktopGigiContainer(private val desktop: DesktopAppContainer) : GigiConta
     override val cardDetailCache: CardDetailCache = CardDetailCache()
 
     override val appVersionName: String = "desktop-preview"
+
+    /** P1-4c：桌面端还没有自己的版本号注入链，先给 0（关于页只展示、不参与判定） */
+    override val appVersionCode: Int = 0
 
     // ===== 榜单取数：唯一真正被本棒 UI 触达的端口 =====
 
@@ -185,7 +190,21 @@ class DesktopGigiContainer(private val desktop: DesktopAppContainer) : GigiConta
             mimeType: String,
             subDir: String?,
             accountUid: String?,
-        ) = notWired()
+        ): String? = notWired()
+    }
+
+    /** P2 待接：桌面还没有「落盘到用户图片目录」的实现，关于页的更新下载也还没接 */
+    override val updateDownloader: UpdateDownloaderPort? = null
+
+    /** P2 待接：桌面偏好只存进程内存（重启不保留），等有配置文件落点再接 */
+    override val uiPrefs: UiPrefsPort = object : UiPrefsPort {
+        private val map = mutableMapOf<String, String>()
+
+        override fun get(key: String): String? = map[key]
+
+        override fun put(key: String, value: String) {
+            map[key] = value
+        }
     }
 
     override val qrAlbum: QrAlbumPort = object : QrAlbumPort {

@@ -2,6 +2,9 @@
 
 package com.gigi.tcg.di
 
+import com.gigi.tcg.di.AndroidUiPrefsPort
+import com.gigi.tcg.di.UiPrefsPort
+
 import android.content.Context
 import androidx.annotation.VisibleForTesting
 import com.gigi.tcg.BuildConfig
@@ -18,6 +21,7 @@ import com.gigi.tcg.data.cache.WikiDiskCache
 import com.gigi.tcg.data.github.BugReporter
 import com.gigi.tcg.data.github.GitHubApi
 import com.gigi.tcg.data.github.UpdateChecker
+import com.gigi.tcg.data.github.UpdateDownloader
 import com.gigi.tcg.data.repo.CardsquareRepository
 import com.gigi.tcg.data.repo.GigiApiTransport
 import com.gigi.tcg.data.repo.GigiRepository
@@ -102,6 +106,9 @@ class AppContainer(private val appContext: Context) : GigiContainer {
      * key = "<lang>:<entryId>"（见 CardDetailViewModel），LRU 容量 200。
      */
     override val cardDetailCache: CardDetailCache by lazy { CardDetailCache() }
+
+    /** P1-4c：组牌器纯界面偏好（键名 "deckbuilder_ui"，与迁移前同一份 SharedPreferences） */
+    override val uiPrefs: UiPrefsPort by lazy { AndroidUiPrefsPort(appContext) }
 
     /** 全局共享 OkHttpClient：MihoyoClient 与 AuthManager 复用同一实例 */
     private val okHttp: OkHttpClient by lazy {
@@ -319,6 +326,23 @@ class AppContainer(private val appContext: Context) : GigiContainer {
 
     /** 关于页公告的版本过滤口径 = 安装包的版本名（与 UpdateChecker 同一来源） */
     override val appVersionName: String = BuildConfig.VERSION_NAME
+
+    override val appVersionCode: Int = BuildConfig.VERSION_CODE
+
+    /**
+     * P1-4c：关于页「去下载」的系统下载器通道。只做纯转发——
+     * isDirectApk 是纯字符串判据，enqueue 的 DownloadManager/通知装配全留在 [UpdateDownloader]。
+     */
+    override val updateDownloader: UpdateDownloaderPort = object : UpdateDownloaderPort {
+
+        override fun isDirectApk(url: String): Boolean = UpdateDownloader.isDirectApk(url)
+
+        override fun enqueue(
+            candidates: List<String>,
+            versionName: String?,
+            expectedSha256: String?,
+        ): Boolean = UpdateDownloader.enqueue(appContext, candidates, versionName, expectedSha256) != null
+    }
 }
 
 /** 续命端口真身：激活账户不出索引/无激活态时不动网络，直接 false；

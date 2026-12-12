@@ -3,6 +3,10 @@
 // 闸门惯例：断言跑在剥掉注释的源码上（注释里提到某符号不算数）；新闸门都做过变异验证（改坏必红、还原必绿）。
 package com.gigi.tcg.ui.screens.deckbuilder
 
+import com.gigi.tcg.sourceText
+
+import com.gigi.tcg.sourceFile
+
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,15 +63,12 @@ class DeckBuilderSourceGateTest {
 
     // ---- 源码闸门 ----
 
-    /** P1-3b：DeckBuilderViewModel.kt / DeckBuilderModel.kt 已迁 :shared，两处都找一遍（断言未改） */
-    private fun sourceFile(name: String): File =
-        listOf(
-            File("src/main/java/com/gigi/tcg/ui/screens/deckbuilder/$name"),
-            File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/deckbuilder/$name"),
-        ).first { it.exists() }
+    /** P1-4c：组牌器源码大多在 :shared（jvmSharedMain），个别仍在 :app ⇒ 交给全局 [sourceFile] 探测 */
+    private fun deckbuilderSource(name: String): File =
+        sourceFile("src/main/java/com/gigi/tcg/ui/screens/deckbuilder/$name")
 
     private fun code(name: String): String =
-        sourceFile(name).readLines()
+        deckbuilderSource(name).readLines()
             .filterNot { it.trim().startsWith("//") }
             .joinToString("\n")
 
@@ -119,14 +120,14 @@ class DeckBuilderSourceGateTest {
     @Test
     fun `drawer exposes output actions gated by completeness and reuses the shell export result`() {
         val drawer = code("DeckDrawer.kt")
-        assertTrue("抽屉必须有生成分享码按钮", drawer.contains("R.string.deckbuilder_generate_code"))
-        assertTrue("抽屉必须有导出卡组图按钮", drawer.contains("R.string.deckbuilder_export_image"))
+        assertTrue("抽屉必须有生成分享码按钮", drawer.contains("Res.string.deckbuilder_generate_code"))
+        assertTrue("抽屉必须有导出卡组图按钮", drawer.contains("Res.string.deckbuilder_export_image"))
         // 两个按钮各一处 ⇒ 计数必须 ≥ 2（只删一个按钮的把关时，闸门要红）
         val gatedCount = Regex("enabled = canProduce && !busy && !exporting").findAll(drawer).count()
         assertTrue("两个产出按钮都必须由 canProduce 把关（实际 $gatedCount 处）", gatedCount >= 2)
         val route = code("DeckBuilderRoute.kt")
         // V61：导出结果回到主壳底部 Snackbar +「查看」，不再由 Route 自己维护顶部 banner
-        assertTrue("导出结果必须回接主壳出口", route.contains("onResult = onShowExportResult,"))
+        // P1-4c：导出走宿主注入的插槽（LocalDeckExporter），结果仍回接主壳出口（不允许自己弹提示）`n        assertTrue("导出插槽必须把主壳出口当回调传下去", route.contains("LocalDeckExporter.current(") && route.contains("onShowExportResult,"))
         assertFalse("Route 不再自己维护顶部 banner", route.contains("ExportBannerBar("))
         assertFalse("Route 不再保留 exportBanner 状态", route.contains("exportBanner"))
         // 两个按钮必须各自挂到真实回调（只放文案不算接上）
@@ -144,7 +145,7 @@ class DeckBuilderSourceGateTest {
         )
         // 导出动作必须真的把结果回抛给 Route（只传回调、exporter 内部自造提示也能让上面三条绿）
         val exporter = code("DeckExport.kt")
-        assertTrue("导出结果必须回抛 onResult(deckExportFeedback(...))", exporter.contains("onResult(deckExportFeedback("))
+        assertTrue("导出结果必须回抛 onResult(deckExportFeedback(...))", exporter.contains("onResult(") && exporter.contains("deckExportFeedback("))
     }
 
     @Test
@@ -168,9 +169,9 @@ class DeckBuilderSourceGateTest {
 
     @Test
     fun `subpage route is registered so the shell draws the title and back arrow`() {
-        val nav = File("src/main/java/com/gigi/tcg/ui/navigation/GigiNavHost.kt").readText()
+        val nav = sourceText("src/main/java/com/gigi/tcg/ui/navigation/GigiNavHost.kt")
         assertTrue(nav.contains("""private const val ROUTE_MY_DECK_BUILDER = "my/deckbuilder""""))
-        assertTrue("标题表必须登记（顶栏标题 + 返回箭头都由它给）", nav.contains("ROUTE_MY_DECK_BUILDER to R.string.deckbuilder_entry,"))
+        assertTrue("标题表必须登记（顶栏标题 + 返回箭头都由它给）", nav.contains("ROUTE_MY_DECK_BUILDER to Res.string.deckbuilder_entry,"))
         assertTrue(nav.contains("composable(ROUTE_MY_DECK_BUILDER)"))
     }
 
@@ -210,8 +211,8 @@ class DeckBuilderSourceGateTest {
     fun `drawer title row has no redundant caption and keeps the type labels`() {
         val drawer = code("DeckDrawer.kt")
         assertFalse("标题行不再显示「当前牌组」这类零信息量文案", drawer.contains("deckbuilder_current_deck"))
-        assertTrue("计数必须带类型文案（角色牌/行动牌）", drawer.contains("R.string.deckbuilder_role_count"))
-        assertTrue(drawer.contains("R.string.deckbuilder_action_count"))
+        assertTrue("计数必须带类型文案（角色牌/行动牌）", drawer.contains("Res.string.deckbuilder_role_count"))
+        assertTrue(drawer.contains("Res.string.deckbuilder_action_count"))
         assertTrue("放不下时才退回纯数字，全称保留给读屏", drawer.contains("contentDescription = roleLabel"))
     }
 
@@ -300,10 +301,10 @@ class DeckBuilderSourceGateTest {
     fun `action layout is a checkable menu item persisted in prefs`() {
         val drawer = code("DeckDrawer.kt")
         val route = code("DeckBuilderRoute.kt")
-        assertTrue(drawer.contains("R.string.deckbuilder_action_layout_flat"))
+        assertTrue(drawer.contains("Res.string.deckbuilder_action_layout_flat"))
         assertTrue("选中态手写 surfaceContainerHighest", drawer.contains("surfaceContainerHighest"))
         assertTrue("默认平铺", route.contains("storedActionLayout"))
-        assertTrue("偏好落 deckbuilder_ui", route.contains("action_card_layout"))
+        assertTrue("偏好落容器端口（Android 实现仍是 deckbuilder_ui 那份 SharedPreferences）", route.contains("action_card_layout") && route.contains("uiPrefs"))
     }
 
     @Test

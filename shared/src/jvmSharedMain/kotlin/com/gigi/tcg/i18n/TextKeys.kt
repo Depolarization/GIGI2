@@ -1,6 +1,6 @@
 // P1-3：ViewModel 层（非 Compose 作用域）的**文案键**。
 //
-// 为什么需要它：VM 原来直接引用 `com.gigi.tcg.R.string.*`（Android 资源 id），搬进 :shared 后
+// 为什么需要它：VM 原来直接引用 Android 的 R 资源 id，搬进 :shared 后
 // R 不存在。这里用一组**负数合成 id** 走既有的 `LocaleStrings` Int 通道（接口一字未改）：
 // - Android 侧：`LocaleStrings.attach` 的解析器先查 [com.gigi.tcg.i18n.TextKeyResolver] 的映射表
 //   （负 id → R.string），命中即返回真资源 ⇒ 三语文案完全保持原样；
@@ -52,6 +52,16 @@ object TextKeys {
     const val EXPORT_DIR_QR = -1401
     const val EXPORT_DIR_SKILL_ICON = -1402
 
+    // ===== P1-4c：服务器显示名（登录页角色副标题等非 Compose 上下文） =====
+    const val SERVER_CN_GF01 = -1403
+    const val SERVER_CN_QD01 = -1404
+
+    // ===== P1-4c：组牌器分享码导入的失败原因（对话框内的内联错误，非 Compose 上下文） =====
+    const val DECK_IMPORT_TOO_MANY_ROLES = -1501
+    const val DECK_IMPORT_TOO_MANY_ACTIONS = -1502
+    const val DECK_IMPORT_TOO_MANY_COPIES = -1503
+    const val DECK_IMPORT_NOT_RECOGNIZED = -1504
+
     /**
      * 简中原文（与 app `values/strings.xml` 逐字一致）。
      * 平台解析器缺席或未映射时由 [LocaleStrings.getOrDefault] 回落，保证桌面侧不出现空串/哨兵。
@@ -84,6 +94,12 @@ object TextKeys {
         COMMON_UNKNOWN to "未知",
         EXPORT_DIR_QR to "二维码",
         EXPORT_DIR_SKILL_ICON to "技能图标",
+        SERVER_CN_GF01 to "天空岛",
+        SERVER_CN_QD01 to "世界树",
+        DECK_IMPORT_TOO_MANY_ROLES to "角色超过 3 名",
+        DECK_IMPORT_TOO_MANY_ACTIONS to "行动牌超过 30 张",
+        DECK_IMPORT_TOO_MANY_COPIES to "有牌超过单牌上限",
+        DECK_IMPORT_NOT_RECOGNIZED to "无法识别该分享码，请检查后重试",
     )
 
     /** 取文案：平台解析器优先，取不到回落简中原文（键漏登记时返回空串并保持不崩） */

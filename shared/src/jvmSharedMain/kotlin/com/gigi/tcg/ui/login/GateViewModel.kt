@@ -1,6 +1,6 @@
 // P1-3：从 app 的 `ui/login/AppGate.kt` 拆出的**平台无关**部分：登录态门控状态机 + 三个纯函数。
 // 组合层（LocalLogout / LocalAccountActions / AppGate 可组合函数）仍留在 app —— 那部分要
-// LocalContext / CompositionLocal，属 UI，不在本棒迁移范围。
+// Android 的 Context / CompositionLocal，属 UI，不在本棒迁移范围。
 //
 // 依赖全部换成 [GigiContainer]：账户/会话走 StateFlow，凭据走 CredentialVault，
 // 日志走 GigiLog（原来是 android.util.Log）。

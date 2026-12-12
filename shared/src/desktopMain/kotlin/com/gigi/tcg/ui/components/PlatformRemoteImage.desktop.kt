@@ -1,5 +1,5 @@
 // 桌面侧取图：Coil 3（shared desktopMain 已引 coil3 coil-compose 3.2.0 + coil-network-okhttp，
-// 与 P0 桌面壳同一套栈；ImageLoader 的单例工厂由 P0App 的 setSingletonImageLoaderFactory 装好）。
+// 与 P0 桌面壳同一套栈；ImageLoader 的单例工厂由壳根 DesktopAppRoot 的 setSingletonImageLoaderFactory 装好）。
 // coil3 的 AsyncImage 本身就无条件绘制、State 由内部 LaunchedEffect 推进，等价于 Android 侧那条
 // 「先绘制再叠占位」的约束，故这里直接用它 + onState 上报相位。
 package com.gigi.tcg.ui.components

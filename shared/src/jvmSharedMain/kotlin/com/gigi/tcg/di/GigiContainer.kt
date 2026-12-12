@@ -81,6 +81,18 @@ interface GigiContainer {
     /** 应用版本名（关于页公告过滤用；Android 取 BuildConfig.VERSION_NAME） */
     val appVersionName: String
 
+    /** 应用版本号（关于页「版本」行展示 name (code)） */
+    val appVersionCode: Int
+
+    /**
+     * 系统下载器通道（关于页「去下载」）。P1-4c：null = 本平台没有系统下载器
+     * （桌面端），对话框据此直接回落「用浏览器打开」，不弹「已开始下载」的假成功。
+     */
+    val updateDownloader: UpdateDownloaderPort?
+
+    /** 纯界面偏好（组牌器行动牌布局等）；Android = SharedPreferences，桌面 = 进程内 */
+    val uiPrefs: UiPrefsPort
+
     // ===== 会话/账户内存态（只读投影） =====
 
     val sessionUid: StateFlow<String?>

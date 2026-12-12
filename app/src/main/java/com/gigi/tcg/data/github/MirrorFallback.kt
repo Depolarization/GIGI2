@@ -47,10 +47,8 @@ object GitHubMirror {
 /** 官方 GitHub API（实测国内直连 200，不加镜像） */
 const val GITHUB_API_BASE = "https://api.github.com"
 
-/** 仓库主页 / Releases 页：没有 release 资产直链时的兜底下载入口 */
-const val GITHUB_REPO_URL = "https://github.com/${GitHubMirror.REPO_OWNER}/${GitHubMirror.REPO_NAME}"
-const val GITHUB_RELEASES_URL = "$GITHUB_REPO_URL/releases"
-const val GITHUB_ISSUES_URL = "$GITHUB_REPO_URL/issues"
+// P1-4c：GITHUB_REPO_URL / GITHUB_RELEASES_URL / GITHUB_ISSUES_URL 已下沉 :shared
+// （shared .../data/github/UpdateLinks.kt），本文件只保留镜像 URL 拼装。
 
 /** 仓库内约定的静态数据文件（main 分支）：
  * - `update.json`：发 Release 时由 `.github/workflows/update-manifest.yml` 自动生成并提交；

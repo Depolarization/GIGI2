@@ -9,6 +9,8 @@
 // 常量值也从 MySubpages.kt 原文里抠数字来断，避免为了拿 Dp 而破铁律。
 package com.gigi.tcg.ui.screens.my
 
+import com.gigi.tcg.sourceFile
+
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,7 +61,7 @@ class DeckDetailTitleIndentTest {
 
     @Test
     fun `the two paddings stay split so the row fingerprint survives`() {
-        val code = File(MY_DECKS).readText()
+        val code = sourceFile(MY_DECKS).readText()
         val startIdx = code.indexOf(".padding(start = MyRowHorizontalPadding)")
         val legacyIdx = code.indexOf(".padding(top = 4.dp, end = 4.dp)")
         assertTrue("start 内距那行还在", startIdx >= 0)
@@ -94,7 +96,7 @@ class DeckDetailTitleIndentTest {
 
     @Test
     fun `start inset is added after fillMaxWidth so the row keeps its full width`() {
-        val code = File(MY_DECKS).readText()
+        val code = sourceFile(MY_DECKS).readText()
         val startIdx = code.indexOf(".padding(start = MyRowHorizontalPadding)")
         val fillIdx = code.lastIndexOf(".fillMaxWidth()", startIdx)
         assertTrue("Row 仍是 fillMaxWidth", fillIdx >= 0)

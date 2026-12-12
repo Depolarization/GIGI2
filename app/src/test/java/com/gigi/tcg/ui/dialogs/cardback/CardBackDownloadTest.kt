@@ -6,6 +6,8 @@
 
 package com.gigi.tcg.ui.dialogs.cardback
 
+import com.gigi.tcg.R
+
 import com.gigi.tcg.i18n.LocaleStrings
 import com.gigi.tcg.data.model.GcgCardBack
 import com.gigi.tcg.ui.dialogs.cardcover.EXPORT_DIR_ACTION
@@ -123,16 +125,16 @@ class CardBackDownloadTest {
 
     @Test
     fun `卡背目录与卡面同源挂在相册根下`() {
-        LocaleStrings.installResolverForTest { id -> if (id == EXPORT_DIR_CARDBACK) "卡背" else null }
+        LocaleStrings.installResolverForTest { id -> if (id == R.string.export_dir_cardback) "卡背" else null }
         try {
             assertEquals(
                 "Pictures/GIGI/卡背",
-                buildAlbumRelativePath("Pictures", "GIGI", exportDirName(EXPORT_DIR_CARDBACK)),
+                buildAlbumRelativePath("Pictures", "GIGI", exportDirName(R.string.export_dir_cardback)),
             )
             // 🔴 卡背不分 UID：uid 传 null 时逐级省略，不产生 "//" 或尾斜杠（与二维码同口径）
             assertEquals(
                 "Pictures/GIGI/卡背",
-                buildAlbumRelativePath("Pictures", "GIGI", exportDirName(EXPORT_DIR_CARDBACK), ""),
+                buildAlbumRelativePath("Pictures", "GIGI", exportDirName(R.string.export_dir_cardback), ""),
             )
         } finally {
             LocaleStrings.installResolverForTest(null)
@@ -146,7 +148,7 @@ class CardBackDownloadTest {
 
     @Test
     fun `卡背目录资源id与既有导出目录互不相同`() {
-        val ids = setOf(EXPORT_DIR_CHAR, EXPORT_DIR_ACTION, EXPORT_DIR_QR, EXPORT_DIR_CARDBACK)
+        val ids = setOf(EXPORT_DIR_CHAR, EXPORT_DIR_ACTION, EXPORT_DIR_QR, R.string.export_dir_cardback)
         assertEquals(4, ids.size)
     }
 }

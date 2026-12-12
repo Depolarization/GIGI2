@@ -5,36 +5,42 @@
 //   1) 优先交给**系统下载器**（不是一律丢浏览器）；
 //   2) 非直链 / 系统下载器不可用 ⇒ 必须回落浏览器，**绝不静默**；
 //   3) 提示文案三语齐全（缺语种 ⇒ 直接拿到未翻译的英文或空串）。
-
+//
+// P1-4c：关于对话框下沉 :shared，系统下载器/运行时权限改走容器与平台端口
+// （container.updateDownloader / LocalPlatform.rememberStoragePermissionRequest），口径不变：
+// 桌面 updateDownloader == null ⇒ 一律回落浏览器。
 package com.gigi.tcg.ui.dialogs.about
 
-import java.io.File
+import com.gigi.tcg.sourceText
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateDownloadFallbackTest {
 
     private val resRoot = "src/main/res/"
-    private val dialogSrc: String = File("src/main/java/com/gigi/tcg/ui/dialogs/about/AboutDialog.kt").readText()
+    private val dialogSrc: String = sourceText("src/main/java/com/gigi/tcg/ui/dialogs/about/AboutDialog.kt")
 
     @Test
     fun downloadUsesSystemDownloaderFirst() {
-        assertTrue("应优先交给系统下载器", dialogSrc.contains("UpdateDownloader.enqueue("))
-        assertTrue("只有文件直链才走下载器", dialogSrc.contains("UpdateDownloader.isDirectApk(target)"))
+        assertTrue("应优先交给系统下载器", dialogSrc.contains("downloader?.enqueue("))
+        assertTrue("只有文件直链才走下载器", dialogSrc.contains("downloader.isDirectApk(target)"))
     }
 
     @Test
     fun nonDirectOrUnavailableFallsBackToBrowser() {
-        assertTrue("非直链回落浏览器", dialogSrc.contains("!UpdateDownloader.isDirectApk(target) -> onOpenUrl(target)"))
-        assertTrue("入队失败也要回落浏览器", dialogSrc.contains("if (!startSystemDownload()) onOpenUrl(target)"))
+        assertTrue(
+            "非直链 / 无系统下载器回落浏览器",
+            dialogSrc.contains("downloader == null || !downloader.isDirectApk(target) -> onOpenUrl(target)"),
+        )
+        assertTrue("入队失败也要回落浏览器", dialogSrc.contains("if (!granted || !startSystemDownload()) onOpenUrl(target)"))
     }
 
     /** Q- 写公共 Download 目录要运行时权限；被拒也必须回落浏览器，不能卡死在"点了没反应" */
     @Test
     fun legacyStoragePermissionPathFallsBack() {
-        assertTrue(dialogSrc.contains("Manifest.permission.WRITE_EXTERNAL_STORAGE"))
-        assertTrue(dialogSrc.contains("requiresWriteExternalPermission()"))
-        assertTrue(dialogSrc.contains("hasWriteExternalPermission(context)"))
+        assertTrue("权限申请走平台口", dialogSrc.contains("rememberStoragePermissionRequest()"))
+        assertTrue(dialogSrc.contains("requestStorage { granted ->"))
+        assertTrue("不得在页面里直接碰 Manifest（Android 实现在 AndroidGigiPlatform）", !dialogSrc.contains("Manifest.permission"))
     }
 
     /**
@@ -44,7 +50,7 @@ class UpdateDownloadFallbackTest {
      */
     @Test
     fun mirroredDownloadRequiresHashVerification() {
-        val updater = File("src/main/java/com/gigi/tcg/data/github/UpdateDownloader.kt").readText()
+        val updater = sourceText("src/main/java/com/gigi/tcg/data/github/UpdateDownloader.kt")
         val code = updater.lineSequence().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
         listOf("gh-proxy", "ghfast", "ghproxy", "jsdelivr").forEach { host ->
             assertTrue("镜像域名应只存在于 UpdateUrlPolicy，下载器不应出现 $host", !code.contains(host))
@@ -56,7 +62,7 @@ class UpdateDownloadFallbackTest {
     @Test
     fun downloadStartedToastExistsInAllLocales() {
         listOf("values", "values-en", "values-zh-rTW").forEach { dir ->
-            val text = File("$resRoot/$dir/strings.xml").readText()
+            val text = sourceText("$resRoot/$dir/strings.xml")
             assertTrue("$dir 缺少 about_update_download_started", text.contains("name=\"about_update_download_started\""))
         }
     }

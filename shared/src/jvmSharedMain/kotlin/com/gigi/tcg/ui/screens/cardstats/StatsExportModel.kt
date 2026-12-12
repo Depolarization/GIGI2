@@ -6,6 +6,7 @@
 package com.gigi.tcg.ui.screens.cardstats
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.gigi.tcg.domain.GcgCard
 import com.gigi.tcg.domain.GcgSummary
 import com.gigi.tcg.shared.generated.Res
@@ -79,3 +80,9 @@ typealias StatsExporterSlot = @Composable (input: StatsExportInput, onResult: St
 val DisabledStatsExporter: StatsExporterSlot = { _, _ ->
     StatsExportAction(enabled = false, exporting = false, run = {})
 }
+
+/**
+ * P1-4c：宿主注入的统计页导出器（Android = app 的 rememberAndroidStatsExporter；桌面 = P2 提示版）。
+ * CardStatsRoute 的 exporter 参数默认取它 ⇒ 主壳 GigiNavHost 不必知道平台实现。
+ */
+val LocalStatsExporter = staticCompositionLocalOf<StatsExporterSlot> { DisabledStatsExporter }

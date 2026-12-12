@@ -7,11 +7,13 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.gigi.tcg.platform.installDesktopPlatform
-import com.gigi.tcg.ui.p0.P0App
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 
-// 🔴 P0-D：桌面壳装配 —— installDesktopPlatform() 必须在容器之前（DPAPI 文件路径来自 Platform.env.dataDir）。
+// P1-4c：桌面入口只负责窗口装配；壳根（AppGate + GigiNavHost + DesktopGigiContainer）
+// 在 :shared 的 desktopMain（com.gigi.tcg.desktop.DesktopAppRoot）——与 Android 同一份页面。
+//
+// 🔴 P0-D：installDesktopPlatform() 必须在容器之前（DPAPI 文件路径来自 Platform.env.dataDir）。
 // 🔴 CMP 1.8.2 的单位语义（Arco 反编译 Windows_desktopKt.setSizeImpl 实证）：WindowState 的 dp 值被
 //    roundToInt() 后**直接当 AWT 单位**喂 setSize，「dp」与 AWT 单位 1:1、与密度无关。
 //    ⇒ 裁剪 = state 尺寸 ≤ 工作区单位数；maximumWindowBounds 与 frame 同一坐标空间可直接比较。
@@ -42,8 +44,7 @@ fun main(args: Array<String>) {
         ) {
             // 桌面 WindowState 无 min/max ⇒ 最小尺寸落到 AWT 窗口（CMP 1.8.2 语义：裸 dp 整数值直接当 AWT 单位）。
             window.minimumSize = Dimension(960, 640)
-            val container = remember { DesktopAppContainer() }
-            P0App(container)
+            DesktopAppRoot(remember { DesktopAppContainer() })
         }
     }
 }

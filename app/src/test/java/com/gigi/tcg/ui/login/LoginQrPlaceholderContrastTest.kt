@@ -19,6 +19,8 @@
 
 package com.gigi.tcg.ui.login
 
+import com.gigi.tcg.sourceFile
+
 import com.gigi.tcg.ui.theme.ContrastUtils
 import com.gigi.tcg.ui.theme.DarkColors
 import com.gigi.tcg.ui.theme.LightColors
@@ -40,7 +42,7 @@ class LoginQrPlaceholderContrastTest {
     }
 
     private fun readSource(): String {
-        val file = File("src/main/java/com/gigi/tcg/ui/login/LoginScreen.kt")
+        val file = sourceFile("src/main/java/com/gigi/tcg/ui/login/LoginScreen.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         return Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
             .replace(file.readText(), "")

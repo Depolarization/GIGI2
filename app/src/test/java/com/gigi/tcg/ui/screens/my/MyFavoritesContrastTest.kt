@@ -15,6 +15,8 @@
 
 package com.gigi.tcg.ui.screens.my
 
+import com.gigi.tcg.sourceFile
+
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import com.gigi.tcg.ui.theme.ContrastUtils
@@ -49,7 +51,7 @@ class MyFavoritesContrastTest {
 
     /** main 源码，剥块注释 + `//` 单行注释（口径注释里要引用被禁的旧写法，不剥会误报） */
     private fun readSource(): String {
-        val file = File("src/main/java/com/gigi/tcg/ui/screens/my/MyFavoritesPage.kt")
+        val file = sourceFile("src/main/java/com/gigi/tcg/ui/screens/my/MyFavoritesPage.kt")
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         return Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
             .replace(file.readText(), "")

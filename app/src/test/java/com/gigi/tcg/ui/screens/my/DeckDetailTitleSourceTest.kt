@@ -5,6 +5,8 @@
 //   照本目录先例 DeckDetailTitleIndentTest 做**源码结构断言**：只读源码文本 + 解析 strings.xml。
 package com.gigi.tcg.ui.screens.my
 
+import com.gigi.tcg.sourceFile
+
 import java.io.File
 import org.junit.Assert.assertEquals
 import java.io.FileNotFoundException
@@ -63,10 +65,10 @@ class DeckDetailTitleSourceTest {
         val code = navCode()
         val whenBlock = code.blockAfter("val subpageTitleRes = when {")
         assertTrue("when 里详情页必须显式挂 $KEY（主标题固定「卡组详情」）", whenBlock.contains("$KEY"))
-        assertTrue("挂载走 isDeckDetailPage 判定", whenBlock.contains("isDeckDetailPage -> R.string.my_deck_detail_title"))
+        assertTrue("挂载走 isDeckDetailPage 判定", whenBlock.contains("isDeckDetailPage -> Res.string.my_deck_detail_title"))
         assertFalse(
             "旧兜底「我的卡组」分支不许留在 when 里（那是顶栏显示牌组名时代的回落）",
-            whenBlock.contains("currentRoute == ROUTE_MY_DECK_DETAIL -> R.string.my_deck_entry"),
+            whenBlock.contains("currentRoute == ROUTE_MY_DECK_DETAIL -> Res.string.my_deck_entry"),
         )
     }
 
@@ -131,7 +133,7 @@ class DeckDetailTitleSourceTest {
 
     /** 只读代码体：剔掉注释行，注释改写不该让闸门变红（同先例）。 */
     private fun fileCode(path: String): String {
-        val file = File(path)
+        val file = sourceFile(path)
         assertTrue("源码文件不存在: ${file.absolutePath}", file.exists())
         return file.readText().lines()
             .filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") || it.trim().startsWith("/*") }
