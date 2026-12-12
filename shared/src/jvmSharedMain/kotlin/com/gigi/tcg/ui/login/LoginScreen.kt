@@ -250,7 +250,9 @@ fun LoginScreen(
                                     is QrSaveOutcome.Success ->
                                         savedAlbumTemplate.replace("%1\$s", outcome.albumPath)
                                     is QrSaveOutcome.Failure -> outcome.message
-                                }
+                                    // P2-4：桌面在文件对话框里取消 ⇒ 静默（取消 = 没发生，不弹 Snackbar）
+                                    QrSaveOutcome.Cancelled -> null
+                                } ?: return@launch
                                 snackbarHostState.showSnackbar(message)
                             }
                         },

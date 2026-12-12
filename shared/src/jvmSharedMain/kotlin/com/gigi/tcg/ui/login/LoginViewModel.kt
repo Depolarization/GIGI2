@@ -34,6 +34,7 @@ import com.gigi.tcg.data.auth.AuthManager
 import com.gigi.tcg.data.auth.QrCreateException
 import com.gigi.tcg.data.auth.QrSession
 import com.gigi.tcg.di.GigiContainer
+import com.gigi.tcg.di.ImageSaveResult
 import com.gigi.tcg.i18n.TextKeys
 import com.gigi.tcg.platform.GigiLog
 import com.gigi.tcg.ui.dialogs.cardcover.exportDateText
@@ -92,12 +93,14 @@ fun partialFailNotice(savedCount: Int, failedCount: Int, firstReason: String): S
     )
 
 /**
- * 保存动作回执：Success 带相册相对路径（Toast 文案参数）；Failure 已含本地化文案。
+ * 保存动作回执：Success 带相册相对路径（Toast 文案参数）；Failure 已含本地化文案；
+ * Cancelled 是 P2-4 新增的「桌面用户在文件对话框里取消」——UI 拿到它必须直接返回，不弹 Snackbar。
  * 与 public 的 [LoginViewModel.saveQrToAlbum] 配套，故同为 public。
  */
 sealed interface QrSaveOutcome {
     data class Success(val albumPath: String) : QrSaveOutcome
     data class Failure(val message: String) : QrSaveOutcome
+    data object Cancelled : QrSaveOutcome
 }
 
 /** 二维码存活期限：超过后即便上游未报 -3501 也主动换码（米游社二维码实测约 180s 失效） */
@@ -223,7 +226,7 @@ class LoginViewModel(
             // 口径与 app 的 qrSaveTarget() 一致：Pictures/GIGI/二维码/扫码登录_yyyy-MM-dd.png（PNG 强制）
             val dir = TextKeys.text(TextKeys.EXPORT_DIR_QR)
             try {
-                val handle = container.qrAlbum.saveQrPng(
+                val result = container.qrAlbum.saveQrPng(
                     payload = qr.payload,
                     // 前缀 = login_qr_title 本地化文案（文件名口径见 QrSaveTarget 注释）
                     baseName = qrSaveBaseName(
@@ -232,8 +235,15 @@ class LoginViewModel(
                     ),
                     subDir = dir,
                 )
-                onQrSaved(handle)
-                QrSaveOutcome.Success(container.qrAlbum.albumRelativePath(dir))
+                // P2-4：桌面文件对话框被取消 ⇒ Cancelled（UI 直接返回，不弹 Snackbar）；
+                // Android 无取消态，恒 Saved（API 24-28 带 null 句柄，仍算成功）。
+                when (result) {
+                    is ImageSaveResult.Saved -> {
+                        onQrSaved(result.handle)
+                        QrSaveOutcome.Success(container.qrAlbum.albumRelativePath(dir))
+                    }
+                    ImageSaveResult.Cancelled -> QrSaveOutcome.Cancelled
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (e: Exception) {

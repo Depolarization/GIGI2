@@ -13,6 +13,7 @@ package com.gigi.tcg.ui.screens.carddetail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gigi.tcg.di.GigiContainer
+import com.gigi.tcg.di.announcesSuccess
 import com.gigi.tcg.domain.CardDetail
 import com.gigi.tcg.domain.CardDetailParser
 import com.gigi.tcg.domain.Throttle
@@ -65,6 +66,8 @@ class CardDetailViewModel(
     /**
      * 保存当前选中的资源。对话框保持打开直到成功（失败让用户看到错误并重试）。
      * 名称规则与旧版一致：卡面用卡名；技能图标用技能名（图标 URL 反查技能）。
+     * P2-4：桌面用户取消文件对话框（[com.gigi.tcg.di.ImageSaveResult.Cancelled]）同样保持对话框打开，
+     * 且不 toast、不回调 [onSaved] —— 取消 = 没发生。
      */
     fun download(option: DownloadOption, show: (String) -> Unit, onSaved: () -> Unit = {}) {
         val detail = (_uiState.value as? CardDetailUiState.Content)?.detail ?: return
@@ -78,7 +81,7 @@ class CardDetailViewModel(
                         detail.skills + detail.autoChess?.skills.orEmpty()
                     ).firstOrNull { it.iconUrl == option.url }?.name
                 }?.takeIf { it.isNotBlank() } ?: TextKeys.text(TextKeys.COVER_TITLE_FALLBACK)
-                container.imageSaver.saveImage(
+                val result = container.imageSaver.saveImage(
                     url = option.url,
                     name = name,
                     extension = option.extension,
@@ -92,8 +95,12 @@ class CardDetailViewModel(
                         DownloadDir.SkillIcon -> container.activeAccountUid.value
                     },
                 )
-                show(TextKeys.text(TextKeys.TOAST_SAVED_TO_ALBUM))
-                onSaved()
+                // P2-4：桌面用户取消文件对话框 ⇒ 完全静默（不 toast、不 dismiss、saving 由 finally 复位）。
+                // Android 无取消态，恒为 Saved ⇒ 文案与行为与 P2 前逐字相同（含 Saved(null) 的「已保存」）。
+                if (result.announcesSuccess) {
+                    show(TextKeys.text(TextKeys.TOAST_SAVED_TO_ALBUM))
+                    onSaved()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

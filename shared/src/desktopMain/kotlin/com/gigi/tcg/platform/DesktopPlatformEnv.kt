@@ -32,8 +32,12 @@ class DesktopPlatformEnv : PlatformEnv {
     }
 
     override fun openPath(path: Path) {
+        // P2-4：传进来的是**文件**时改成「资源管理器选中它」（导出的「打开所在文件夹」因此能定位到
+        // 刚保存的那个文件）；目录仍按旧行为直接打开。
         runCatching {
-            if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(path.toFile())
+            val abs = path.toAbsolutePath()
+            if (Files.isRegularFile(abs) && DesktopReveal.select(abs)) return
+            if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(abs.toFile())
         }.onFailure { GigiLog.w(TAG, "打开路径失败：$path", it) }
     }
 

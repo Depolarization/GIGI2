@@ -50,6 +50,11 @@ internal object TextKeyAndroid {
         TextKeys.EXPORT_DIR_QR -> R.string.export_dir_qr
         TextKeys.EXPORT_DIR_SKILL_ICON -> R.string.export_dir_skill_icon
 
+        // P2-4：桌面图片落盘的可读错误文案（与 Android 侧 CardImageSaver 抛的原文逐字同源）
+        TextKeys.ERROR_DOWNLOAD_FAILED_HTTP -> R.string.error_download_failed_http
+        TextKeys.ERROR_DOWNLOAD_EMPTY -> R.string.error_download_empty
+        TextKeys.ERROR_IMAGE_ENCODE -> R.string.error_image_encode
+
         else -> null
     }
 }

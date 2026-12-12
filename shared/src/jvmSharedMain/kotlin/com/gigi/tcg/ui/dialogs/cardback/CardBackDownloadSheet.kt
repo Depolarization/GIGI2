@@ -7,6 +7,7 @@
 package com.gigi.tcg.ui.dialogs.cardback
 
 import com.gigi.tcg.di.GigiContainer
+import com.gigi.tcg.di.ImageSaveResult
 import com.gigi.tcg.ui.platform.LocalPlatform
 
 import com.gigi.tcg.shared.generated.Res
@@ -107,7 +108,7 @@ fun CardBackDownloadSheet(
                 downloading = true
                 try {
                     // 卡背图恒 PNG（实测 28/28 的 image_v2 都是 .png）⇒ 格式写死，不做扩展名嗅探
-                    val uri = container.imageSaver.saveImage(
+                    val result = container.imageSaver.saveImage(
                         url = downloadUrl,
                         name = cardBackBaseName(cardBack, exportDateText(), label),
                         extension = "png",
@@ -115,15 +116,19 @@ fun CardBackDownloadSheet(
                         subDir = albumDir,
                         accountUid = null,
                     )
-                    // ≤API 28 那条路径没有 MediaStore uri 可返回 ⇒ 只出纯文本，不挂「查看」
-                    if (uri == null) showToast(savedText) else showToastAction(
-                        savedText,
-                        viewText,
-                        SnackbarDuration.Long,
-                    ) {
-                        platform.openInGallery(uri)
+                    if (result is ImageSaveResult.Saved) {
+                        // ≤API 28 那条路径没有 MediaStore uri 可返回 ⇒ 只出纯文本，不挂「查看」
+                        val uri = result.handle
+                        if (uri == null) showToast(savedText) else showToastAction(
+                            savedText,
+                            viewText,
+                            SnackbarDuration.Long,
+                        ) {
+                            platform.openInGallery(uri)
+                        }
+                        onDismiss()
                     }
-                    onDismiss()
+                    // P2-4：桌面取消文件对话框（ImageSaveResult.Cancelled）⇒ 不 toast、不关弹层、不改下载态
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

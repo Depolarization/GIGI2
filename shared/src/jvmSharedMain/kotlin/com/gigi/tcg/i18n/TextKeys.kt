@@ -52,6 +52,11 @@ object TextKeys {
     const val EXPORT_DIR_QR = -1401
     const val EXPORT_DIR_SKILL_ICON = -1402
 
+    // ===== P2-4：桌面图片落盘的错误文案（与 app 的 CardImageSaver 抛的原文逐字一致） =====
+    const val ERROR_DOWNLOAD_FAILED_HTTP = -1601
+    const val ERROR_DOWNLOAD_EMPTY = -1602
+    const val ERROR_IMAGE_ENCODE = -1603
+
     // ===== P1-4c：服务器显示名（登录页角色副标题等非 Compose 上下文） =====
     const val SERVER_CN_GF01 = -1403
     const val SERVER_CN_QD01 = -1404
@@ -94,6 +99,9 @@ object TextKeys {
         COMMON_UNKNOWN to "未知",
         EXPORT_DIR_QR to "二维码",
         EXPORT_DIR_SKILL_ICON to "技能图标",
+        ERROR_DOWNLOAD_FAILED_HTTP to "下载失败 HTTP %1\$d",
+        ERROR_DOWNLOAD_EMPTY to "下载失败：响应为空",
+        ERROR_IMAGE_ENCODE to "图片编码失败",
         SERVER_CN_GF01 to "天空岛",
         SERVER_CN_QD01 to "世界树",
         DECK_IMPORT_TOO_MANY_ROLES to "角色超过 3 名",

@@ -36,6 +36,10 @@ class AndroidImageSaverPort(context: Context) : ImageSaverPort {
 
     private val saver = CardImageSaver(context)
 
+    /**
+     * P2-4：Android 永远不会「用户取消」（没有文件对话框，落相册是静默完成的）⇒ 只有 Saved 一个分支：
+     * Q+ 带 MediaStore uri，API 24-28 无条目 ⇒ `Saved(null)`（调用方只少一个「查看」入口，仍提示已保存）。
+     */
     override suspend fun saveImage(
         url: String,
         name: String,
@@ -43,7 +47,9 @@ class AndroidImageSaverPort(context: Context) : ImageSaverPort {
         mimeType: String,
         subDir: String?,
         accountUid: String?,
-    ): String? = saver.save(url, name, extension, mimeType, subDir, accountUid)?.toString()
+    ): ImageSaveResult = ImageSaveResult.Saved(
+        saver.save(url, name, extension, mimeType, subDir, accountUid)?.toString(),
+    )
 }
 
 /**
@@ -54,7 +60,7 @@ class AndroidQrAlbumPort(private val context: Context) : QrAlbumPort {
 
     private val saver = CardImageSaver(context)
 
-    override suspend fun saveQrPng(payload: ImageBitmap, baseName: String, subDir: String): String? {
+    override suspend fun saveQrPng(payload: ImageBitmap, baseName: String, subDir: String): ImageSaveResult {
         val target = qrSaveTarget()
         val uri = saver.saveBitmap(
             bitmap = payload.asAndroidBitmap(),
@@ -63,7 +69,7 @@ class AndroidQrAlbumPort(private val context: Context) : QrAlbumPort {
             subDir = subDir,
             accountUid = null, // 二维码是临时图，不带 UID 一级
         )
-        return uri?.toString()
+        return ImageSaveResult.Saved(uri?.toString())
     }
 
     override suspend fun deleteSavedQr(handle: String?) {

@@ -8,9 +8,8 @@
 //   deckDraftStore= DesktopDeckDraftStore(%APPDATA%\GIGI)
 //   会话/账户态   = 凭据库（DPAPI）+ planAccountRefresh，与 Android 同一套兜底
 //
-// 仍然「P2 待接」的是**写盘/系统集成**那几条（不动取数）：图片保存、二维码落相册、图片导出、
-// 更新检查/下载、Bug 上报链接、UI 偏好落盘。它们返回明确的空实现（不抛异常、不假成功），
-// 页面按既有空态渲染，不崩不空白。
+// 仍然「P2 待接」的只剩**更新检查/下载**两条（返回明确空实现：不假成功，关于页回落浏览器）。
+// P2-4 起图片保存（卡面/卡背/技能图标）与二维码落盘已是真身（DesktopImageSaver）。
 
 package com.gigi.tcg.desktop
 
@@ -51,6 +50,10 @@ import com.gigi.tcg.di.planAccountRefresh
 import com.gigi.tcg.domain.CardDetailCache
 import com.gigi.tcg.platform.DesktopBugReport
 import com.gigi.tcg.platform.Platform
+import com.gigi.tcg.ui.platform.DesktopImageSaver
+import com.gigi.tcg.ui.platform.awtChooseImageTarget
+import com.gigi.tcg.ui.platform.defaultPicturesRoot
+import com.gigi.tcg.ui.platform.downloadBytes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -163,37 +166,28 @@ class DesktopGigiContainer(private val desktop: DesktopAppContainer) : GigiConta
         return true
     }
 
-    // ===== P2 待接：写盘 / 系统集成（返回明确空实现，不抛异常、不假成功） =====
+    // ===== 写盘 / 系统集成 =====
+    //
+    // P2-4：图片保存（卡面/卡背/技能图标）+ 二维码落盘已接真身（DesktopImageSaver：直链下载 →
+    // FileDialog(SAVE) → 原子写；取消 ⇒ ImageSaveResult.Cancelled）。仍然「P2 待接」的只剩
+    // 更新检查/下载两条（返回明确空实现：updateDownloader=null ⇒ 关于页回落浏览器）。
 
-    override val imageSaver: ImageSaverPort = object : ImageSaverPort {
-        /** P2 待接：桌面还没有「落盘到用户图片目录」的实现 ⇒ 返回 null（调用方按未保存提示） */
-        override suspend fun saveImage(
-            url: String,
-            name: String,
-            extension: String,
-            mimeType: String,
-            subDir: String?,
-            accountUid: String?,
-        ): String? = null
-    }
+    private val imageSaverImpl = DesktopImageSaver(
+        http = desktop.http,
+        picturesRoot = defaultPicturesRoot(),
+        chooseTarget = ::awtChooseImageTarget,
+        fetchBytes = { url -> downloadBytes(desktop.http, url) },
+    )
+
+    override val imageSaver: ImageSaverPort = imageSaverImpl
 
     override val updateDownloader: UpdateDownloaderPort? = null
 
     /** 组牌器布局等 UI 偏好：真身落 %APPDATA%\GIGI\ui_prefs.properties（原子写，键名同 Android） */
     override val uiPrefs: UiPrefsPort = DesktopUiPrefsStore(dataDir)
 
-    override val qrAlbum: QrAlbumPort = object : QrAlbumPort {
-        /** P2 待接：二维码落相册在桌面没有对应概念（null = 无从删除，UI 只提示已复制/截图） */
-        override suspend fun saveQrPng(
-            payload: androidx.compose.ui.graphics.ImageBitmap,
-            baseName: String,
-            subDir: String,
-        ): String? = null
-
-        override suspend fun deleteSavedQr(handle: String?) = Unit
-
-        override fun albumRelativePath(subDir: String): String = "$DESKTOP_P2_PENDING：$subDir"
-    }
+    /** 二维码落盘（P2-4）：不弹对话框，直接落 ~/Pictures/GIGI/二维码/扫码登录_yyyy-MM-dd.png */
+    override val qrAlbum: QrAlbumPort = imageSaverImpl
 
     override val updateCheck: UpdateCheckPort = object : UpdateCheckPort {
         /** P2 待接：桌面的更新通道尚未接（GitHub 拉取 + 镜像择优在 app 数据层）⇒ 一律「已是最新」 */

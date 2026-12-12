@@ -14,6 +14,28 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.gigi.tcg.data.github.Announcement
 import com.gigi.tcg.data.github.UpdateCheckResult
 
+/**
+ * 一次落盘的结果（P2-4：把「保存成功 / 用户取消」从 `String?` 里拆出来）。
+ *
+ * 为什么不能继续用 `String?`：null 同时表示三件不同的事 —— Android API<29「已保存但没有句柄」
+ * （要提示成功，只是没得「查看」）、桌面用户点了取消（**必须完全静默**）、以及实现没接（假成功）。
+ * 语义收敛为两个分支：
+ * - [Saved]：字节已落盘。`handle` = 可回指的句柄 —— Android 是 MediaStore uri，桌面是绝对路径；
+ *   `handle == null` 仅表示「已保存但平台给不出句柄」，调用方仍按成功处理（只少一个「查看」入口）。
+ * - [Cancelled]：用户主动取消（桌面文件对话框）⇒ 不提示、不关闭、不复位错误态。
+ * 失败仍走异常（异常 message 就是已本地化的可读文案），保持三端调用点的 try/catch 不变。
+ */
+sealed interface ImageSaveResult {
+
+    data class Saved(val handle: String?) : ImageSaveResult
+
+    data object Cancelled : ImageSaveResult
+}
+
+/** [ImageSaveResult.Saved] 才出「成功」提示；`Cancelled` 一律静默（调用点的唯一判据） */
+val ImageSaveResult.announcesSuccess: Boolean
+    get() = this is ImageSaveResult.Saved
+
 /** 网络图片 → 相册。失败抛异常（调用方按异常文案提示） */
 interface ImageSaverPort {
 
@@ -29,7 +51,7 @@ interface ImageSaverPort {
         mimeType: String,
         subDir: String?,
         accountUid: String?,
-    ): String?
+    ): ImageSaveResult
 }
 
 /** 二维码专有的相册通道（登录页 V27-E） */
@@ -37,9 +59,10 @@ interface QrAlbumPort {
 
     /**
      * 保存二维码 PNG。位图沿用状态机持有的同一实例，不重新编码。
-     * @return 入库句柄（Android 为 MediaStore uri 串；API 24-28 无条目时为 null ⇒ 无从删除）
+     * @return [ImageSaveResult.Saved.handle] = 入库句柄（Android 为 MediaStore uri 串，API 24-28 无条目时为 null
+     *   ⇒ 无从删除；桌面为绝对路径）
      */
-    suspend fun saveQrPng(payload: ImageBitmap, baseName: String, subDir: String): String?
+    suspend fun saveQrPng(payload: ImageBitmap, baseName: String, subDir: String): ImageSaveResult
 
     /** 静默删除已保存的二维码（登录成功那一刻调用；实现须吞掉一切异常） */
     suspend fun deleteSavedQr(handle: String?)
