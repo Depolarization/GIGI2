@@ -70,10 +70,12 @@ import com.gigi.tcg.ui.export.TEXT_SIZE_BODY_PX
 import com.gigi.tcg.ui.export.TEXT_SIZE_HEADER_PX
 import com.gigi.tcg.ui.export.TableLayout
 import com.gigi.tcg.ui.export.TableSpec
+import com.gigi.tcg.ui.export.computeHeaderBlockHeight
 import com.gigi.tcg.ui.export.TextMeasurer
 import com.gigi.tcg.ui.export.ellipsize
 import java.io.IOException
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.ClipMode
 import org.jetbrains.skia.EncodedImageFormat
@@ -188,7 +190,6 @@ fun renderStatsImage(
 
     // 2. 页眉块（返回页眉块底 = 分隔虚线底）
     val left = PAGE_MARGIN_PX.toFloat()
-    val right = (layout.widthPx - PAGE_MARGIN_PX).toFloat()
     var y = HEADER_TOP_PADDING_PX + NICKNAME_TOP_MARGIN_PX
 
     // 2.0 头像（桌面新增）：垂直居中在昵称行上，昵称从它右侧起排
@@ -211,36 +212,35 @@ fun renderStatsImage(
         y += LEVEL_LINE_HEIGHT_PX + LEVEL_BOTTOM_MARGIN_PX
     }
 
-    var badgeRightEdge = 0f
-    var badgeBottom = 0f
-    if (spec.badges.isNotEmpty()) {
-        var x = left
-        var rowTop = y
-        for (badge in spec.badges) {
-            val badgeWidth = ceil(badgeFont.measureTextWidth(badge)).toInt() + 2 * BADGE_HORIZONTAL_PADDING_PX
-            if (x > left && x + badgeWidth > right) {
-                x = left
-                rowTop += BADGE_HEIGHT_PX + BADGE_BOTTOM_MARGIN_PX
-            }
-            paint.color = COLOR_BADGE_BG
-            canvas.drawRRect(
-                org.jetbrains.skia.RRect.makeXYWH(
-                    x, rowTop.toFloat(), badgeWidth.toFloat(), BADGE_HEIGHT_PX.toFloat(), BADGE_RADIUS_PX,
-                ),
-                paint,
-            )
-            paint.color = COLOR_BADGE_TEXT
-            val textWidth = badgeFont.measureTextWidth(badge)
-            canvas.drawString(
-                badge, x + (badgeWidth - textWidth) / 2f,
-                rowTop + baselineInBox(badgeFont, BADGE_HEIGHT_PX.toFloat()), badgeFont, paint,
-            )
-            badgeRightEdge = (x + badgeWidth).toFloat()
-            x += badgeWidth + BADGE_RIGHT_MARGIN_PX
-        }
-        badgeBottom = (rowTop + BADGE_HEIGHT_PX).toFloat()
-        y = rowTop + BADGE_HEIGHT_PX + BADGE_BOTTOM_MARGIN_PX + BADGE_ROW_BOTTOM_MARGIN_PX
+    // 2.1 徽章 + 日期：几何判定走内部纯函数（desktopTest 可直接断言，不依赖 Skia Surface）。
+    // 逐枚记录徽章矩形（不再只留最后一枚的标量）；碰撞时日期下移，下移越界则徽章提前换行。
+    val headerResolution = resolveHeaderBadgeAndDate(
+        badges = spec.badges,
+        dateText = spec.exportDateText,
+        canvasWidthPx = layout.widthPx,
+        headerBottom = computeHeaderBlockHeight(spec).toFloat(),
+        badgeRowTopStart = y.toFloat(),
+        badgeTextWidth = { badgeFont.measureTextWidth(it) },
+        dateTextWidth = { dateFont.measureTextWidth(it) },
+    )
+    for ((badge, rect) in spec.badges.zip(headerResolution.badgeRects)) {
+        paint.color = COLOR_BADGE_BG
+        canvas.drawRRect(
+            org.jetbrains.skia.RRect.makeXYWH(
+                rect.left, rect.top, rect.width, BADGE_HEIGHT_PX.toFloat(), BADGE_RADIUS_PX,
+            ),
+            paint,
+        )
+        paint.color = COLOR_BADGE_TEXT
+        val textWidth = badgeFont.measureTextWidth(badge)
+        canvas.drawString(
+            badge, rect.left + (rect.width - textWidth) / 2f,
+            rect.top + baselineInBox(badgeFont, BADGE_HEIGHT_PX.toFloat()), badgeFont, paint,
+        )
     }
+    // badgeFlowY 由整数常量累加得出（BADGE_HEIGHT_PX + BADGE_ROW_BOTTOM_MARGIN_PX 的整数倍），
+    // roundToInt 不会丢像素；保留 Float 是为了让纯函数内部能表达半像素级的相交判定
+    y = headerResolution.badgeFlowY.roundToInt()
     val headerBottom = y + HEADER_BOTTOM_MARGIN_PX + DIVIDER_HEIGHT_PX
 
     // 3. 分隔虚线 + 右上角 logo + 日期（日期右对齐到 logo 右缘）
@@ -253,20 +253,11 @@ fun renderStatsImage(
         canvas, assets.logo, paint, top = LOGO_TOP_PX,
         left = logoRight - LOGO_WIDTH_PX, right = logoRight, height = LOGO_HEIGHT_PX,
     )
-    val dateText = spec.exportDateText
-    if (!dateText.isNullOrEmpty()) {
-        var dateTop = (LOGO_TOP_PX + LOGO_HEIGHT_PX + DATE_BELOW_LOGO_GAP_PX).toFloat()
+    headerResolution.dateRect?.let { dateRect ->
         paint.color = COLOR_MUTED_TEXT
-        val dateWidth = dateFont.measureTextWidth(dateText)
-        val dateLeft = logoRight - dateWidth
-        // 4 个胶囊（真实账户）会比 logo 更宽 ⇒ 日期文字压到胶囊右内边距上；
-        // 只在真碰撞时把日期下移到胶囊行下方（仍在页眉块 240 以内，不动竖向链条）。
-        if (badgeBottom > 0f && dateLeft < badgeRightEdge + 8f) {
-            dateTop = maxOf(dateTop, badgeBottom + 4f)
-        }
         canvas.drawString(
-            dateText, dateLeft,
-            dateTop + baselineInBox(dateFont, DATE_TEXT_SIZE_PX), dateFont, paint,
+            spec.exportDateText!!, dateRect.left,
+            dateRect.top + baselineInBox(dateFont, DATE_TEXT_SIZE_PX), dateFont, paint,
         )
     }
 
@@ -486,6 +477,151 @@ private fun baselineInBox(font: Font, boxHeight: Float): Float {
 /** 标题带的字距总和（末尾那半个字距不计入视觉宽度，与 Android 的减半处理一致） */
 private fun measureWithLetterSpacing(font: Font, text: String, spacing: Float): Float =
     font.measureTextWidth(text) + spacing * (text.length - 1)
+
+/**
+ * 页眉几何矩形（纯几何值，不引用 Skia / Canvas，desktopTest 可直接构造断言）。
+ */
+internal data class HeaderRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+) {
+    val width: Float get() = right - left
+    val height: Float get() = bottom - top
+
+    /** 与 [other] 之间净距不足 [gap] px（横向、纵向同时不足）即判定碰撞 */
+    fun collidesWith(other: HeaderRect, gap: Float): Boolean =
+        left < other.right - gap && right > other.left + gap &&
+            top < other.bottom - gap && bottom > other.top + gap
+}
+
+/** 徽章换行布局结果：逐枚记录矩形 + 竖向链条推进到的 y */
+internal data class BadgeLayout(
+    val rects: List<HeaderRect>,
+    val flowY: Float,
+)
+
+/**
+ * 徽章流式换行布局（与 Android `TableImageRenderer` 同口径）：放不下折到下一行。
+ * [rightWrapLimit] 非空时在该左缘处提前换行（日期兜底：日期占住右列后，徽章不得越过它）。
+ */
+internal fun layoutBadges(
+    badges: List<String>,
+    textWidth: (String) -> Float,
+    left: Float,
+    contentRight: Float,
+    rowTopStart: Float,
+    rightWrapLimit: Float? = null,
+): BadgeLayout {
+    val wrapRight = rightWrapLimit ?: contentRight
+    val rects = ArrayList<HeaderRect>(badges.size)
+    var x = left
+    var rowTop = rowTopStart
+    for (badge in badges) {
+        val badgeWidth = ceil(textWidth(badge)).toInt() + 2 * BADGE_HORIZONTAL_PADDING_PX
+        if (x > left && x + badgeWidth > wrapRight) {
+            x = left
+            rowTop += BADGE_HEIGHT_PX + BADGE_BOTTOM_MARGIN_PX
+        }
+        rects.add(
+            HeaderRect(x, rowTop.toFloat(), (x + badgeWidth).toFloat(), (rowTop + BADGE_HEIGHT_PX).toFloat()),
+        )
+        x += badgeWidth + BADGE_RIGHT_MARGIN_PX
+    }
+    val flowY = if (badges.isEmpty()) rowTopStart
+    else rowTop + BADGE_HEIGHT_PX + BADGE_BOTTOM_MARGIN_PX + BADGE_ROW_BOTTOM_MARGIN_PX
+    return BadgeLayout(rects, flowY)
+}
+
+/** 日期定位结果：[dateRect] 为 null 表示无日期；[dateMovedDown] 表示相对 logo 下方默认位下移过 */
+internal data class HeaderBadgeDateLayout(
+    val badgeRects: List<HeaderRect>,
+    val badgeFlowY: Float,
+    val dateRect: HeaderRect?,
+    val dateTop: Float,
+    val dateMovedDown: Boolean,
+    val earlyWrapped: Boolean,
+)
+
+/** 日期与徽章之间保留的净距（横向/纵向均 ≥ 该值才算不碰撞） */
+internal const val HEADER_DATE_BADGE_GAP_PX = 8f
+
+/**
+ * 页眉徽章 × 日期碰撞判定与定位（纯函数，不依赖 Skia Surface，测量由入参 lambda 注入）。
+ *
+ * 规则：
+ *  1. 日期矩形 = (logoRight − dateWidth, dateTop, logoRight, dateTop + DATE_TEXT_SIZE_PX)；
+ *  2. 与任一徽章矩形净距不足 [HEADER_DATE_BADGE_GAP_PX] 时，日期下移到所有相交徽章最底
+ *     bottom + gap；
+ *  3. 下移后底部越过 [headerBottom] 则改用兜底：日期不动，徽章在日期左缘 − gap 处提前换行；
+ *  4. 无碰撞（徽章为空 / 互不重叠）时日期顶保持 logo 下方默认位，像素逐位不变。
+ */
+internal fun resolveHeaderBadgeAndDate(
+    badges: List<String>,
+    dateText: String?,
+    canvasWidthPx: Int,
+    headerBottom: Float,
+    badgeRowTopStart: Float,
+    badgeTextWidth: (String) -> Float,
+    dateTextWidth: (String) -> Float,
+): HeaderBadgeDateLayout {
+    val left = PAGE_MARGIN_PX.toFloat()
+    val contentRight = (canvasWidthPx - PAGE_MARGIN_PX).toFloat()
+    val logoRight = (canvasWidthPx - LOGO_RIGHT_INSET_PX).toFloat()
+    val dateDefaultTop = (LOGO_TOP_PX + LOGO_HEIGHT_PX + DATE_BELOW_LOGO_GAP_PX).toFloat()
+    val gap = HEADER_DATE_BADGE_GAP_PX
+
+    var badgeLayout = layoutBadges(badges, badgeTextWidth, left, contentRight, badgeRowTopStart, null)
+    var dateRect: HeaderRect? = null
+    var dateTop = dateDefaultTop
+    var dateMovedDown = false
+    var earlyWrapped = false
+
+    if (!dateText.isNullOrEmpty()) {
+        val dateWidth = dateTextWidth(dateText)
+        val dateLeft = logoRight - dateWidth
+        fun dateRectAt(top: Float) = HeaderRect(dateLeft, top, logoRight, top + DATE_TEXT_SIZE_PX)
+
+        val colliding = badgeLayout.rects.filter { it.collidesWith(dateRectAt(dateDefaultTop), gap) }
+        if (colliding.isEmpty()) {
+            dateRect = dateRectAt(dateDefaultTop)
+        } else {
+            val candidateTop = maxOf(dateDefaultTop, colliding.maxOf { it.bottom } + gap)
+            val candidateRect = dateRectAt(candidateTop)
+            if (candidateRect.bottom <= headerBottom) {
+                dateTop = candidateTop
+                dateRect = candidateRect
+                dateMovedDown = true
+            } else {
+                // 兜底：日期保持默认位，徽章在日期左缘 −8 处提前换行，右列不被徽章压住
+                earlyWrapped = true
+                badgeLayout = layoutBadges(
+                    badges, badgeTextWidth, left, contentRight, badgeRowTopStart, dateLeft - gap,
+                )
+                dateRect = dateRectAt(dateDefaultTop)
+                // 极端窄档兜底后仍有残余碰撞：再把日期压到残余徽章之下（不越 headerBottom）
+                val still = badgeLayout.rects.filter { it.collidesWith(dateRect!!, gap) }
+                if (still.isNotEmpty()) {
+                    val top = minOf(
+                        maxOf(dateDefaultTop, still.maxOf { it.bottom } + gap),
+                        headerBottom - DATE_TEXT_SIZE_PX,
+                    )
+                    dateTop = top
+                    dateRect = dateRectAt(top)
+                }
+            }
+        }
+    }
+    return HeaderBadgeDateLayout(
+        badgeRects = badgeLayout.rects,
+        badgeFlowY = badgeLayout.flowY,
+        dateRect = dateRect,
+        dateTop = dateTop,
+        dateMovedDown = dateMovedDown,
+        earlyWrapped = earlyWrapped,
+    )
+}
 
 /**
  * 页脚整行：「GIGI 版本（code） · 七圣召唤 · 2026-12-12」。
