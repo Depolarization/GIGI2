@@ -23,6 +23,7 @@ import com.gigi.tcg.data.github.GitHubApi
 import com.gigi.tcg.data.github.UpdateChecker
 import com.gigi.tcg.data.github.UpdateDownloader
 import com.gigi.tcg.data.repo.CardsquareRepository
+import com.gigi.tcg.data.repo.ContainerSessionRefresher
 import com.gigi.tcg.data.repo.GigiApiTransport
 import com.gigi.tcg.data.repo.GigiRepository
 import com.gigi.tcg.data.repo.MihoyoCardsquareTransport
@@ -43,46 +44,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 
-/**
- * [AppContainer.refreshAccounts] 的纯决策结果（内存态要写的激活 uid / 服务器 / 需回写盘的 uid）。
- */
-internal data class AccountRefreshPlan(
-    val activeUid: String?,
-    val server: ServerId,
-    val uidToPersist: String?,
-)
-
-/**
- * 账户内存态决策，从 [AppContainer.refreshAccounts] 抽出为顶层 internal 纯函数：
- * 不碰 Context / CredentialStore，JVM 单测能直接复现冷启动崩溃路径（AppContainerTest）。
- *
- * 判据（🔴 V36-0 审计 P1：原实现 `storedAccounts.first { it.uid == activeUid }` 无兜底）：
- * - `storedActiveUid == null` → 回落首个账户，并要求回写盘（既有行为，保持不变）；
- * - `storedActiveUid != null` 却**在账户表里查不到**（凭据被部分清除、DataStore 写入中断、
- *   多账号切换时序异常都会造成落盘 activeUid 与账户表错配）⇒ 判定为**脏值**：`first { }` 当时直接抛
- *   `NoSuchElementException`，而 `refreshAccounts()` 由 `init` 调用 ⇒ **冷启动即崩**。
- *   现在复位为 null + 服务器兜到 [ServerId.DEFAULT]。**不回落首个账户**：那个账户的凭据未必还有效，
- *   替用户悄悄切号会让「当前在用哪个号」不可预期，不如回到未登录态由用户自己选。
- *   脏值的落盘纠正留在内存复位这一步：`CredentialStore.setActiveUid(uid: String)` 只能写非空 uid、
- *   写不回 null，加清除口要动 CredentialStore（不在本棒独占文件内），故此处不越界。
- * - 命中账户 → 服务器取该账户 [StoredAccount.server]（与 null 分支同为「拿不到就 DEFAULT」的兜底语义）。
- */
-internal fun planAccountRefresh(
-    storedAccounts: List<StoredAccount>,
-    storedActiveUid: String?,
-): AccountRefreshPlan {
-    val activeUid = storedActiveUid ?: storedAccounts.firstOrNull()?.uid
-    if (activeUid == null) {
-        return AccountRefreshPlan(activeUid = null, server = ServerId.DEFAULT, uidToPersist = null)
-    }
-    val matched = storedAccounts.firstOrNull { it.uid == activeUid }
-        ?: return AccountRefreshPlan(activeUid = null, server = ServerId.DEFAULT, uidToPersist = null)
-    return AccountRefreshPlan(
-        activeUid = activeUid,
-        server = matched.server(),
-        uidToPersist = activeUid.takeIf { storedActiveUid == null },
-    )
-}
+// P1-4d：AccountRefreshPlan / planAccountRefresh 已下沉 :shared（di/AccountRefreshPlan.kt）。
 
 class AppContainer(private val appContext: Context) : GigiContainer {
     /** 应用级作用域：导出等「离开页面也要跑完」的动作挂这里，不随 Composable 销毁取消 */
@@ -213,55 +175,8 @@ class AppContainer(private val appContext: Context) : GigiContainer {
      * 不改 GigiRepository 本体的签名（它的 `force = false` 默认参数被全 app 的调用点依赖，
      * 一旦改成「接口 override」就丢失默认值），因此用一层转发对象把 VM 可见子集暴露给 GigiContainer。
      */
-    override val repo: GigiRepositoryPort by lazy {
-        object : GigiRepositoryPort {
-            override suspend fun fetchLoginInfo(server: ServerId) = repository.fetchLoginInfo(server)
-
-            override suspend fun fetchOtherHomePage(code: String, myUid: String, server: ServerId) =
-                repository.fetchOtherHomePage(code, myUid, server)
-
-            override suspend fun fetchCardDetail(entryPageId: Int) = repository.fetchCardDetail(entryPageId)
-
-            override suspend fun fetchCardWikiListCached(force: Boolean) =
-                repository.fetchCardWikiListCached(force)
-
-            override suspend fun fetchGcgCardListCached(uid: String, server: ServerId, force: Boolean) =
-                repository.fetchGcgCardListCached(uid, server, force)
-
-            override suspend fun fetchGcgBasicInfo(uid: String, server: ServerId, force: Boolean) =
-                repository.fetchGcgBasicInfo(uid, server, force)
-
-            override suspend fun fetchMyHomePageCached(uid: String, server: ServerId, force: Boolean) =
-                repository.fetchMyHomePageCached(uid, server, force)
-
-            override suspend fun fetchGameRecordsCached(uid: String, server: ServerId, force: Boolean) =
-                repository.fetchGameRecordsCached(uid, server, force)
-
-            override suspend fun fetchGcgDeckListCached(uid: String, server: ServerId, force: Boolean) =
-                repository.fetchGcgDeckListCached(uid, server, force)
-
-            override suspend fun fetchGcgCardBackListCached(uid: String, server: ServerId, force: Boolean) =
-                repository.fetchGcgCardBackListCached(uid, server, force)
-
-            override suspend fun fetchGcgMatchListCached(uid: String, server: ServerId, force: Boolean) =
-                repository.fetchGcgMatchListCached(uid, server, force)
-
-            override suspend fun fetchGcgChallengeScheduleCached(uid: String, server: ServerId, force: Boolean) =
-                repository.fetchGcgChallengeScheduleCached(uid, server, force)
-
-            override suspend fun fetchRankCached(uid: String, server: ServerId, tab: RankTab, force: Boolean) =
-                repository.fetchRankCached(uid, server, tab, force)
-
-            override suspend fun fetchGcgChallengeRecordCached(
-                uid: String,
-                server: ServerId,
-                scheduleId: Int,
-                force: Boolean,
-            ) = repository.fetchGcgChallengeRecordCached(uid, server, scheduleId, force)
-
-            override fun clearPrivateCache() = repository.clearPrivateCache()
-        }
-    }
+    // P1-4d：转发适配器已下沉 :shared（di/GigiRepositoryPortAdapter.kt），两端共用同一份。
+    override val repo: GigiRepositoryPort by lazy { GigiRepositoryPortAdapter(repository) }
 
     // ===== 组牌器（V57）：卡牌广场公开数据 + 组牌草稿 =====
     // 三者全部 by lazy：进组牌器才实例化，其余页面不多一条启动路径（口径同下方 GitHub 基础设施）。
@@ -342,30 +257,5 @@ class AppContainer(private val appContext: Context) : GigiContainer {
             versionName: String?,
             expectedSha256: String?,
         ): Boolean = UpdateDownloader.enqueue(appContext, candidates, versionName, expectedSha256) != null
-    }
-}
-
-/** 续命端口真身：激活账户不出索引/无激活态时不动网络，直接 false；
- *  网络/凭据异常折算 false（GigiRepository 据此抛原错误），CancellationException 照抛不吞。 */
-internal class ContainerSessionRefresher(
-    private val accounts: () -> List<StoredAccount>,
-    private val activeUid: () -> String?,
-    private val refresh: suspend (StoredAccount) -> AuthFinalizeResult,
-    private val onRefreshed: (AuthFinalizeResult.Success) -> Unit,
-) : SessionRefresher {
-
-    override suspend fun refreshActive(): Boolean {
-        val uid = activeUid() ?: return false
-        val account = accounts().firstOrNull { it.uid == uid } ?: return false
-        val result = try {
-            refresh(account)
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Throwable) {
-            return false
-        }
-        if (result !is AuthFinalizeResult.Success) return false
-        onRefreshed(result)
-        return true
     }
 }

@@ -29,25 +29,7 @@ import com.gigi.tcg.ui.dialogs.cardcover.GIGI_ALBUM_NAME
 import com.gigi.tcg.ui.dialogs.cardcover.buildAlbumRelativePath
 import com.gigi.tcg.ui.login.qrSaveTarget
 
-/**
- * 卡牌广场 → [CardsquarePort]。
- * 与 [com.gigi.tcg.data.repo.GigiRepository] 同理：`force = false` 默认参数不能丢，
- * 所以不做 `: CardsquarePort` 实现，只做显式转发。
- */
-class CardsquarePortAdapter(
-    private val repository: CardsquareRepository,
-) : CardsquarePort {
-
-    override suspend fun roles(force: Boolean): Catalog<CardsquareRolesData> = repository.roles(force)
-
-    override suspend fun actionCards(roleIds: Collection<Int>, force: Boolean): Catalog<CardsquareActionsData> =
-        repository.actionCards(roleIds, force)
-
-    override suspend fun decodeCode(code: String): CardsquareDecodeData = repository.decodeCode(code)
-
-    override suspend fun encodeCode(roleIds: List<Int>, actionIds: List<Int>): String =
-        repository.encodeCode(roleIds, actionIds)
-}
+// P1-4d：CardsquarePortAdapter 已随 CardsquareRepository 下沉 :shared（di/CardsquarePortAdapter.kt）。
 
 /** 卡面/图标 → 相册（直链下载 + MediaStore / 公共目录双路径，全部沿用 CardImageSaver） */
 class AndroidImageSaverPort(context: Context) : ImageSaverPort {

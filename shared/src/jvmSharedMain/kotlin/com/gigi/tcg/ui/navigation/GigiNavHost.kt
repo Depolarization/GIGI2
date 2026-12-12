@@ -66,6 +66,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.BarChart
@@ -76,7 +77,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -223,6 +224,11 @@ private val destinations = listOf(
 )
 
 private val RAIL_BREAKPOINT = 840.dp
+
+// P1-4d 布局修复：M3 NavigationRail 在本工程的 CMP 1.8.2 / material3 组合下**没有**自带固定宽度，
+// 放进 Row 会吃掉整行（实测 rail=2216x1187、navHost=0x1187，于是竖排导航出现在窗口正中、正文不可见）。
+// 因此由宿主显式钉宽（Rail 标准宽度 80dp），NavHost 的 weight(1f) 才拿得到剩余宽度。
+private val RAIL_WIDTH = 80.dp
 
 /**
  * V39-C：「最近一次停留的一级 tab」的纯记录盒 —— **故意**不用 mutableStateOf。
@@ -430,9 +436,17 @@ fun GigiNavHost(container: GigiContainer) {
                     },
                     snackbarHost = { ToastHost(toastController) },
                 ) { innerPadding ->
-                    Row(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .padding(innerPadding)
+                            .fillMaxSize(),
+                    ) {
                         if (useRail) {
-                            NavigationRail {
+                            NavigationRail(
+                                modifier = Modifier
+                                    .width(RAIL_WIDTH)
+                                    .fillMaxHeight(),
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -464,7 +478,10 @@ fun GigiNavHost(container: GigiContainer) {
                                     )
                                 }
                             }
-                            HorizontalDivider(
+                            // P1-4d 布局根因 #2：M3 HorizontalDivider 内部自带 `fillMaxWidth()`，
+                            // 放进 Row 会吃掉「Rail 之后的所有剩余宽度」，weight(1f) 的 NavHost 只剩 0 宽。
+                            // 竖线必须用 VerticalDivider（内部是 fillMaxHeight + 固定厚度）。
+                            VerticalDivider(
                                 modifier = Modifier.fillMaxHeight(),
                                 color = MaterialTheme.colorScheme.outlineVariant,
                             )

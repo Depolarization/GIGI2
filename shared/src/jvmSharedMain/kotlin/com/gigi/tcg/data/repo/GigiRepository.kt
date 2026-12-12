@@ -3,17 +3,19 @@
 // - 内存层：domain.TtlCache 实例（卡统 5min / 资料卡+最近对局 45s / 排行榜 3min / 社区资料 24h），
 //   私有数据只存内存；键一律 gigi:private:<server>:<uid>:<suffix>，换服绝不误读。
 // - 磁盘层：仅公开图鉴列表走 WikiDiskCache（先读盘再请求并回写）。
-// - 卡面详情：android.util.LruCache(200)（对齐 CardCoverDialog DETAIL_CACHE_MAX），
+// - 卡面详情：纯 JVM 固定容量 LRU（[LruDetailCache]，容量 DETAIL_CACHE_MAX=200，
+//   对齐 CardCoverDialog 的 DETAIL_CACHE_MAX），
 //   1 秒节流由 MihoyoClient tag=TAG_DETAIL 承担，本层只在调用点打 tag。
+// P1-4d：本文件从 :app 下沉到 :shared（jvmSharedMain）——去掉了三处 Android 依赖：
+//   android.util.LruCache → 纯 Kotlin LinkedHashMap(accessOrder=true)；
+//   androidx.annotation.VisibleForTesting → 直接 public（app 单测跨模块断言接线需要）；
+//   R.string.error_api_retcode → composeResources 的 Res.string.error_api_retcode（三语同键）。
 // 传输经 [GigiApiTransport] 最小接口注入（真身 MihoyoClientEnvelopeTransport），便于本地 stub 测试。
 // 鉴权续命：[get] 是全部接口的唯一出口——retcode -100/-101（isAuthFailureError 集中判据）→
 // [SessionRefresher] 单飞续命一次 → 原请求原样重放；续命失败/二次失败抛错上抛，绝不递归循环。
 
 package com.gigi.tcg.data.repo
 
-import android.util.LruCache
-import androidx.annotation.VisibleForTesting
-import com.gigi.tcg.R
 import com.gigi.tcg.data.ServerId
 import com.gigi.tcg.data.api.API_ERROR_KIND_NETWORK
 import com.gigi.tcg.data.api.API_ERROR_KIND_RETCODE
@@ -53,6 +55,9 @@ import com.gigi.tcg.data.model.OtherHomePageData
 import com.gigi.tcg.data.model.RankData
 import com.gigi.tcg.data.model.WikiChannelNode
 import com.gigi.tcg.domain.TtlCache
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.error_api_retcode
+import org.jetbrains.compose.resources.getString
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -102,19 +107,26 @@ class MihoyoClientEnvelopeTransport(private val client: MihoyoClient) : GigiApiT
     }
 }
 
-/** 卡面详情内存缓存抽象：生产实现为 android.util.LruCache(200)（JVM 单测下 android.util 不可用，测试注入纯 Map 实现） */
+/** 卡面详情内存缓存抽象（JVM 单测可注入纯 Map 实现） */
 interface DetailCacheStore {
     fun get(key: String): EntryPageData?
     fun put(key: String, value: EntryPageData)
 }
 
-private class LruDetailCache(maxSize: Int) : DetailCacheStore {
-    private val cache = LruCache<String, EntryPageData>(maxSize)
+/** 固定容量 LRU：accessOrder = true ⇒ get 也会刷新最近使用顺序（对齐 android.util.LruCache 语义） */
+private class LruDetailCache(private val maxSize: Int) : DetailCacheStore {
+    private val entries = object : LinkedHashMap<String, EntryPageData>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, EntryPageData>?,
+        ): Boolean = size > maxSize
+    }
 
-    override fun get(key: String): EntryPageData? = cache.get(key)
+    @Synchronized
+    override fun get(key: String): EntryPageData? = entries[key]
 
+    @Synchronized
     override fun put(key: String, value: EntryPageData) {
-        cache.put(key, value)
+        entries[key] = value
     }
 }
 
@@ -349,9 +361,9 @@ class GigiRepository(
     /** 登出/凭据失效：清全部私有内存缓存（磁盘只有公开图鉴数据，保留） */
     fun clearPrivateCache() = memoryCache.clearPrivateCache()
 
-    /** 接线自检：真身容器注入后应为 true——单测经 AppContainer 真实构造路径断言（防"机制写了没接线"回归） */
-    @VisibleForTesting
-    internal fun isSessionRefreshWired(): Boolean = sessionRefresher != null
+    /** 接线自检：真身容器注入后应为 true——单测经容器真实构造路径断言（防"机制写了没接线"回归）。
+     *  P1-4d：下沉 :shared 后去掉 @VisibleForTesting（跨模块 internal 不可见，app 单测要断言）。 */
+    fun isSessionRefreshWired(): Boolean = sessionRefresher != null
 
     // ---- 内部 ----
 
@@ -419,11 +431,9 @@ class GigiRepository(
                 API_ERROR_KIND_RETCODE,
                 message?.takeIf { it.isNotEmpty() } ?: run {
                     val code = retcode ?: 0
-                    if (LocaleStrings.resolved) {
-                        LocaleStrings.get(R.string.error_api_retcode, code)
-                    } else {
-                        "接口返回 retcode=$code"
-                    }
+                    // P1-4d：R.string → composeResources 的 Res.string（三语同键 error_api_retcode）。
+                    // 取不到资源（无 compose 环境的纯 JVM 单测）时回落字面量，由 getString 自身兜底。
+                    retcodeMessage(code)
                 },
                 retcode,
             )
@@ -438,6 +448,12 @@ class GigiRepository(
         } catch (e: SerializationException) {
             null
         }
+
+    /** retcode 兜底文案：composeResources 三语同键（error_api_retcode），
+     *  无 compose 资源环境（纯 JVM 单测）时回落字面量，语义与旧 LocaleStrings 分支一致。 */
+    private suspend fun retcodeMessage(code: Int): String =
+        runCatching { getString(Res.string.error_api_retcode, code) }
+            .getOrElse { "接口返回 retcode=$code" }
 
     private suspend fun <T> cachedPrivate(
         uid: String,

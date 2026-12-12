@@ -4,6 +4,7 @@
 package com.gigi.tcg.data.repo
 
 import com.gigi.tcg.data.ServerId
+import com.gigi.tcg.sourceFile
 import com.gigi.tcg.data.api.MihoyoClient
 import com.gigi.tcg.data.model.EntryPageData
 import com.gigi.tcg.domain.TtlCache
@@ -368,7 +369,8 @@ class GigiRepositoryTest {
     /** 源码闸门（剥注释）：uid 参数是**可选**的（默认 null = 旧行为），且真的流到了 transport */
     @Test
     fun `source gate - uid is an optional parameter threaded to the transport`() {
-        val src = codeOnly(File("src/main/java/com/gigi/tcg/data/repo/GigiRepository.kt").readText())
+        // P1-4d：GigiRepository 已下沉 :shared，路径按 :app → :shared 探测（见 SourcePath）
+        val src = codeOnly(sourceFile("src/main/java/com/gigi/tcg/data/repo/GigiRepository.kt").readText())
 
         assertTrue(
             "私有 get 的 uid 参数必须带默认值（public 老调用点语义不动）",
