@@ -384,6 +384,49 @@ fun expandActionCardsByCount(cards: List<GcgDeckCard>): List<DeckCardFace> =
     }
 
 /**
+ * center-crop 后源图上要截取的矩形（Int 像素，LTRB）。
+ *
+ * 算法：目标槽位比例 `dstRatio = dstW / dstH`，源图比例 `srcRatio = srcW / srcH`。
+ * - 源更宽（`srcRatio > dstRatio`）：左右对称裁掉，高度全留，`keepW = srcH · dstRatio`；
+ * - 源更高或等比：上下对称裁掉，宽度全留，`keepH = srcW / dstRatio`；
+ * - 非法尺寸（≤0）退化为整图矩形，不抛异常。
+ *
+ * 截出的矩形宽高比与槽位比例一致（取整误差 <1px），绘制时**整图不硬拉**；
+ * 溢出部分按中心对称裁除，不做拉伸变形。
+ */
+data class ImageCropRect(
+    val srcLeft: Int,
+    val srcTop: Int,
+    val srcRight: Int,
+    val srcBottom: Int,
+)
+
+/**
+ * 算 center-crop 源矩形（见 [ImageCropRect]）。
+ *
+ * @param srcW 源图像素宽（>0 才参与裁切）
+ * @param srcH 源图像素高（>0 才参与裁切）
+ * @param dstW 槽位像素宽
+ * @param dstH 槽位像素高
+ */
+fun centerCropSrcRect(srcW: Int, srcH: Int, dstW: Int, dstH: Int): ImageCropRect {
+    if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) {
+        return ImageCropRect(0, 0, srcW.coerceAtLeast(0), srcH.coerceAtLeast(0))
+    }
+    val srcRatio = srcW.toFloat() / srcH
+    val dstRatio = dstW.toFloat() / dstH
+    return if (srcRatio > dstRatio) {
+        val keepW = (srcH * dstRatio).roundToInt().coerceAtMost(srcW)
+        val left = ((srcW - keepW) / 2f).roundToInt().coerceIn(0, (srcW - keepW).coerceAtLeast(0))
+        ImageCropRect(left, 0, left + keepW, srcH)
+    } else {
+        val keepH = (srcW / dstRatio).roundToInt().coerceAtMost(srcH)
+        val top = ((srcH - keepH) / 2f).roundToInt().coerceIn(0, (srcH - keepH).coerceAtLeast(0))
+        ImageCropRect(0, top, srcW, top + keepH)
+    }
+}
+
+/**
  * 页脚两行：`UID:<id>` + 昵称（昵称取 authorText 去掉「分享人：」前缀后的值）。
  * 参考图左下正是这两行、行距 26（750 档），实测算出的墨迹行 1258..1271 / 1284..1297。
  */

@@ -25,6 +25,7 @@ import com.gigi.tcg.ui.export.DECK_COLOR_SECTION_TITLE
 import com.gigi.tcg.ui.export.DeckCardSlot
 import com.gigi.tcg.ui.export.DeckImageLayout
 import com.gigi.tcg.ui.export.DeckImageSpec
+import com.gigi.tcg.ui.export.centerCropSrcRect
 import com.gigi.tcg.ui.export.deckFooterLines
 import com.gigi.tcg.ui.export.deckFooterTextOriginX
 import com.gigi.tcg.ui.export.deckFooterTextOriginXRight
@@ -159,13 +160,17 @@ fun renderDeckImage(
         val border = (CARD_FRAME_BORDER_BASE_PX * slot.widthPx / CARD_FRAME_REFERENCE_WIDTH_PX)
             .roundToInt().coerceAtLeast(2)
         if (image != null && image.width > 0 && image.height > 0) {
+            // S4：贴图等比 center-crop——先按槽位比例裁源图（中心对称，不整图硬拉），
+            // 再画进边框内缩后的槽位；源/槽比例差异在裁切矩形内吸收，不出现横向压扁。
+            val dst = Rect.makeLTRB(
+                (slot.xPx + border).toFloat(), (slot.yPx + border).toFloat(),
+                (slot.xPx + slot.widthPx - border).toFloat(), (slot.yPx + slot.heightPx - border).toFloat(),
+            )
+            val src = centerCropSrcRect(image.width, image.height, dst.width.toInt(), dst.height.toInt())
             canvas.drawImageRect(
                 image,
-                Rect.makeWH(image.width.toFloat(), image.height.toFloat()),
-                Rect.makeLTRB(
-                    (slot.xPx + border).toFloat(), (slot.yPx + border).toFloat(),
-                    (slot.xPx + slot.widthPx - border).toFloat(), (slot.yPx + slot.heightPx - border).toFloat(),
-                ),
+                Rect.makeLTRB(src.srcLeft.toFloat(), src.srcTop.toFloat(), src.srcRight.toFloat(), src.srcBottom.toFloat()),
+                dst,
             )
             drawn++
         } else {

@@ -24,9 +24,9 @@ import com.gigi.tcg.shared.generated.deckbuilder_removed_after_role
 import com.gigi.tcg.shared.generated.deckbuilder_role_count
 import com.gigi.tcg.shared.generated.deckbuilder_undo
 import com.gigi.tcg.shared.generated.my_deck_card_count_prefix
-import com.gigi.tcg.shared.generated.p0_ctx_remove_one
-import com.gigi.tcg.shared.generated.p0_ctx_remove_role
-import com.gigi.tcg.shared.generated.p0_ctx_view_detail
+import com.gigi.tcg.shared.generated.deck_context_remove_one
+import com.gigi.tcg.shared.generated.deck_context_remove_role
+import com.gigi.tcg.shared.generated.deck_context_view_detail
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,6 +82,9 @@ import com.gigi.tcg.domain.deck.DECK_ROLE_LIMIT
 import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.domain.deck.actionStacks
 import com.gigi.tcg.ui.components.ContextMenuItem
+import com.gigi.tcg.ui.layout.DESKTOP_CARD_MAX_WIDTH_DP
+import com.gigi.tcg.ui.layout.cardColumns
+import com.gigi.tcg.ui.layout.cardItemWidthDp
 
 /** 抽屉收起态高度（手柄 48 + 标题行 48）= 96dp */
 internal val DRAWER_PEEK_HEIGHT = 96.dp
@@ -120,6 +123,9 @@ internal const val DRAWER_ROLE_SLOT_WIDTH_DP = 68f
 private val DRAWER_ROLE_SLOT_WIDTH = DRAWER_ROLE_SLOT_WIDTH_DP.dp
 private val DRAWER_ROLE_GAP = 8.dp
 private val DRAWER_ACTION_GAP = 6.dp
+
+/** 行动牌格可接受的最小宽（dp）：低于它视为溢出；桌面宽窗卡面再夹到 [DESKTOP_CARD_MAX_WIDTH_DP] */
+internal const val DRAWER_ACTION_MIN_ITEM_WIDTH_DP = 44f
 
 /** 只看抽屉真正会重组的字段：切 Tab / 改筛选不应让收起态抽屉跟着重算 30 张牌。 */
 @Immutable
@@ -488,8 +494,8 @@ private fun RoleSlot(
     val card = cards[id] ?: unknownDeckCard(id)
     val openDetail = (card.wikiContentId ?: roleWikiIndex[card.name])?.let { { onOpenCard(card) } }
     // P2-6 桌面右键：移出角色 / 查看详情，动作复用原点击与长按回调
-    val removeLabel = stringResource(Res.string.p0_ctx_remove_role)
-    val detailLabel = stringResource(Res.string.p0_ctx_view_detail)
+    val removeLabel = stringResource(Res.string.deck_context_remove_role)
+    val detailLabel = stringResource(Res.string.deck_context_view_detail)
     val menu = remember(readOnly, openDetail != null, removeLabel, detailLabel) {
         listOf(
             ContextMenuItem(
@@ -559,29 +565,43 @@ private fun ActionStackGrid(
             .fillMaxWidth()
             .padding(horizontal = DRAWER_ROW_PADDING),
     ) {
-        stacks.chunked(DRAWER_ACTION_COLUMNS).forEach { rowStacks ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DRAWER_ACTION_GAP),
-            ) {
-                rowStacks.forEach { stack ->
-                    SlotCell(
-                        id = stack.id,
-                        count = stack.count,
-                        cards = cards,
-                        readOnly = readOnly,
-                        onOpenCard = onOpenCard,
-                        onRemoveOne = onRemoveOne,
-                        onRemoveAll = onRemoveAll,
-                        modifier = Modifier
-                            .weight(1f)
-                            .cardFaceAspectRatio(),
-                    )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = cardColumns(
+                availableWidthDp = maxWidth.value,
+                minItemWidthDp = DRAWER_ACTION_MIN_ITEM_WIDTH_DP,
+                maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+                gapDp = DRAWER_ACTION_GAP.value,
+                maxColumns = DRAWER_ACTION_COLUMNS,
+            )
+            val perItemDp = cardItemWidthDp(
+                availableWidthDp = maxWidth.value,
+                columns = columns,
+                minItemWidthDp = DRAWER_ACTION_MIN_ITEM_WIDTH_DP,
+                maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+                gapDp = DRAWER_ACTION_GAP.value,
+            )
+            stacks.chunked(columns).forEach { rowStacks ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(DRAWER_ACTION_GAP, Alignment.CenterHorizontally),
+                ) {
+                    rowStacks.forEach { stack ->
+                        SlotCell(
+                            id = stack.id,
+                            count = stack.count,
+                            cards = cards,
+                            readOnly = readOnly,
+                            onOpenCard = onOpenCard,
+                            onRemoveOne = onRemoveOne,
+                            onRemoveAll = onRemoveAll,
+                            modifier = Modifier
+                                .width(perItemDp.dp)
+                                .cardFaceAspectRatio(),
+                        )
+                    }
                 }
-                // 末行不足 6 格补空位，否则 weight 会把剩下的牌拉宽、列不对齐（同 CardGroup 的处理）
-                repeat(DRAWER_ACTION_COLUMNS - rowStacks.size) { Spacer(Modifier.weight(1f)) }
+                Spacer(Modifier.height(DRAWER_ACTION_GAP))
             }
-            Spacer(Modifier.height(DRAWER_ACTION_GAP))
         }
     }
 }
@@ -603,26 +623,41 @@ private fun ActionTileGrid(
             .fillMaxWidth()
             .padding(horizontal = DRAWER_ROW_PADDING),
     ) {
-        tiles.chunked(DRAWER_ACTION_COLUMNS).forEach { rowTiles ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DRAWER_ACTION_GAP),
-            ) {
-                rowTiles.forEach { id ->
-                    SlotCell(
-                        id = id,
-                        cards = cards,
-                        readOnly = readOnly,
-                        onOpenCard = onOpenCard,
-                        onRemoveOne = onRemoveOne,
-                        modifier = Modifier
-                            .weight(1f)
-                            .cardFaceAspectRatio(),
-                    )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = cardColumns(
+                availableWidthDp = maxWidth.value,
+                minItemWidthDp = DRAWER_ACTION_MIN_ITEM_WIDTH_DP,
+                maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+                gapDp = DRAWER_ACTION_GAP.value,
+                maxColumns = DRAWER_ACTION_COLUMNS,
+            )
+            val perItemDp = cardItemWidthDp(
+                availableWidthDp = maxWidth.value,
+                columns = columns,
+                minItemWidthDp = DRAWER_ACTION_MIN_ITEM_WIDTH_DP,
+                maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+                gapDp = DRAWER_ACTION_GAP.value,
+            )
+            tiles.chunked(columns).forEach { rowTiles ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(DRAWER_ACTION_GAP, Alignment.CenterHorizontally),
+                ) {
+                    rowTiles.forEach { id ->
+                        SlotCell(
+                            id = id,
+                            cards = cards,
+                            readOnly = readOnly,
+                            onOpenCard = onOpenCard,
+                            onRemoveOne = onRemoveOne,
+                            modifier = Modifier
+                                .width(perItemDp.dp)
+                                .cardFaceAspectRatio(),
+                        )
+                    }
                 }
-                repeat(DRAWER_ACTION_COLUMNS - rowTiles.size) { Spacer(Modifier.weight(1f)) }
+                Spacer(Modifier.height(DRAWER_ACTION_GAP))
             }
-            Spacer(Modifier.height(DRAWER_ACTION_GAP))
         }
     }
 }
@@ -654,9 +689,9 @@ private fun SlotCell(
         card.wikiContentId?.let { { onOpenCard(card) } }
     }
     // P2-6 桌面右键：减一张 / 清空这一叠（有张数时才有）/ 查看详情，动作全部复用既有回调
-    val removeOneLabel = stringResource(Res.string.p0_ctx_remove_one)
+    val removeOneLabel = stringResource(Res.string.deck_context_remove_one)
     val clearLabel = stringResource(Res.string.deckbuilder_clear)
-    val detailLabel = stringResource(Res.string.p0_ctx_view_detail)
+    val detailLabel = stringResource(Res.string.deck_context_view_detail)
     val menu = remember(readOnly, count, onRemoveOne, onRemoveAll, openDetail != null) {
         buildList {
             add(

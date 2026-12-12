@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -88,7 +89,9 @@ import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
 import com.gigi.tcg.ui.components.PagerArrows
-import com.gigi.tcg.ui.layout.adaptiveColumns
+import com.gigi.tcg.ui.layout.DESKTOP_CARD_MAX_WIDTH_DP
+import com.gigi.tcg.ui.layout.cardColumns
+import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.state_wiki_loading
 import com.gigi.tcg.shared.generated.wiki_card_data_error
@@ -107,9 +110,9 @@ private val GRID_SPACING = 8.dp
 private val GRID_CONTENT_PADDING = 12.dp
 
 /**
- * P2-6 自适应列数的两个口径（反推自「360dp 手机仍是 3 列」）：
+ * P2-6 / S4 自适应列数口径（反推自「360dp 手机仍是 3 列」）：
  * 可用宽 336dp（360 − 左右 12dp×2）时 `(336 + 8) / (100 + 8) = 3`；
- * 桌面宽窗由 [WIKI_MAX_COLUMNS] 封顶，不让卡面长成巨型图。
+ * 桌面宽窗由 [WIKI_MAX_COLUMNS] 封顶，卡面宽度再夹到 [DESKTOP_CARD_MAX_WIDTH_DP]，不让卡面长成巨型图。
  */
 private const val WIKI_MIN_ITEM_WIDTH_DP = 100f
 private const val WIKI_MAX_COLUMNS = 8
@@ -504,12 +507,14 @@ private fun CardGrid(
     state: LazyGridState,
     onCardClick: (CardVm) -> Unit,
 ) {
-    // P2-6：列数按实测宽自适应。360dp 手机 = 3 列（每列约 118dp，竖版缩略图 7:12 仍清晰），
-    // 宽窗最多 8 列（再宽只会把卡面拉成巨型图，没有信息量）。
+    // P2-6 / S4：列数按实测宽自适应。360dp 手机 = 3 列（每列约 118dp，竖版缩略图 7:12 仍清晰），
+    // 宽窗最多 8 列；桌面卡面宽度夹在 160dp 内（widthIn 在外、fillMaxWidth 在内），再宽只增列不拉宽。
+    val desktop = LocalPlatform.current.isDesktop
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val columns = adaptiveColumns(
+        val columns = cardColumns(
             availableWidthDp = maxWidth.value - GRID_CONTENT_PADDING.value * 2,
             minItemWidthDp = WIKI_MIN_ITEM_WIDTH_DP,
+            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
             gapDp = GRID_SPACING.value,
             maxColumns = WIKI_MAX_COLUMNS,
         )
@@ -523,16 +528,19 @@ private fun CardGrid(
         ) {
             // contentId 可能缺失（数据异常），用下标兜底避免 LazyGrid 重复 key 崩溃
             itemsIndexed(cards, key = { index, card -> card.contentId ?: "noid-$index" }) { _, card ->
-                WikiCard(card = card, onClick = { onCardClick(card) })
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    WikiCard(card = card, onClick = { onCardClick(card) }, desktop = desktop)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun WikiCard(card: CardVm, onClick: () -> Unit) {
+private fun WikiCard(card: CardVm, onClick: () -> Unit, desktop: Boolean) {
     Column(
         modifier = Modifier
+            .then(if (desktop) Modifier.widthIn(max = DESKTOP_CARD_MAX_WIDTH_DP.dp) else Modifier)
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)

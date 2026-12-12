@@ -80,6 +80,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -125,12 +126,14 @@ import com.gigi.tcg.domain.deck.actionCount
 import com.gigi.tcg.ui.components.CompactSearchField
 import com.gigi.tcg.ui.components.ContextMenuItem
 import com.gigi.tcg.ui.components.DeckCardShape
-import com.gigi.tcg.ui.layout.adaptiveColumns
-import com.gigi.tcg.shared.generated.p0_ctx_add_card
-import com.gigi.tcg.shared.generated.p0_ctx_add_one
-import com.gigi.tcg.shared.generated.p0_ctx_remove_one
-import com.gigi.tcg.shared.generated.p0_ctx_remove_role
-import com.gigi.tcg.shared.generated.p0_ctx_view_detail
+import com.gigi.tcg.ui.layout.DESKTOP_CARD_MAX_WIDTH_DP
+import com.gigi.tcg.ui.layout.cardColumns
+import com.gigi.tcg.ui.platform.LocalPlatform
+import com.gigi.tcg.shared.generated.deck_context_add_card
+import com.gigi.tcg.shared.generated.deck_context_add_one
+import com.gigi.tcg.shared.generated.deck_context_remove_one
+import com.gigi.tcg.shared.generated.deck_context_remove_role
+import com.gigi.tcg.shared.generated.deck_context_view_detail
 
 /**
  * P2-6 自适应口径：手机列数是「下限」，桌面宽窗才往上加。
@@ -751,13 +754,14 @@ private fun RolePoolGrid(
 ) {
     // P2-6：桌面右键菜单文案。🔴 角色池的点击是「切换」语义（选中再点 = 移出），
     // 所以菜单文案必须跟着 selected 走，否则会出现「写着加入、点了其实移出」的错语义。
-    val addLabel = stringResource(Res.string.p0_ctx_add_card)
-    val removeRoleLabel = stringResource(Res.string.p0_ctx_remove_role)
-    val detailLabel = stringResource(Res.string.p0_ctx_view_detail)
+    val addLabel = stringResource(Res.string.deck_context_add_card)
+    val removeRoleLabel = stringResource(Res.string.deck_context_remove_role)
+    val detailLabel = stringResource(Res.string.deck_context_view_detail)
     BoxWithConstraints(modifier = modifier) {
-        val columns = adaptiveColumns(
+        val columns = cardColumns(
             availableWidthDp = maxWidth.value - POOL_CONTENT_PADDING.value * 2,
             minItemWidthDp = ROLE_POOL_MIN_ITEM_WIDTH_DP,
+            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
             gapDp = POOL_ITEM_SPACING.value,
             maxColumns = POOL_MAX_COLUMNS,
         )
@@ -834,13 +838,14 @@ private fun ActionPoolGrid(
     userScrollEnabled: Boolean = true,
 ) {
     // P2-6：桌面右键菜单文案（行动牌池 = 加一张 / 减一张 / 查看详情）
-    val addOneLabel = stringResource(Res.string.p0_ctx_add_one)
-    val removeOneLabel = stringResource(Res.string.p0_ctx_remove_one)
-    val detailLabel = stringResource(Res.string.p0_ctx_view_detail)
+    val addOneLabel = stringResource(Res.string.deck_context_add_one)
+    val removeOneLabel = stringResource(Res.string.deck_context_remove_one)
+    val detailLabel = stringResource(Res.string.deck_context_view_detail)
     BoxWithConstraints(modifier = modifier) {
-        val columns = adaptiveColumns(
+        val columns = cardColumns(
             availableWidthDp = maxWidth.value - POOL_CONTENT_PADDING.value * 2,
             minItemWidthDp = ACTION_POOL_MIN_ITEM_WIDTH_DP,
+            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
             gapDp = POOL_ITEM_SPACING.value,
             maxColumns = POOL_MAX_COLUMNS,
         )
@@ -980,25 +985,30 @@ private fun PoolCard(
     onLongClick: (() -> Unit)? = null,
     contextMenu: List<ContextMenuItem> = emptyList(),
 ) {
+    val desktop = LocalPlatform.current.isDesktop
     Column(modifier = modifier.alpha(if (dimmed) 0.45f else 1f)) {
-        Box {
-            DeckCardFace(
-                card = card.copy(thumbUrl = card.poolThumbUrl ?: card.thumbUrl),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .cardFaceAspectRatio(),
-                badgeText = badgeText,
-                onClick = onClick,
-                onLongClick = onLongClick,
-                enabled = enabled,
-                contextMenu = contextMenu,
-            )
-            if (selected) {
-                Box(
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // 内层 Box 按卡面尺寸包裹：选中描边 matchParentSize 贴着卡面，不跟着外层格子撑满
+            Box {
+                DeckCardFace(
+                    card = card.copy(thumbUrl = card.poolThumbUrl ?: card.thumbUrl),
                     modifier = Modifier
-                        .matchParentSize()
-                        .border(2.dp, MaterialTheme.colorScheme.primary, DeckCardShape),
+                        .then(if (desktop) Modifier.widthIn(max = DESKTOP_CARD_MAX_WIDTH_DP.dp) else Modifier)
+                        .fillMaxWidth()
+                        .cardFaceAspectRatio(),
+                    badgeText = badgeText,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    enabled = enabled,
+                    contextMenu = contextMenu,
                 )
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .border(2.dp, MaterialTheme.colorScheme.primary, DeckCardShape),
+                    )
+                }
             }
         }
         Text(

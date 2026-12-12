@@ -34,3 +34,60 @@ fun adaptiveColumns(
     val fit = ((availableWidthDp + gap) / (minItemWidthDp + gap)).toInt()
     return fit.coerceIn(1, cap)
 }
+
+/**
+ * 桌面卡面宽上限（D8 拍板值，单位 dp）：宽窗下卡面到此为止，网格增列而不是把卡片拉宽；
+ * 手机宽度下单元格本来就小于该值，不会触顶。需要目视复审微调时，只改这一个常量。
+ */
+const val DESKTOP_CARD_MAX_WIDTH_DP: Float = 160f
+
+/**
+ * 卡面网格列数（S4）：在「单项宽先夹到 [minItemWidthDp, maxItemWidthDp]」的前提下，求最大可行列数。
+ *
+ * 算术：
+ * - n 列塞下 ⇔ 每张未收缩的宽度 `(W - (n-1)·g)/n ≥ minItemWidthDp`，
+ *   解得 `n ≤ floor((W + g) / (minItemWidthDp + g))`；
+ * - 渲染层用 `widthIn(max = maxItemWidthDp)` 把卡片夹在上限内（宽窗卡片不超过 [maxItemWidthDp]），
+ *   多余宽度以格间距 / 居中留白吸收，不回拉卡片；
+ * - 结果夹到 `[1, maxColumns]`：窄窗（≤最小项宽）退 1 列，宽窗受 [maxColumns] 封顶。
+ *
+ * @param availableWidthDp 内容区可用宽（已扣网格自身左右 contentPadding）
+ * @param minItemWidthDp 单格可接受的最小宽（低于它视为溢出，必须减列）
+ * @param maxItemWidthDp 单格视觉宽上限（桌面卡面宽上限，见 [DESKTOP_CARD_MAX_WIDTH_DP]）
+ * @param gapDp 格间距（0 / 负值按 0 处理）
+ * @param maxColumns 列数上限（≤0 按 1 处理）
+ */
+fun cardColumns(
+    availableWidthDp: Float,
+    minItemWidthDp: Float,
+    maxItemWidthDp: Float,
+    gapDp: Float,
+    maxColumns: Int,
+): Int {
+    val cap = maxColumns.coerceAtLeast(1)
+    if (!availableWidthDp.isFinite() || availableWidthDp <= 0f) return 1
+    if (!minItemWidthDp.isFinite() || minItemWidthDp <= 0f) return cap
+    val gap = if (gapDp.isFinite() && gapDp > 0f) gapDp else 0f
+    // 上限宽（maxItemWidthDp）只做渲染层夹取依据；列数由「卡片收缩到最小宽仍不溢出」的边界决定
+    val fit = ((availableWidthDp + gap) / (minItemWidthDp + gap)).toInt()
+    return fit.coerceIn(1, cap)
+}
+
+/**
+ * 给定 [columns] 列时单格实际宽度（dp），已夹到 [minItemWidthDp, maxItemWidthDp]。
+ * 供「显式 Modifier.width(...)」的定宽格做宽度预算；与 [cardColumns] 同一套算术。
+ */
+fun cardItemWidthDp(
+    availableWidthDp: Float,
+    columns: Int,
+    minItemWidthDp: Float,
+    maxItemWidthDp: Float,
+    gapDp: Float,
+): Float {
+    val cols = columns.coerceAtLeast(1)
+    val maxW = if (maxItemWidthDp.isFinite() && maxItemWidthDp > 0f) maxItemWidthDp else minItemWidthDp
+    val gap = if (gapDp.isFinite() && gapDp > 0f) gapDp else 0f
+    if (!availableWidthDp.isFinite() || availableWidthDp <= 0f) return minItemWidthDp.coerceAtMost(maxW)
+    val raw = (availableWidthDp - (cols - 1) * gap) / cols
+    return raw.coerceIn(minItemWidthDp, maxW)
+}

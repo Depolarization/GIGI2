@@ -31,6 +31,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -81,13 +82,17 @@ import com.gigi.tcg.ui.components.DeckCardShape
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.LocalToastAction
 import com.gigi.tcg.ui.components.LoadingView
+import com.gigi.tcg.ui.layout.DESKTOP_CARD_MAX_WIDTH_DP
+import com.gigi.tcg.ui.layout.cardColumns
+import com.gigi.tcg.ui.layout.cardItemWidthDp
 import kotlinx.coroutines.launch
 
 /** 卡面宽高比：接口图片 URL 自带 `resize,m_fixed,h_275,w_160`，按原比例摆框，避免 Crop 切掉卡名 */
 // CARD_FACE_ASPECT_RATIO / DeckCardShape 已下沉 ui.components（V60/P1 组件归一）
 
-/** 详情卡位列数与间距：三等分（weight(1f)），不按屏宽推算固定 tile 宽 */
+/** 详情卡位列数与间距：手机上三等分；桌面宽窗卡面夹到 [DESKTOP_CARD_MAX_WIDTH_DP]，整组居中增列 */
 private const val DECK_GRID_COLUMNS = 3
+private const val DECK_MIN_ITEM_WIDTH_DP = 100f
 private val DECK_GRID_GAP = 8.dp
 
 /**
@@ -361,10 +366,10 @@ private fun DeckDetail(
 }
 
 /**
- * 一组卡面：**真三等分**（Row + weight(1f)）。
- * 🔴 此前是 FlowRow + 固定 104.dp tile 宽 —— 那是按 360dp 屏推算出来的常量，
- * 换到实际屏宽就凑不满一行、末尾留下不等宽的空隙（用户第 9 项"不是 3 等分"）。
- * 末行不足 3 张时补空 Spacer 占位，否则 weight 会把剩下的两张拉宽、列不对齐。
+ * 一组卡面：定宽格 + 整组居中。
+ * 🔴 此前是 Row + weight(1f) 真三等分 —— 宽窗会把卡面一起拉大变形；S4 起列数由 [cardColumns]
+ * 推导，单格宽度按均分算完再夹到 [DESKTOP_CARD_MAX_WIDTH_DP]，多余宽度以居中留白吸收。
+ * 手机 360/412dp 下仍是 3 列（见 [DECK_MIN_ITEM_WIDTH_DP] 算例），观感不变。
  *
  * `showCount` 由分组类型决定：行动牌组传 true（同一张牌可携带多份），角色牌组传 false（见 [DeckCardTile]）。
  * [onCardClick] 上抛「点了哪张牌」，由详情页按牌名解析图鉴 contentId。
@@ -386,23 +391,36 @@ private fun CardGroup(
         )
         return
     }
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = MyRowHorizontalPadding)) {
-        cards.chunked(DECK_GRID_COLUMNS).forEach { rowCards ->
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MyRowHorizontalPadding),
+    ) {
+        val columns = cardColumns(
+            availableWidthDp = maxWidth.value,
+            minItemWidthDp = DECK_MIN_ITEM_WIDTH_DP,
+            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            gapDp = DECK_GRID_GAP.value,
+            maxColumns = DECK_GRID_COLUMNS,
+        )
+        val perItemDp = cardItemWidthDp(
+            availableWidthDp = maxWidth.value,
+            columns = columns,
+            minItemWidthDp = DECK_MIN_ITEM_WIDTH_DP,
+            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            gapDp = DECK_GRID_GAP.value,
+        )
+        cards.chunked(columns).forEach { rowCards ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DECK_GRID_GAP),
+                horizontalArrangement = Arrangement.spacedBy(DECK_GRID_GAP, Alignment.CenterHorizontally),
             ) {
                 rowCards.forEach { card ->
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.width(perItemDp.dp)) {
                         DeckCardTile(
                             card = card,
                             showCount = showCount,
                             onClick = { onCardClick(card) },
                         )
                     }
-                }
-                repeat(DECK_GRID_COLUMNS - rowCards.size) {
-                    Spacer(Modifier.weight(1f))
                 }
             }
             Spacer(Modifier.height(DECK_GRID_GAP))

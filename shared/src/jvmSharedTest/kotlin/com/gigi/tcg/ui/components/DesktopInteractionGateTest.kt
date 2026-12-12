@@ -79,7 +79,7 @@ class DesktopInteractionGateTest {
     @Test
     fun `四处网格都按自适应列数建表`() {
         val wiki = code("$screens/cardwiki/CardWikiRoute.kt")
-        assertTrue("图鉴网格必须自适应", wiki.contains("adaptiveColumns(") && wiki.contains("GridCells.Fixed(columns)"))
+        assertTrue("图鉴网格必须自适应", wiki.contains("cardColumns(") && wiki.contains("GridCells.Fixed(columns)"))
         assertFalse("图鉴不得残留写死 3 列", wiki.contains("GridCells.Fixed(3)"))
 
         val cardBacks = code("$screens/my/MyCardBacksPage.kt")
@@ -191,11 +191,11 @@ class DesktopInteractionGateTest {
             "角色池菜单文案必须按 selected 切换（选中=移出，否则=加入）",
             pool.contains("label = if (selected) removeRoleLabel else addLabel"),
         )
-        assertTrue("角色池仍导 p0_ctx_remove_role 文案", pool.contains("Res.string.p0_ctx_remove_role"))
+        assertTrue("角色池仍导 deck_context_remove_role 文案", pool.contains("Res.string.deck_context_remove_role"))
         // ② 行动牌池：加/减两条都在，且「加一张」不得在 count 已满时可用（cycle 会清零）
         assertTrue("行动牌池必须有「加一张」", pool.contains("label = addOneLabel"))
         assertTrue("行动牌池必须有「减一张」", pool.contains("label = removeOneLabel"))
-        assertTrue("行动牌池仍导 p0_ctx_remove_one 文案", pool.contains("Res.string.p0_ctx_remove_one"))
+        assertTrue("行动牌池仍导 deck_context_remove_one 文案", pool.contains("Res.string.deck_context_remove_one"))
         assertTrue(
             "「加一张」必须以 count < maxCount 且未满编为前提",
             pool.contains("count < card.maxCount && !actionsFull"),

@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -109,12 +110,20 @@ import com.gigi.tcg.ui.components.AppImage
 import com.gigi.tcg.ui.components.CARD_FACE_ASPECT_RATIO
 import com.gigi.tcg.ui.components.DeckCardShape
 import com.gigi.tcg.ui.components.EmptyState
+import com.gigi.tcg.ui.layout.DESKTOP_CARD_MAX_WIDTH_DP
+import com.gigi.tcg.ui.layout.cardColumns
+import com.gigi.tcg.ui.layout.cardItemWidthDp
 import com.gigi.tcg.ui.theme.LocalSemanticColors
 
 // ───────────────────────── dock 尺寸（M3 实装常量推导，非拍脑袋） ─────────────────────────
 internal const val DOCK_HANDLE_HEIGHT_DP: Float = 48f
 internal const val DOCK_TITLE_BAR_HEIGHT_DP: Float = 48f
 internal const val DOCK_EXPANDED_HEIGHT_FRACTION: Float = 0.6f
+
+/** 荣誉格：最大列数 / 最小格宽 / 间距；桌面宽窗卡面夹到 [DESKTOP_CARD_MAX_WIDTH_DP]，整组居中 */
+private const val HONOR_MAX_COLUMNS = 3
+private const val HONOR_MIN_ITEM_WIDTH_DP = 100f
+private val HONOR_GAP = 8.dp
 
 internal fun dockPeekHeightDp(): Dp = (DOCK_HANDLE_HEIGHT_DP + DOCK_TITLE_BAR_HEIGHT_DP).dp
 
@@ -501,7 +510,7 @@ private fun ChallengeDeckCard(entry: GcgChallengeDeck, onClick: () -> Unit) {
     val winCount = challengeDeckWinCount(entry)
     Card(
         onClick = onClick,
-        modifier = Modifier.width(232.dp),
+        modifier = Modifier.widthIn(max = 320.dp).width(232.dp),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = if (winCount >= 5) {
@@ -606,51 +615,67 @@ private fun HonorSection(
         title = stringResource(Res.string.my_challenge_honor_title),
         meta = stringResource(Res.string.my_challenge_honor_meta),
     )
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = MyRowHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        visible.chunked(3).forEachIndexed { rowIndex, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEachIndexed { columnIndex, honor ->
-                    val index = rowIndex * 3 + columnIndex
-                    HonorTile(
-                        honor = honor,
-                        selected = index == selectedSafe,
-                        onClick = { selectedIndex = index },
-                        modifier = Modifier.weight(1f),
+        val columns = cardColumns(
+            availableWidthDp = maxWidth.value,
+            minItemWidthDp = HONOR_MIN_ITEM_WIDTH_DP,
+            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            gapDp = HONOR_GAP.value,
+            maxColumns = HONOR_MAX_COLUMNS,
+        )
+        val perItemDp = cardItemWidthDp(
+            availableWidthDp = maxWidth.value,
+            columns = columns,
+            minItemWidthDp = HONOR_MIN_ITEM_WIDTH_DP,
+            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            gapDp = HONOR_GAP.value,
+        )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(HONOR_GAP),
+        ) {
+            visible.chunked(columns).forEachIndexed { rowIndex, row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(HONOR_GAP, Alignment.CenterHorizontally),
+                ) {
+                    row.forEachIndexed { columnIndex, honor ->
+                        val index = rowIndex * columns + columnIndex
+                        HonorTile(
+                            honor = honor,
+                            selected = index == selectedSafe,
+                            onClick = { selectedIndex = index },
+                            modifier = Modifier.width(perItemDp.dp),
+                        )
+                    }
+                }
+            }
+            if (honors.size > 3) {
+                FilledTonalButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (expanded) {
+                            stringResource(Res.string.my_challenge_honor_collapse)
+                        } else {
+                            stringResource(Res.string.my_challenge_honor_expand, honors.size)
+                        },
+                    )
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
                     )
                 }
-                repeat((3 - row.size).coerceAtLeast(0)) {
-                    Spacer(Modifier.weight(1f))
-                }
             }
+            HonorDetail(
+                honor = honors.getOrNull(selectedSafe),
+                index = selectedSafe,
+                onClick = { onOpenCardName(honors.getOrNull(selectedSafe)?.name) },
+            )
         }
-        if (honors.size > 3) {
-            FilledTonalButton(
-                onClick = { expanded = !expanded },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    if (expanded) {
-                        stringResource(Res.string.my_challenge_honor_collapse)
-                    } else {
-                        stringResource(Res.string.my_challenge_honor_expand, honors.size)
-                    },
-                )
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = null,
-                )
-            }
-        }
-        HonorDetail(
-            honor = honors.getOrNull(selectedSafe),
-            index = selectedSafe,
-            onClick = { onOpenCardName(honors.getOrNull(selectedSafe)?.name) },
-        )
     }
 }
 
