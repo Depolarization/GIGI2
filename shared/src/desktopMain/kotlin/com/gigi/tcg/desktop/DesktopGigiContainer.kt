@@ -188,6 +188,7 @@ class DesktopGigiContainer(private val desktop: DesktopAppContainer) : GigiConta
         http = desktop.http,
         downloadsRoot = defaultDownloadsRoot(),
         reveal = DesktopReveal::select,
+        dataDir = dataDir,
     )
 
     /** 组牌器布局等 UI 偏好：真身落 %APPDATA%\GIGI\ui_prefs.properties（原子写，键名同 Android） */

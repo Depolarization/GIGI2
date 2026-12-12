@@ -60,6 +60,8 @@ fun main(args: Array<String>) {
     }
 
     installDesktopPlatform()
+    // S6：启动时读上次更新结果（成功 / 失败原因 / 遗留 pending），失败不静默丢弃
+    DesktopUpdateApply.checkPendingOnStartup()
     application {
         var closing = false
         val windowRef = arrayOfNulls<AwtWindow>(1)
@@ -82,6 +84,8 @@ fun main(args: Array<String>) {
                         },
                     )
                     if (approved) {
+                        // S6：退出前拉起 helper（若有待应用记录），由它等本进程退出后覆盖解压
+                        DesktopUpdateApply.launchHelperIfPending()
                         EventQueue.invokeLater { exitApplication() }
                     } else {
                         closing = false

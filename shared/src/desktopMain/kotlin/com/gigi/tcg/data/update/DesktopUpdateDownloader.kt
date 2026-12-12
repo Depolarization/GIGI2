@@ -19,6 +19,7 @@ import com.gigi.tcg.desktop.DesktopWork
 import com.gigi.tcg.di.UpdateDownloaderPort
 import com.gigi.tcg.platform.DesktopReveal
 import com.gigi.tcg.platform.GigiLog
+import com.gigi.tcg.platform.Platform
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Files
@@ -40,7 +41,11 @@ import okhttp3.Request
 
 /** 下载结果（给日志与将来的 UI 用；成败都在这里，不靠异常穿透到调用点） */
 sealed interface UpdateDownloadResult {
-    data class Success(val file: Path) : UpdateDownloadResult
+    /**
+     * @param pending 校验通过且防呆过之后登记的「待应用」记录；
+     *   null = 无 sha256（只手动解压）/ 防呆未过，不做退出后自动覆盖。
+     */
+    data class Success(val file: Path, val pending: PendingUpdate? = null) : UpdateDownloadResult
     data class Failed(val message: String) : UpdateDownloadResult
 }
 
@@ -78,6 +83,10 @@ class DesktopUpdateDownloader(
     private val reveal: (Path) -> Boolean = { DesktopReveal.select(it) },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val dispatch: (suspend () -> Unit) -> Unit = { block -> scope.launch { block() } },
+    /** 待应用记录落盘目录（默认 %APPDATA%\GIGI；测试注入临时目录） */
+    private val dataDir: Path? = null,
+    /** 安装目录解析器（测试注入；生产由 codeSource 反推 jpackage app-image 根） */
+    private val installDirResolver: (() -> Path)? = null,
 ) : UpdateDownloaderPort {
 
     override fun isDirectAsset(url: String): Boolean = isWindowsZipUrl(url)
@@ -141,9 +150,11 @@ class DesktopUpdateDownloader(
                 val target = uniqueFile(dir.resolve(fileNameFor(versionName)))
                 moveAtomic(part, target)
                 GigiLog.i(TAG, "更新包下载完成 $target size=${Files.size(target)} sha256=${expected ?: "未校验"}")
+                // S6：校验通过后登记「退出后自动覆盖」意图；无 sha / 防呆未过 ⇒ pending=null，只手动解压
+                val pending = recordPending(target, versionName, expected)
                 // 可见结果 = 资源管理器里选中这个文件（spoiler：桌面没有通知栏，这是唯一的「下好了」信号）
                 if (!reveal(target)) GigiLog.w(TAG, "无法在资源管理器选中 $target（文件已落盘）")
-                return@withContext UpdateDownloadResult.Success(target)
+                return@withContext UpdateDownloadResult.Success(target, pending)
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 // 取消（进程退出/作用域结束）也必须清干净，否则用户看到一个永远长不大的 .part
                 deleteQuietly(part)
@@ -213,9 +224,62 @@ class DesktopUpdateDownloader(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    /**
+     * 登记待应用更新：sha256 非空 + 目标目录 / ZIP 位置防呆全过才写 pending 记录。
+     * 任一口径不满足都不落记录：无 sha ⇒ 提示手动解压；防呆未过 ⇒ 日志说明原因，ZIP 仍在下载目录。
+     */
+    private fun recordPending(zip: Path, versionName: String?, expectedSha256: String?): PendingUpdate? {
+        val expected = expectedSha256?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (expected == null) {
+            GigiLog.w(TAG, "清单没有 sha256：不自动覆盖，请手动解压 $zip（与 Android 无 sha 跳过校验同口径）")
+            return null
+        }
+        val dir = dataDir ?: runCatching { Platform.env.dataDir }.getOrNull()
+        if (dir == null) {
+            GigiLog.w(TAG, "数据目录不可用，不登记自动更新：$zip")
+            return null
+        }
+        val installDir = runCatching { installDirResolver?.invoke() ?: resolveInstallDir(currentCodeSource()) }.getOrNull()
+        if (installDir == null) {
+            GigiLog.w(TAG, "无法解析安装目录，不登记自动更新：$zip")
+            return null
+        }
+        when (val check = validateTargetDir(installDir)) {
+            is TargetDirCheck.Invalid -> {
+                GigiLog.w(TAG, "目标目录防呆未过：${check.reason}，不登记自动更新（可手动解压 $zip）")
+                return null
+            }
+            TargetDirCheck.Ok -> Unit
+        }
+        if (!validateZipLocation(zip, downloadsRoot)) {
+            GigiLog.w(TAG, "更新包位置防呆未过：$zip 不在 Downloads\\$UPDATE_DOWNLOAD_DIR_NAME 下，不登记自动更新")
+            return null
+        }
+        val pending = PendingUpdate(
+            zipPath = zip,
+            targetDir = installDir,
+            version = versionName.orEmpty(),
+            sha256 = expected,
+        )
+        DesktopPendingUpdateStore(dir).write(pending)
+        GigiLog.i(TAG, "已登记待应用更新：$zip → $installDir version=${pending.version}，退出后由 helper 覆盖")
+        return pending
+    }
+
+    /** 当前 JVM codeSource 路径（classes 目录 / jar）；解析失败回落工作目录 */
+    internal fun currentCodeSource(): Path {
+        val location = runCatching {
+            DesktopUpdateDownloader::class.java.protectionDomain.codeSource?.location
+        }.getOrNull()
+        return when (location) {
+            null -> Paths.get("").toAbsolutePath()
+            else -> runCatching { Paths.get(location.toURI()) }.getOrNull() ?: Paths.get("").toAbsolutePath()
+        }
+    }
+
     private companion object {
         const val TAG = "updateDownloader"
-        const val UPDATE_DIR_NAME = "GIGI"
+        const val UPDATE_DIR_NAME = UPDATE_DOWNLOAD_DIR_NAME
     }
 }
 
