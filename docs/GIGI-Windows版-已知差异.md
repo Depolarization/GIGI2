@@ -36,7 +36,7 @@ Android 与 Windows 共用同一份 `shared/` UI 与同一套数据层，所以*
 | 桌面 GIF 走 Skia | `shared/src/desktopMain/.../ui/components/SkiaAnimatedGif.kt` + `PlatformRemoteImage.desktop.kt` |
 | 图片另存目录 | `shared/src/desktopMain/.../ui/platform/DesktopImageSaver.kt`（`~/Pictures/GIGI/<类别>`） |
 | 单栏阈值（行动牌 >60 行才双栏、角色牌恒单栏） | `shared/src/jvmSharedMain/.../ui/screens/cardstats/StatsExportSpec.kt` |
-| ZIP 体积 / 图标子集 / 运行时模块 / 随包许可 | `.task/evidence/P3-6/verifyGreenZip.stdout.log`（1.0.5 重打包后 ZIP 69,270,549 B；`LICENSE` 11,357 B + `NOTICE` 972 B） |
+| ZIP 体积 / 图标子集 / 运行时模块 / 随包许可 | `.task/evidence/P3-6/verifyGreenZip.stdout.log`（1.0.5 重打包后 ZIP 约 69.27MB / 69,270,535 B，重打包有几十字节时间戳差异；`LICENSE` 11,357 B + `NOTICE` 972 B） |
 
 ## 待确认清单（需产品/设计拍板）
 
