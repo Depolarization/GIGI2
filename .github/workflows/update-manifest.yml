@@ -1,3 +1,14 @@
+# P3-3：Release 发布后自动重写根 update.json（双平台）。
+#
+# 这份清单是用户「检查更新」的唯一依据，所以三条纪律写在这里，改 workflow 时别忘：
+#   1. **版本号只认根 version.properties**（version.name / version.code）。P1-5 之后
+#      app/build.gradle.kts 里已经没有 versionName/versionCode 了，用正则去抓是必炸的老写法。
+#   2. 顶层字段保持 Android 旧口径，`platforms.android` 与它逐字段相等 ⇒ 老客户端读顶层无感；
+#      `platforms.windows` 指向绿色 ZIP（桌面按 versionName 判新旧，versionCode 仅信息位）。
+#   3. 根 update.json **不在本地手改**：只有真正发布（release published）时才由这里重写。
+#      没发版就别动它，更不能伪造未发布版本的 URL / sha256。
+#
+# 生成逻辑全在 scripts/generate_update_manifest.py（纯 stdlib，带 scripts/test_generate_update_manifest.py 自测）。
 name: Sync update manifest
 
 on:
@@ -11,81 +22,67 @@ jobs:
   update-manifest:
     if: github.event.release.prerelease == false
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      REPOSITORY: ${{ github.repository }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
         with:
           ref: main
 
-      # 从 Release 资产取 APK：清单里的版本号/大小/SHA-256 都以真实产物为准
-      - name: Download release APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+      # 资产是清单里 size / sha256 的唯一来源：APK + Windows 绿色 ZIP，两个都要下
+      - name: Download release assets
         run: |
           mkdir -p .manifest
           gh release download "${RELEASE_TAG}" \
-            --repo "${GITHUB_REPOSITORY}" \
+            --repo "${REPOSITORY}" \
             --pattern "*.apk" \
+            --pattern "*windows*.zip" \
             --dir .manifest
+          echo "--- downloaded assets ---"
+          ls -l .manifest
 
-      - name: Generate update.json
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          RELEASE_BODY: ${{ github.event.release.body }}
-          RELEASE_PUBLISHED_AT: ${{ github.event.release.published_at }}
-          REPOSITORY: ${{ github.repository }}
+      # release body 是多行文本：写进文件再交给生成器，绝不塞进 shell 表达式
+      - name: Fetch release body and publishedAt
         run: |
+          gh release view "${RELEASE_TAG}" \
+            --repo "${REPOSITORY}" \
+            --json body,publishedAt > .manifest/release.json
           python3 - <<'PY'
-          import glob
-          import hashlib
           import json
-          import os
-          import re
-          import sys
+          import pathlib
 
-          tag = os.environ["RELEASE_TAG"]
-          version_name = tag[1:] if tag.startswith("v") else tag
-          gradle = open("app/build.gradle.kts", encoding="utf-8").read()
-          gradle_name = re.search(r'versionName\s*=\s*"([^"]+)"', gradle).group(1)
-          version_code = int(re.search(r'versionCode\s*=\s*(\d+)', gradle).group(1))
-          if gradle_name != version_name:
-              sys.exit(f"tag {tag} 与 app/build.gradle.kts versionName {gradle_name} 不一致")
-
-          apks = sorted(glob.glob(".manifest/*.apk"))
-          if not apks:
-              sys.exit("release 没有 APK 资产")
-          apk = next((p for p in apks if p.endswith("app-release.apk")), apks[0])
-          with open(apk, "rb") as f:
-              data = f.read()
-
-          manifest = {
-              "versionName": version_name,
-              "versionCode": version_code,
-              "body": os.environ.get("RELEASE_BODY", ""),
-              "downloadUrl": (
-                  f"https://github.com/{os.environ['REPOSITORY']}/releases/download/"
-                  f"{tag}/{os.path.basename(apk)}"
-              ),
-              "publishedAt": os.environ.get("RELEASE_PUBLISHED_AT", ""),
-              "sha256": hashlib.sha256(data).hexdigest(),
-              "size": len(data),
-          }
-          with open("update.json", "w", encoding="utf-8") as f:
-              json.dump(manifest, f, ensure_ascii=False, indent=2)
-              f.write("\n")
-          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          meta = json.loads(pathlib.Path(".manifest/release.json").read_text(encoding="utf-8"))
+          body = meta.get("body") or ""
+          published_at = meta.get("publishedAt") or ""
+          pathlib.Path(".manifest/body.md").write_text(body, encoding="utf-8")
+          pathlib.Path(".manifest/published-at.txt").write_text(published_at, encoding="utf-8")
+          print(f"body chars={len(body)} publishedAt={published_at}")
+          if not published_at:
+              raise SystemExit("release 没有 publishedAt，拒绝生成清单")
           PY
 
+      - name: Generate update.json
+        run: |
+          python3 scripts/generate_update_manifest.py \
+            --assets-dir .manifest \
+            --tag "${RELEASE_TAG}" \
+            --body-file .manifest/body.md \
+            --published-at "$(cat .manifest/published-at.txt)" \
+            --repo "${REPOSITORY}" \
+            --output update.json
+          echo "--- update.json ---"
+          head -c 600 update.json
+
       - name: Commit manifest
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add update.json
           if git diff --cached --quiet; then
-            echo "update.json 无变化"
+            echo "update.json 无变化，跳过提交"
             exit 0
           fi
           git commit -m "chore: sync update.json for ${RELEASE_TAG} [skip ci]"

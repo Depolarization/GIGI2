@@ -1,0 +1,29 @@
+{
+  "versionName": "1.0.5",
+  "versionCode": 6,
+  "body": "1.0.5 更新内容\n\n新增\n- Windows 桌面正式版（绿色免安装 ZIP，含 ico 图标与精简运行时）\n- update.json 双平台分区：platforms.android / platforms.windows\n- 桌面端硬件键盘 Enter 提交 / Esc 取消、跟随系统深色、单实例、关窗保护\n\n改进\n- 绿色包体积 100.4MB → 66.1MB（material-icons 子集化）\n",
+  "downloadUrl": "https://github.com/Depolarization/GIGI2/releases/download/v1.0.5/app-release.apk",
+  "publishedAt": "2026-12-12T10:00:00Z",
+  "sha256": "c96b7c22a9a929348a51bce952b2f416995bc382d670b195c26f111524439eb7",
+  "size": 4403017,
+  "platforms": {
+    "android": {
+      "versionName": "1.0.5",
+      "versionCode": 6,
+      "body": "1.0.5 更新内容\n\n新增\n- Windows 桌面正式版（绿色免安装 ZIP，含 ico 图标与精简运行时）\n- update.json 双平台分区：platforms.android / platforms.windows\n- 桌面端硬件键盘 Enter 提交 / Esc 取消、跟随系统深色、单实例、关窗保护\n\n改进\n- 绿色包体积 100.4MB → 66.1MB（material-icons 子集化）\n",
+      "downloadUrl": "https://github.com/Depolarization/GIGI2/releases/download/v1.0.5/app-release.apk",
+      "publishedAt": "2026-12-12T10:00:00Z",
+      "sha256": "c96b7c22a9a929348a51bce952b2f416995bc382d670b195c26f111524439eb7",
+      "size": 4403017
+    },
+    "windows": {
+      "versionName": "1.0.5",
+      "versionCode": 6,
+      "body": "1.0.5 更新内容\n\n新增\n- Windows 桌面正式版（绿色免安装 ZIP，含 ico 图标与精简运行时）\n- update.json 双平台分区：platforms.android / platforms.windows\n- 桌面端硬件键盘 Enter 提交 / Esc 取消、跟随系统深色、单实例、关窗保护\n\n改进\n- 绿色包体积 100.4MB → 66.1MB（material-icons 子集化）\n",
+      "downloadUrl": "https://github.com/Depolarization/GIGI2/releases/download/v1.0.5/GIGI-1.0.5-windows-x64.zip",
+      "publishedAt": "2026-12-12T10:00:00Z",
+      "sha256": "89698cf1c0d660b8c1499238710880adc747cf1ab779df129bd6b13bde707d93",
+      "size": 69265439
+    }
+  }
+}
