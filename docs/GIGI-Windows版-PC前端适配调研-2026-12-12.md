@@ -370,15 +370,16 @@
 - 风险：M3 Sheet 默认 `skipPartiallyExpanded=true` 与自定义 `maxHeight` 叠加时展开动画可能跳变；下拉 Popup 锚点不受影响但需复看。
 - 依赖：D3（已定：不做侧栏）。
 
-### S4 · 卡面上限 + 任何情况不拉伸
+### S4 · 卡面上限 + 任何情况不拉伸（含导出贴图）
 
-- 改动文件：`CardWikiRoute.kt:509-515,542-546`（图鉴）、`DeckPool.kt:985-995`（卡池）、`DeckDrawer.kt:462-469,562-623`（抽屉）、`MyDecksPage.kt:90-91,390-408`（我的卡组网格）、`MyChallengePage.kt:504,615-630`（胜冠卡行/荣誉格）。
+- 改动文件：`CardWikiRoute.kt:509-515,542-546`（图鉴）、`DeckPool.kt:985-995`（卡池）、`DeckDrawer.kt:462-469,562-623`（抽屉）、`MyDecksPage.kt:90-91,390-408`（我的卡组网格）、`MyChallengePage.kt:504,615-630`（胜冠卡行/荣誉格）；**导出侧** `shared/src/desktopMain/kotlin/com/gigi/tcg/export/deck/DeckImage.kt:158-169`（`drawSlot`）。
 - 三条硬约束（验收即按此静态扫描）：
   1. 卡面宽高比只由**宽度**推导：`aspectRatio(...)` 旁边不得出现 `fillMaxHeight()`；当前 `FillBounds`/`fillMaxHeight` 在卡面处均 0 命中（全仓 `FillBounds` 0 命中，`fillMaxHeight()` 仅 3 处：内容框 + Rail），施工后必须保持 0。
   2. 图片一律 `ContentScale.Fit`/`Crop`，禁用 `FillBounds`。
   3. 上限生效后宽窗**优先增列**（复用 `adaptiveColumns`），不得靠拉宽卡片填满。
-- 验收：`:shared:desktopTest` + 新增列数/上限纯函数用例（1200dp 宽下 8 列且卡宽 ≤ 上限）；静态扫描 `FillBounds` = 0、卡面容器无 `fillMaxHeight`；截图对照 960/1280/1920 三档。
-- 风险：列数与上限同时生效时末行留白变多；`MyDecksPage` 的 `weight(1f)` 网格需改成定宽格 + 居中，否则上限不生效。
+- 范围补充（导出贴图同样不得硬拉）：`DeckImage.kt:162-169` 的 `drawSlot` 是「整图源矩形 → 槽位矩形」直接 `drawImageRect`，且目标矩形按 `border` 内缩（`slot.width-2*border` × `slot.height-2*border`，`border` 按 `CARD_FRAME_BORDER_BASE_PX * slot.widthPx / CARD_FRAME_REFERENCE_WIDTH_PX` 算，320×550 槽下约 6px）⇒ 源图比例与槽位比例不完全一致时会横向压 1–2%。须改为**等比**：center-crop，或按源比例缩放到槽内居中（不足部分留底色），不得整图硬拉。
+- 验收：`:shared:desktopTest` + 新增列数/上限纯函数用例（1200dp 宽下 8 列且卡宽 ≤ 上限）；静态扫描 `FillBounds` = 0、卡面容器无 `fillMaxHeight`；截图对照 960/1280/1920 三档。**导出侧**额外：合成一张非 `160:275` 比例的卡图跑一次卡组图导出，量测卡面像素宽高比与源图偏差 ≤ **1%**；正常比例卡图导出图与旧图并排对照。
+- 风险：列数与上限同时生效时末行留白变多；`MyDecksPage` 的 `weight(1f)` 网格需改成定宽格 + 居中，否则上限不生效；**导出贴图改等比会改变既有导出图像素**（卡面边缘约 1–2px、裁切或留边），需与旧 `real-deck-export.png` 目视对照、确认可接受后再改；center-crop 会裁掉卡面边缘，若画框 `frame` 依赖满幅贴图需同时复看叠框对齐。
 - 依赖：**D8**（上限具体值）。
 
 ### S5 · `p0_*` 与未用 import 清理
