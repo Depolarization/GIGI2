@@ -83,7 +83,10 @@ class DesktopInteractionGateTest {
         assertFalse("图鉴不得残留写死 3 列", wiki.contains("GridCells.Fixed(3)"))
 
         val cardBacks = code("$screens/my/MyCardBacksPage.kt")
-        assertTrue("卡背网格必须自适应", cardBacks.contains("adaptiveColumns(") && cardBacks.contains("GridCells.Fixed(columns)"))
+        assertTrue("卡背网格必须走 S4 上限算法", cardBacks.contains("cardColumns(") && cardBacks.contains("GridCells.Fixed(columns)"))
+        assertTrue("卡背必须夹到 160dp 上限", cardBacks.contains("maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP"))
+        assertTrue("卡背必须用缩容器落地上限", cardBacks.contains("widthIn(max = gridMaxDp.dp)"))
+        assertTrue("卡背上限 16 列", cardBacks.contains("CARDBACK_MAX_COLUMNS = 16"))
         assertFalse("卡背不得残留写死 3 列", cardBacks.contains("GridCells.Fixed(3)"))
 
         val pool = code("$screens/deckbuilder/DeckPool.kt")

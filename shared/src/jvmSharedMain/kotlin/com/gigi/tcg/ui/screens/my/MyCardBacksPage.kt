@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -56,7 +57,9 @@ import com.gigi.tcg.ui.components.DesktopContextMenuArea
 import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.dialogs.cardback.CardBackDownloadSheet
 import com.gigi.tcg.ui.dialogs.cardback.resolveCardBackImageUrl
-import com.gigi.tcg.ui.layout.adaptiveColumns
+import com.gigi.tcg.ui.layout.DESKTOP_CARD_MAX_WIDTH_DP
+import com.gigi.tcg.ui.layout.cardColumns
+import com.gigi.tcg.ui.layout.cardItemWidthDp
 
 private const val CARD_BACK_ASPECT_RATIO: Float = 160f / 275f
 
@@ -64,11 +67,12 @@ private const val CARD_BACK_ASPECT_RATIO: Float = 160f / 275f
 private const val LOCKED_ALPHA = 0.35f
 
 /**
- * P2-6 自适应列数（反推自「360dp 仍是 3 列」）：可用宽 328dp（360 − 左右 16dp×2）、间距 8dp 时
- * `(328 + 8) / (100 + 8) = 3`；宽窗封顶 8 列。
+ * 自适应列数：手机档（<840dp）按最小格宽塞最多列——可用宽 328dp（360 − 左右 16dp×2）、间距 8dp 时
+ * `(328 + 8) / (100 + 8) = 3`，仍是 3 列；桌面档（≥840dp）按 [DESKTOP_CARD_MAX_WIDTH_DP] 上限求列，
+ * 宽窗增列而不把卡背拉大（S4 六屏口径，卡背同样不许被拉伸）。
  */
 private const val CARDBACK_MIN_ITEM_WIDTH_DP = 100f
-private const val CARDBACK_MAX_COLUMNS = 8
+private const val CARDBACK_MAX_COLUMNS = 16
 
 /** 原值照搬：网格内容内边距 16dp、格间距 8dp（Android 观感一个像素都不动） */
 private val CARDBACK_GRID_PADDING = 16.dp
@@ -111,24 +115,42 @@ fun MyCardBacksPage(container: GigiContainer, modifier: Modifier = Modifier) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                // P2-6：列数按实测宽自适应 —— 360dp 手机仍是 3 列（与图鉴页同一口径），宽窗最多 8 列。
+                // S4：列数按实测宽自适应 —— 360dp 手机仍是 3 列；桌面宽窗按 160dp 上限增列（上限 16）。
+                // 🔴 LazyVerticalGrid(Fixed(n)) 给 item 的约束是 min=max=格子宽，item 上的 widthIn 会被顶回去
+                // ⇒ 上限靠「缩容器」落地：网格夹到 n·cell+(n-1)·gap+2·padding 再居中，格子天然 ≤160dp。
                 // weight(1f) 必须留在 BoxWithConstraints 上：它才是「计数行之后的剩余高度」的持有者。
                 BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                    val columns = adaptiveColumns(
-                        availableWidthDp = maxWidth.value - CARDBACK_GRID_PADDING.value * 2,
+                    val innerWidthDp = maxWidth.value - CARDBACK_GRID_PADDING.value * 2
+                    val columns = cardColumns(
+                        availableWidthDp = innerWidthDp,
                         minItemWidthDp = CARDBACK_MIN_ITEM_WIDTH_DP,
+                        maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
                         gapDp = CARDBACK_GRID_SPACING.value,
                         maxColumns = CARDBACK_MAX_COLUMNS,
                     )
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(CARDBACK_GRID_PADDING),
-                        horizontalArrangement = Arrangement.spacedBy(CARDBACK_GRID_SPACING),
-                        verticalArrangement = Arrangement.spacedBy(CARDBACK_GRID_SPACING),
-                    ) {
-                        itemsIndexed(cardBacks, key = { index, item -> stableItemKey(item.id, index) }) { _, item ->
-                            CardBackTile(cardBack = item, onClick = { sheetCardBack = item })
+                    val cellDp = cardItemWidthDp(
+                        availableWidthDp = innerWidthDp,
+                        columns = columns,
+                        minItemWidthDp = CARDBACK_MIN_ITEM_WIDTH_DP,
+                        maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+                        gapDp = CARDBACK_GRID_SPACING.value,
+                    )
+                    val gridMaxDp = columns * cellDp + (columns - 1) * CARDBACK_GRID_SPACING.value +
+                        CARDBACK_GRID_PADDING.value * 2
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier.widthIn(max = gridMaxDp.dp).fillMaxSize(),
+                            contentPadding = PaddingValues(CARDBACK_GRID_PADDING),
+                            horizontalArrangement = Arrangement.spacedBy(CARDBACK_GRID_SPACING),
+                            verticalArrangement = Arrangement.spacedBy(CARDBACK_GRID_SPACING),
+                        ) {
+                            itemsIndexed(
+                                cardBacks,
+                                key = { index, item -> stableItemKey(item.id, index) },
+                            ) { _, item ->
+                                CardBackTile(cardBack = item, onClick = { sheetCardBack = item })
+                            }
                         }
                     }
                 }

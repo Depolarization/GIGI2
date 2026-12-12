@@ -114,6 +114,37 @@ class CardColumnsTest {
     }
 
     @Test
+    fun `卡背网格 1463 与 1920 档 卡宽不超 160 手机仍 3 列`() {
+        // 卡背口径（MyCardBacksPage）：min=100、gap=8、padding=16、cap=16
+        fun cardBacks(W: Float): Int = cardColumns(W, 100f, DESKTOP_CARD_MAX_WIDTH_DP, 8f, 16)
+        fun cardBackCell(W: Float, n: Int): Float =
+            cardItemWidthDp(W, n, 100f, DESKTOP_CARD_MAX_WIDTH_DP, 8f)
+
+        // 1463 可用宽 1463-32=1431 ⇒ ceil(1439/168)=9 列，单格 (1431-64)/9≈151.9dp
+        assertEquals(9, cardBacks(1431f))
+        assertEquals(151.9f, cardBackCell(1431f, 9), 0.2f)
+        // 1920 可用宽 1888 ⇒ ceil(1896/168)=12 列，单格 (1888-88)/12=150dp
+        assertEquals(12, cardBacks(1888f))
+        assertEquals(150f, cardBackCell(1888f, 12), 0.2f)
+        // 对照旧实现（adaptiveColumns cap 8 + 单元格 fillMaxWidth）：1920 档 8 列、单格 (1888-56)/8=229dp，确实被拉伸
+        // （注意不能再用 cardItemWidthDp 算旧值——它自带 160 夹取，会把差距吃掉）
+        val legacy = adaptiveColumns(1888f, 100f, 8f, 8)
+        val legacyCell = (1888f - (legacy - 1) * 8f) / legacy
+        assertEquals(8, legacy)
+        assertEquals(229f, legacyCell, 0.2f)
+        assertTrue("旧口径确实会超上限", legacyCell > DESKTOP_CARD_MAX_WIDTH_DP)        // 手机 360dp（可用宽 328）仍 3 列，与原观感一致
+        assertEquals(3, cardBacks(328f))
+        // 任何档位都不超上限
+        listOf(328f, 960f - 32f, 1280f - 32f, 1431f, 1888f, 2528f).forEach { w ->
+            val n = cardBacks(w)
+            assertTrue("$w 档卡背宽超上限", cardBackCell(w, n) <= DESKTOP_CARD_MAX_WIDTH_DP)
+        }
+        // 2560 档受 16 列封顶，单格 (2528-120)/16=150.5dp
+        assertEquals(16, cardBacks(2528f))
+        assertEquals(150.5f, cardBackCell(2528f, 16), 0.2f)
+    }
+
+    @Test
     fun `非法最小格宽退上限而不是 1 列`() {
         assertEquals(6, cardColumns(960f, 0f, 160f, 8f, 6))
     }

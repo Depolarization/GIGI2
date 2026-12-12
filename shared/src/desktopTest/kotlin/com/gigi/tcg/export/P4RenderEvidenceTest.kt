@@ -363,11 +363,21 @@ class P4RenderEvidenceTest {
             renderCardGrid(widthPx = 1463, heightPx = 866)
             renderCardGrid(widthPx = 1920, heightPx = 1080)
             renderCardGrid(widthPx = 2560, heightPx = 1440)
+            // 卡背口径（MyCardBacksPage：padding=16、gap=8、min=100、cap=16）：1463/1920 两档
+            renderCardGrid(
+                widthPx = 1463, heightPx = 866, name = "cardback-1463.png",
+                paddingDp = 16f, gapDp = 8f, minItemDp = 100f, maxColumns = 16,
+            )
+            renderCardGrid(
+                widthPx = 1920, heightPx = 1080, name = "cardback-1920.png",
+                paddingDp = 16f, gapDp = 8f, minItemDp = 100f, maxColumns = 16,
+            )
         }
         assumeTrue("离屏 Compose 渲染不可用：${ok.exceptionOrNull()?.message}", ok.isSuccess)
         listOf(
             "cardgrid-960.png", "cardgrid-1280.png", "cardgrid-1463.png",
             "cardgrid-1920.png", "cardgrid-2560.png",
+            "cardback-1463.png", "cardback-1920.png",
         ).forEach { name ->
             val file = File(outputDir, name)
             assertTrue(file.isFile && file.length() > 1024, "$name 截图必须落盘")

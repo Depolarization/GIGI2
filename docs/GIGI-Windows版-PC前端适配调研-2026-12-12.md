@@ -447,7 +447,7 @@
 | S1 长图页眉碰撞 | `a8db3d0` | 徽章循环改为逐枚记录矩形（`layoutBadges` / `resolveHeaderBadgeAndDate` / `HeaderRect.collidesWith`，间距 `HEADER_DATE_BADGE_GAP_PX=8f`），日期与所有徽章矩形相交即下移到「最低相交盒底 + 8px」；`computeHeaderBlockHeight` 恒为 240 未改。真实字重（CJK 25px / ASCII 13px）四枚徽章 1080/750 档均触发修复且日期不越页眉块；极端超宽单枚徽章标为已知局限（不崩溃、日期不越界）。遗留风险见 §8 S1 段（earlyWrapped 会让 `badgeFlowY` 越过 240）。 |
 | S2 卡组图品牌行 | `979c97b` | 删 `DesktopDeckExport` 的 footerBrandLine 赋值与 versionBrand 链路，`DeckExportSpec` 形参退役；1080 档总高 1965 → **1923**（footerTop 1793 + footerHeight 130），断言反转为「无品牌行 + else 分支高度 + divider/baseline=0」。 |
 | S3 弹层兜底 | `583de0f` | 三浮层（导入/分享码/筛选）加 `BoxWithConstraints` + `0.8×maxHeight` 限高（上限 560dp）+ `verticalScroll`；修正 `maxHeight` 作用域与 `widthIn` 在外的 modifier 顺序。 |
-| S4 卡面上限/不拉伸 | `9942c0c` + 本轮返工 | 见 §10.2。 |
+| S4 卡面上限/不拉伸 | `9942c0c` + 本轮返工 | 见 §10.2（六屏口径，含卡背）。 |
 | S5 `p0_*` 清理 | `2068382` | 实测 39 个 `p0_*` 里 7 个在用 → 「重命名迁移 + 清 32」；三语键 506 → **474**，`p0_` 全库 0 命中。 |
 | S6 退出后覆盖解压 | `63b62b9` | `DesktopPendingUpdate.kt`（校验/登记/脚本生成/结果解析）+ `DesktopUpdateApply.kt`（启动检查、退出前拉起 helper：`%TEMP%\GIGI\apply-update-<ts>.ps1`，等 PID ≤120s，日志 `%APPDATA%\GIGI\logs\update-apply.log`）；成功/坏 ZIP 两例真脚本演练见 `.task/evidence/P4/S6/`。真机覆盖安装留待用户确认后执行（施工令口径）。 |
 | S7 文案纪律 | `7ddcb4a` | 发布流程文档新增 §7 文案规范表 + §6 清单「文案自查」项；实测自查命令命中 `update.json:4` 历史 body。 |
@@ -455,7 +455,7 @@
 
 ### 10.2 S4 最终口径（两轮返工后定稿）
 
-1. **上限值**：`DESKTOP_CARD_MAX_WIDTH_DP = 160f`（D8），五屏共用（图鉴/卡池/抽屉/我的卡组/胜冠）。
+1. **上限值**：`DESKTOP_CARD_MAX_WIDTH_DP = 160f`（D8），**六屏共用**（图鉴 / 卡池 / 抽屉 / 我的卡组 / 胜冠 / **卡背**）。卡背（`MyCardBacksPage`）原为 `adaptiveColumns(min=100,cap=8)` + 单元格 `fillMaxWidth`，1920 档 8 列会把卡背拉到 229dp、1463 档 8 列 172dp；本轮一并改为 `cardColumns(min=100,max=160,gap=8,cap=16)` + 同样的缩容器（padding 16、gap 8），实测 1463→9 列×151.9dp、1920→12 列×150dp、360→3 列×106.7dp，证据 `cardback-1463.png` / `cardback-1920.png`。卡背下载弹层的预览不受影响：它本来就是 `widthIn(max = 360dp × 160/275 ≈ 209dp) + aspectRatio`，不存在拉伸。
 2. **上限如何真正生效**：`LazyVerticalGrid(GridCells.Fixed(n))` 给 item 的约束是 `min=max=格子宽`，item 上写 `widthIn(max=160)` 会被顶回去（旧证据 `cardgrid-1920` 每格 236px 即此因）。修法是「缩容器」：网格根 `widthIn(max = n·cell+(n-1)·gap+2·padding).fillMaxSize()`，外套居中 Box；格子天然等于卡宽，卡片不再被拉满。
 3. **列数算法（本轮返工的核心）**：`cardColumns` 改为**按上限求列**——
    - 可用宽 `< DESKTOP_GRID_BREAKPOINT_DP(840)`（与导航 Rail 同断点）⇒ 沿用原 `adaptiveColumns`（按最小格宽塞最多列），保证 Android 观感逐像素不变；
@@ -470,8 +470,9 @@
    | 卡宽 dp | 114.7 | 132.0 | 113.6 | 133.3 | 153.3 | 153.0 | **155.4** | **152.7** | 152.5 |
 
    跨 840 断点时列数会从 7（手机算法 839dp）回落到 6（桌面算法 841dp），这是「宽窗优先保卡宽」的预期行为，卡片变大而非变小。
-6. **离屏证据**：`cardgrid-960/1280/1463/1920/2560.png`（真实 7:12 卡面 + 标题条 + 实测卡宽标注，生产同一条 `cardColumns`/`cardItemWidthDp`/缩容器链），`dpi-1_0…2_0-{dark,light}.png` 十张。
+6. **离屏证据**：`cardgrid-960/1280/1463/1920/2560.png`（真实 7:12 卡面 + 标题条 + 实测卡宽标注，生产同一条 `cardColumns`/`cardItemWidthDp`/缩容器链）、`cardback-1463/1920.png`（卡背口径 padding=16）、`dpi-1_0…2_0-{dark,light}.png` 十张。
 7. **导出贴图**：`DeckImage.drawSlot` 改 center-crop（`centerCropSrcRect`），非 7:12 源图偏差 ≤1%（`DeckImageCropTest`）。
+8. **卡背补漏（收尾后追加）**：`MyCardBacksPage` 网格并入同一套上限算法，`CARDBACK_MAX_COLUMNS` 8 → **16**；`CardColumnsTest` 新增「卡背 1463/1920 档卡宽 ≤160、手机 328 仍 3 列」用例（并对旧口径 229dp 留了对照断言），`DesktopInteractionGateTest` 改断言卡背必须走 `cardColumns` + `maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP` + 缩容器。
 
 ### 10.3 S8 结论与限制（如实记录）
 
