@@ -67,11 +67,13 @@ class DesktopInteractionGateTest {
     }
 
     @Test
-    fun `桌面 actual 用 foundation 的 ContextMenuArea 且尊重 enabled`() {
+    fun `桌面 actual 用主题化 DropdownMenu 且尊重 enabled`() {
         val desktop = code("src/desktopMain/kotlin/com/gigi/tcg/ui/components/DesktopContextMenuArea.desktop.kt")
-        assertTrue("桌面 actual 必须用 foundation ContextMenuArea", desktop.contains("ContextMenuArea(items = { menuItems })"))
+        assertTrue("桌面 actual 必须用 Material DropdownMenu（不能退回浅色 ContextMenuArea）", desktop.contains("DropdownMenu("))
+        assertTrue("右键通过 pointerInput 捕获", desktop.contains("onPointerEvent(PointerEventType.Press)"))
+        assertTrue("菜单必须以指针为零尺寸锚点（否则会再叠一次父高度）", desktop.contains(".size(0.dp)") && desktop.contains(".offset("))
         assertTrue("禁用项不得触发回调", desktop.contains("if (item.enabled) item.onClick()"))
-        assertTrue("空菜单不挂 ContextMenuArea（否则右键被吞）", desktop.contains("if (items.isEmpty())"))
+        assertTrue("空菜单不挂右键拦截（否则右键被吞）", desktop.contains("if (items.isEmpty())"))
     }
 
     // ---------- 四处网格：固定列数必须换成自适应 ----------

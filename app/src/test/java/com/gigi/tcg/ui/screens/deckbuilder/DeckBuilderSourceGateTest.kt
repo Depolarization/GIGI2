@@ -73,15 +73,29 @@ class DeckBuilderSourceGateTest {
             .joinToString("\n")
 
     @Test
-    fun `drawer is a persistent bottom sheet and back collapses it first`() {
+    fun `desktop deck builder uses a right side panel and mobile keeps the bottom sheet`() {
         val route = code("DeckBuilderRoute.kt")
-        assertTrue("页面骨架必须是 BottomSheetScaffold（卡池 + 常驻抽屉）", route.contains("BottomSheetScaffold("))
-        assertTrue("抽屉不许被拖没：skipHiddenState 必须为 true", route.contains("skipHiddenState = true"))
-        assertTrue("胜冠卡组进入必须默认展开抽屉", route.contains("initialValue = if (readOnlySeed != null) SheetValue.Expanded"))
+        assertTrue("桌面必须有右侧常驻牌组栏", route.contains("DeckSidePanel("))
+        assertTrue("桌面牌组栏与左侧卡池并列", route.contains("DeckDrawerPane("))
+        assertTrue("卡池必须独立成 pane，桌面和手机共用", route.contains("DeckPoolPane("))
+        assertTrue("手机仍保留 BottomSheetScaffold", route.contains("BottomSheetScaffold("))
+        assertTrue("手机抽屉不许被拖没：skipHiddenState 必须为 true", route.contains("skipHiddenState = true"))
+        assertTrue("手机胜冠卡组进入必须默认展开抽屉", route.contains("SheetValue.Expanded"))
         assertTrue("普通组牌器仍从收起态进入", route.contains("else SheetValue.PartiallyExpanded"))
         assertFalse("组牌器不再展示手势说明小字", route.contains("showGestureHint"))
-        assertTrue("展开态系统返回必须先收起抽屉", route.contains("BackHandler(enabled = sheetExpanded)"))
+        assertTrue("手机展开态返回必须先收起抽屉", route.contains("BackHandler(enabled = !desktop && sheetExpanded)"))
         assertTrue("返回只收起不离开页面", route.contains("sheetState.partialExpand()"))
+    }
+
+    @Test
+    fun `desktop side panel has a bounded width and a persistent divider`() {
+        val route = code("DeckBuilderRoute.kt")
+        assertTrue("侧栏宽度必须由纯函数推导", route.contains("deckSidePanelWidthDp("))
+        assertTrue("右侧栏固定宽度", route.contains(".width(width)"))
+        assertTrue("左右之间有 1dp 分隔线", route.contains(".width(1.dp)"))
+        assertTrue("卡池容器必须裁掉滚出上界的卡片", code("DeckPool.kt").contains("clipToBounds()"))
+        val desktopBranch = route.substringAfter("if (desktop)").substringBefore("} else {")
+        assertFalse("桌面分支不得再给底部 dock 留 body padding", desktopBranch.contains("padding(bodyPadding)"))
     }
 
     @Test
@@ -126,16 +140,15 @@ class DeckBuilderSourceGateTest {
         val gatedCount = Regex("enabled = canProduce && !busy && !exporting").findAll(drawer).count()
         assertTrue("两个产出按钮都必须由 canProduce 把关（实际 $gatedCount 处）", gatedCount >= 2)
         val route = code("DeckBuilderRoute.kt")
-        // V61：导出结果回到主壳底部 Snackbar +「查看」，不再由 Route 自己维护顶部 banner
-        // P1-4c：导出走宿主注入的插槽（LocalDeckExporter），结果仍回接主壳出口（不允许自己弹提示）`n        assertTrue("导出插槽必须把主壳出口当回调传下去", route.contains("LocalDeckExporter.current(") && route.contains("onShowExportResult,"))
+        // V61/P2-6：导出结果回到主壳底部 Snackbar +「查看」，不再由 Route 自己维护顶部 banner
+        assertTrue("导出插槽必须把主壳出口当回调传下去", route.contains("LocalDeckExporter.current(") && route.contains("onShowExportResult,"))
         assertFalse("Route 不再自己维护顶部 banner", route.contains("ExportBannerBar("))
         assertFalse("Route 不再保留 exportBanner 状态", route.contains("exportBanner"))
         // 两个按钮必须各自挂到真实回调（只放文案不算接上）
-        val drawerCall = route.substring(route.indexOf("DeckDrawer("), route.indexOf(") { bodyPadding"))
-        assertTrue("生成按钮必须挂 generateShareCode", drawerCall.contains("onGenerateCode = viewModel::generateShareCode,"))
-        assertTrue("导出按钮必须挂 exporter.run", drawerCall.contains("onExportImage = exporter.run,"))
-        assertTrue("撤销必须挂 ViewModel.undo", drawerCall.contains("onUndo = viewModel::undo,"))
-        assertTrue("重做必须挂 ViewModel.redo", drawerCall.contains("onRedo = viewModel::redo,"))
+        assertTrue("生成按钮必须挂 generateShareCode", route.contains("onGenerateCode = viewModel::generateShareCode,"))
+        assertTrue("导出按钮必须挂 exporter.run", route.contains("onExportImage = exporter.run,"))
+        assertTrue("撤销必须挂 ViewModel.undo", route.contains("onUndo = viewModel::undo,"))
+        assertTrue("重做必须挂 ViewModel.redo", route.contains("onRedo = viewModel::redo,"))
         // V60/P0：生成成功后不再自动写剪贴板，而是打开二级面板（复制 / 分享由玩家点）
         assertTrue("生成分享码必须打开二级面板", route.contains("DeckShareCodeSheet("))
         assertTrue("CodeReady 只负责把 code 交给面板", route.contains("shareCode = notice.code"))

@@ -133,7 +133,7 @@ class MyChallengeDockTest {
         assertEquals("胜冠之试", scheduleTitleAt(99, schedules, fallback = "胜冠之试"))
     }
 
-    // ─────────── M3 高度换算 ───────────
+    // ─────────── M3 高度换算（手机底部 dock 仍保留） ───────────
 
     @Test
     fun `peek height is handle plus title bar`() {
@@ -159,6 +159,15 @@ class MyChallengeDockTest {
         assertTrue(dockExpandedContentHeightDp(60f).value >= DOCK_TITLE_BAR_HEIGHT_DP)
     }
 
+    @Test
+    fun `desktop left rail keeps a readable width on wide windows`() {
+        // 640dp：240，右侧仍剩 400；1712dp：封顶 300
+        assertEquals(240f, challengeRailWidthDp(640f).value, 0.001f)
+        assertEquals(300f, challengeRailWidthDp(1712f).value, 0.001f)
+        // 极窄窗口先保主内容：500dp 时最多 200
+        assertTrue(challengeRailWidthDp(500f).value <= 200f + 0.001f)
+    }
+
     // ─────────── 切旬请求合并 ───────────
 
     @Test
@@ -176,25 +185,36 @@ class MyChallengeDockTest {
     )
 
     @Test
-    fun `page uses a dock scaffold not a modal sheet`() {
+    fun `desktop uses a persistent left rail while mobile keeps the dock scaffold`() {
         val src = pageSource()
-        assertTrue("必须用 BottomSheetScaffold（常驻 dock）", src.contains("BottomSheetScaffold("))
+        assertTrue("桌面必须有左侧常驻旬栏", src.contains("ChallengeRail("))
+        assertTrue("旬栏与右侧内容并列", src.contains("ChallengeScheduleList("))
+        assertTrue("手机仍保留底部 dock", src.contains("BottomSheetScaffold("))
         assertFalse("不得用 ModalBottomSheet（模态：scrim 压住主体 + 返回手势先关抽屉）", src.contains("ModalBottomSheet("))
-        assertTrue("peek 显式按 M3 常量算，不用库默认 56dp", src.contains("sheetPeekHeight = dockPeekHeightDp()"))
+        assertTrue("dock peek 显式按 M3 常量算，不用库默认 56dp", src.contains("sheetPeekHeight = dockPeekHeightDp()"))
         assertTrue("dock 背景不叠第二层底色（主壳已给安全区）", src.contains("containerColor = Color.Transparent"))
     }
 
     @Test
+    fun `desktop rail selection changes only the right body`() {
+        val src = pageSource()
+        assertTrue("桌面左栏分支存在", src.contains("if (desktop)"))
+        assertTrue("选中旬只写 selectedIndex", src.contains("onSelect = { selectedIndex = it }"))
+        assertTrue("右侧主内容随选中旬重绘", src.contains("ChallengeBody("))
+        assertTrue("预取在桌面常开", src.contains("prefetchEnabled = true"))
+    }
+
+    @Test
     fun `switching periods never touches the sheet state`() {
-        // 🔴 用户拍板：切旬保持当前展开/收起档位，档位由用户手势独占
+        // 🔴 手机仍保持当前展开/收起档位，档位由用户手势独占；桌面根本不建 sheet 交互。
         val src = pageSource()
         val mutation = Regex("""\.(expand|partialExpand|animateTo|snapTo|settle|hide|show)\s*\(""")
-        assertFalse("页面不得改变 sheet 档位", src.contains(mutation))
-        assertTrue("dock 状态只在 scaffold 处建立一次", src.contains("rememberBottomSheetScaffoldState("))
+        assertFalse("页面不得改变 sheet 档位", mutation.containsMatchIn(src))
+        assertTrue("手机 dock 状态只在 scaffold 处建立一次", src.contains("rememberBottomSheetScaffoldState("))
         assertTrue("常驻 dock：默认 skipHiddenState=true，拖不没", src.contains("rememberStandardBottomSheetState("))
         // 选中态只写 selectedIndex；sheet 档位只允许读数（预取用），不得写
         assertTrue(src.contains("onSelect = { selectedIndex = it }"))
-        assertTrue("允许读当前档位以触发 Sheet 预取", src.contains("dockState.bottomSheetState.currentValue"))
+        assertTrue("允许读当前档位以触发手机 Sheet 预取", src.contains("dockState.bottomSheetState.currentValue"))
         assertFalse("不得调用 sheet 档位写方法", mutation.containsMatchIn(src))
     }
 
@@ -244,10 +264,11 @@ class MyChallengeDockTest {
     }
 
     @Test
-    fun `dock list is lazy and rows are keyed`() {
-        val dock = pageSource().substringAfter("private fun ChallengeDock").substringBefore("private fun DockTitleBar")
-        assertTrue("dock 列表用 LazyColumn（不用 Column+verticalScroll 嵌套）", dock.contains("LazyColumn("))
-        assertTrue("Lazy key 必须复合唯一", dock.contains("stableItemKey(item.id, index)"))
+    fun `schedule list is lazy and rows are keyed`() {
+        val src = pageSource()
+        assertTrue("旬列表必须走 ChallengeScheduleList", src.contains("ChallengeScheduleList("))
+        assertTrue("列表用 LazyColumn（不用 Column+verticalScroll 嵌套）", src.contains("LazyColumn("))
+        assertTrue("Lazy key 必须复合唯一", src.contains("stableItemKey(item.id, index)"))
     }
 
     @Test

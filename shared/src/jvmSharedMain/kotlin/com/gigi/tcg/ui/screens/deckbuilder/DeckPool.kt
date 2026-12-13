@@ -117,6 +117,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.zIndex
 import com.gigi.tcg.domain.deck.CardsquareFilterIds
 import com.gigi.tcg.domain.deck.DECK_ACTION_LIMIT
@@ -534,7 +535,9 @@ internal fun DeckPool(
         // 满编后点未选牌：静默 no-op，不再占一行提示，避免把卡池往下推
         Box(modifier = Modifier
             .fillMaxWidth()
-            .weight(1f)) {
+            .weight(1f)
+            // LazyGrid 在桌面 CMP 下会把滚动出上界的卡片画到搜索栏上方；在容器层裁掉。
+            .clipToBounds()) {
             when {
                 state.poolFailed && unfilteredEmpty ->
                     PoolErrorState(onRetry = onRetry, modifier = Modifier.fillMaxSize())

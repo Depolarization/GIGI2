@@ -25,15 +25,21 @@ import com.gigi.tcg.shared.generated.deckbuilder_import_too_many_roles
 import com.gigi.tcg.shared.generated.my_challenge_deck_title
 import com.gigi.tcg.shared.generated.my_challenge_entry
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,12 +57,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gigi.tcg.domain.deck.DeckImportInvalid
 import com.gigi.tcg.i18n.apiErrorTextLocalized
 import com.gigi.tcg.ui.components.LocalToast
+import com.gigi.tcg.ui.platform.LocalPlatform
 import kotlinx.coroutines.launch
 
 /**
@@ -114,16 +122,17 @@ internal fun DeckBuilderRoute(
         }
     }
 
+    val desktop = LocalPlatform.current.isDesktop
     val sheetState = rememberStandardBottomSheetState(
-        // 胜冠卡组进入即展开，直接看到 3 名角色与行动牌；普通组牌器仍保持收起态。
-        initialValue = if (readOnlySeed != null) SheetValue.Expanded else SheetValue.PartiallyExpanded,
+        // 手机：胜冠卡组进入即展开，普通组牌器仍保持收起态；桌面侧栏常驻，不需要 sheet 档位。
+        initialValue = if (!desktop && readOnlySeed != null) SheetValue.Expanded else SheetValue.PartiallyExpanded,
         skipHiddenState = true,
     )
     val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
     LaunchedEffect(expandAfterImport) {
         if (expandAfterImport) {
             drawerScrollReset++
-            sheetState.expand()
+            if (!desktop) sheetState.expand()
             // 先等 expand() 走完再清标记：在同一个 effect 里提前改 key 会取消自己，抽屉永远展不开
             expandAfterImport = false
         }
@@ -172,7 +181,8 @@ internal fun DeckBuilderRoute(
         )
     }
     // 展开态按系统返回先收起抽屉，再按一次才离开页面（口径同 gitcit-tool：先关牌组面板再回上一页）
-    PlatformBackHandler(enabled = sheetExpanded) {
+    // 桌面是右侧常驻栏，没有可收起的 sheet，不拦截返回。
+    PlatformBackHandler(enabled = !desktop && sheetExpanded) {
         scope.launch { sheetState.partialExpand() }
     }
 
@@ -203,86 +213,99 @@ internal fun DeckBuilderRoute(
         onShowExportResult,
     )
 
-    Column(modifier = modifier.fillMaxSize()) {
-        DeckPoolTabRow(selectedTab = state.poolTab, onSelectTab = viewModel::selectTab)
-        BoxWithConstraints(modifier = Modifier.weight(1f)) {
-            // BottomSheetScaffold 自己再加 48dp 拖拽手柄；内容高度扣掉手柄后，展开态正好铺满 Tab 以下。
-            val drawerContentHeight = (maxHeight - 48.dp).coerceAtLeast(48.dp)
-            // 圆角不再按 targetValue 硬切：交给 DeckSheetShape 按拖动偏移逐帧取半径（展开 0dp ↔ 收起 28dp）
-            val density = LocalDensity.current
-            val containerHeightPx = with(density) { maxHeight.toPx() }
-            val peekHeightPx = with(density) { DRAWER_PEEK_HEIGHT.toPx() }
-            val sheetShape = remember(sheetState, containerHeightPx, peekHeightPx) {
-                DeckSheetShape(
-                    sheetState = sheetState,
-                    containerHeightPx = containerHeightPx,
-                    peekHeightPx = peekHeightPx,
-                    cornerRadius = DRAWER_TOP_CORNER,
-                )
-            }
-            BottomSheetScaffold(
-                modifier = Modifier.fillMaxSize(),
-                scaffoldState = scaffoldState,
-                sheetPeekHeight = DRAWER_PEEK_HEIGHT,
-                sheetShape = sheetShape,
-                // 透明口径同胜冠之试页：页面本身无底色，保留 surface 在深色主题下会多出一块底板
-                containerColor = Color.Transparent,
-                sheetContent = {
-                    DeckDrawer(
+    if (desktop) {
+        // 桌面：左侧「Tab + 卡池」与右侧「当前牌组」并列，牌组不再盖在卡池上。
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val panelWidth = deckSidePanelWidthDp(maxWidth.value)
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
+                    DeckPoolTabRow(selectedTab = state.poolTab, onSelectTab = viewModel::selectTab)
+                    DeckPoolPane(
+                        state = state,
+                        viewModel = viewModel,
+                        onOpenCard = onOpenCard,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                }
+                DeckSidePanel(width = panelWidth) {
+                    DeckDrawerPane(
                         state = drawerState,
                         actionLayout = actionLayout,
                         exporting = exporter.exporting,
                         scrollResetToken = drawerScrollReset,
-                        modifier = Modifier.height(drawerContentHeight),
-                        onExpand = { scope.launch { sheetState.expand() } },
+                        onExpand = null,
                         onImport = { importOpen = true },
                         onClear = { clearOpen = true },
                         onGenerateCode = viewModel::generateShareCode,
                         onExportImage = exporter.run,
                         onToggleActionLayout = toggleActionLayout,
                         onOpenCard = { card -> state.wikiId(card)?.let(onOpenCard) },
-                        onRemoveRole = viewModel::removeRoleCard,
-                        onRemoveOne = viewModel::removeOneActionCard,
-                        onRemoveAll = viewModel::removeAllActionCards,
-                        onUndo = viewModel::undo,
-                        onRedo = viewModel::redo,
+                        viewModel = viewModel,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                },
-            ) { bodyPadding ->
-            DeckPool(
-                state = state,
-                onToggleElement = viewModel::toggleElementFilter,
-                onClearElements = viewModel::clearElementFilters,
-                onToggleWeapon = viewModel::toggleWeaponFilter,
-                onClearWeapons = viewModel::clearWeaponFilters,
-                onToggleCamp = viewModel::toggleCampFilter,
-                onClearCamps = viewModel::clearCampFilters,
-                onToggleType = viewModel::toggleTypeFilter,
-                onClearTypes = viewModel::clearTypeFilters,
-                onToggleTag = viewModel::toggleTagFilter,
-                onClearTags = viewModel::clearTagFilters,
-                onToggleCost = viewModel::toggleCostFilter,
-                onClearCosts = viewModel::clearCostFilters,
-                onSetRoleOnlySelected = viewModel::setRoleOnlySelected,
-                onSetActionOnlySelected = viewModel::setActionOnlySelected,
-                onClearCurrentFilters = viewModel::clearFilters,
-                onRoleQueryChange = viewModel::setRoleQuery,
-                onActionQueryChange = viewModel::setActionQuery,
-                onRoleSortChange = viewModel::setRoleSort,
-                onActionSortChange = viewModel::setActionSort,
-                onResetFilters = viewModel::resetPoolFilters,
-                onCycleRole = viewModel::toggleRoleCard,
-                onCycleAction = viewModel::cycleActionCard,
-                // P2-6 右键「减一张」：与抽屉 −1 同一入口；只读预览不接（VM 自己也会拦 readOnly）
-                onRemoveOneAction = viewModel::removeOneActionCard,
-                onOpenCard = { card -> state.wikiId(card)?.let(onOpenCard) },
-                onRetry = viewModel::retryResolveCards,
-                readOnly = state.readOnly,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bodyPadding),
-            )
+                }
+            }
         }
+    } else {
+        // 手机：保留底部抽屉；桌面不走这条分支。
+        Column(modifier = modifier.fillMaxSize()) {
+            DeckPoolTabRow(selectedTab = state.poolTab, onSelectTab = viewModel::selectTab)
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                // BottomSheetScaffold 自己再加 48dp 拖拽手柄；内容高度扣掉手柄后，展开态正好铺满 Tab 以下。
+                val drawerContentHeight = (maxHeight - 48.dp).coerceAtLeast(48.dp)
+                // 圆角不再按 targetValue 硬切：交给 DeckSheetShape 按拖动偏移逐帧取半径（展开 0dp ↔ 收起 28dp）
+                val density = LocalDensity.current
+                val containerHeightPx = with(density) { maxHeight.toPx() }
+                val peekHeightPx = with(density) { DRAWER_PEEK_HEIGHT.toPx() }
+                val sheetShape = remember(sheetState, containerHeightPx, peekHeightPx) {
+                    DeckSheetShape(
+                        sheetState = sheetState,
+                        containerHeightPx = containerHeightPx,
+                        peekHeightPx = peekHeightPx,
+                        cornerRadius = DRAWER_TOP_CORNER,
+                    )
+                }
+                BottomSheetScaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    scaffoldState = scaffoldState,
+                    sheetPeekHeight = DRAWER_PEEK_HEIGHT,
+                    sheetShape = sheetShape,
+                    // 透明口径同胜冠之试页：页面本身无底色，保留 surface 在深色主题下会多出一块底板
+                    containerColor = Color.Transparent,
+                    sheetContent = {
+                        DeckDrawerPane(
+                            state = drawerState,
+                            actionLayout = actionLayout,
+                            exporting = exporter.exporting,
+                            scrollResetToken = drawerScrollReset,
+                            onExpand = { scope.launch { sheetState.expand() } },
+                            onImport = { importOpen = true },
+                            onClear = { clearOpen = true },
+                            onGenerateCode = viewModel::generateShareCode,
+                            onExportImage = exporter.run,
+                            onToggleActionLayout = toggleActionLayout,
+                            onOpenCard = { card -> state.wikiId(card)?.let(onOpenCard) },
+                            viewModel = viewModel,
+                            modifier = Modifier.height(drawerContentHeight),
+                        )
+                    },
+                ) { bodyPadding ->
+                    DeckPoolPane(
+                        state = state,
+                        viewModel = viewModel,
+                        onOpenCard = onOpenCard,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bodyPadding),
+                    )
+                }
+            }
         }
     }
 
@@ -324,6 +347,121 @@ internal fun DeckBuilderRoute(
 
     // V60/P0：分享码在二级面板里展示 / 复制 / 分享；草稿不变时复用 ViewModel 缓存
     DeckShareCodeSheet(code = shareCode, onDismiss = { shareCode = null })
+}
+
+/**
+ * 桌面右侧「当前牌组」常驻栏：固定宽度 + 左侧 1dp 分隔线，不再覆盖卡池。
+ * 宽度由 [deckSidePanelWidthDp] 按可用宽推导，保证窄窗仍给卡池留下主要空间。
+ */
+@Composable
+private fun DeckSidePanel(
+    width: Dp,
+    content: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .width(width)
+            .fillMaxHeight(),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.outlineVariant),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        ) {
+            content()
+        }
+    }
+}
+
+/** 桌面侧栏宽：约 32% 可用宽，夹在 320–420dp；极窄窗口最多占 55%，避免卡池被挤没。 */
+internal fun deckSidePanelWidthDp(availableWidthDp: Float): Dp {
+    val preferred = (availableWidthDp * 0.32f).coerceIn(320f, 420f)
+    return preferred.coerceAtMost((availableWidthDp * 0.55f).coerceAtLeast(0f)).dp
+}
+
+/** 卡池内容（手机/桌面共用）：把 20 多个回调集中在一个地方，避免两套布局各抄一遍。 */
+@Composable
+private fun DeckPoolPane(
+    state: DeckBuilderUiState,
+    viewModel: DeckBuilderViewModel,
+    onOpenCard: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    DeckPool(
+        state = state,
+        onToggleElement = viewModel::toggleElementFilter,
+        onClearElements = viewModel::clearElementFilters,
+        onToggleWeapon = viewModel::toggleWeaponFilter,
+        onClearWeapons = viewModel::clearWeaponFilters,
+        onToggleCamp = viewModel::toggleCampFilter,
+        onClearCamps = viewModel::clearCampFilters,
+        onToggleType = viewModel::toggleTypeFilter,
+        onClearTypes = viewModel::clearTypeFilters,
+        onToggleTag = viewModel::toggleTagFilter,
+        onClearTags = viewModel::clearTagFilters,
+        onToggleCost = viewModel::toggleCostFilter,
+        onClearCosts = viewModel::clearCostFilters,
+        onSetRoleOnlySelected = viewModel::setRoleOnlySelected,
+        onSetActionOnlySelected = viewModel::setActionOnlySelected,
+        onClearCurrentFilters = viewModel::clearFilters,
+        onRoleQueryChange = viewModel::setRoleQuery,
+        onActionQueryChange = viewModel::setActionQuery,
+        onRoleSortChange = viewModel::setRoleSort,
+        onActionSortChange = viewModel::setActionSort,
+        onResetFilters = viewModel::resetPoolFilters,
+        onCycleRole = viewModel::toggleRoleCard,
+        onCycleAction = viewModel::cycleActionCard,
+        // P2-6 右键「减一张」：与抽屉 −1 同一入口；只读预览不接（VM 自己也会拦 readOnly）
+        onRemoveOneAction = viewModel::removeOneActionCard,
+        onOpenCard = { card -> state.wikiId(card)?.let(onOpenCard) },
+        onRetry = viewModel::retryResolveCards,
+        readOnly = state.readOnly,
+        modifier = modifier,
+    )
+}
+
+/** 当前牌组内容（手机底部抽屉 / 桌面右侧栏共用）。 */
+@Composable
+private fun DeckDrawerPane(
+    state: DeckDrawerUiState,
+    actionLayout: DeckActionLayout,
+    exporting: Boolean,
+    scrollResetToken: Int,
+    onExpand: (() -> Unit)?,
+    onImport: () -> Unit,
+    onClear: () -> Unit,
+    onGenerateCode: () -> Unit,
+    onExportImage: () -> Unit,
+    onToggleActionLayout: () -> Unit,
+    onOpenCard: (DeckCard) -> Unit,
+    viewModel: DeckBuilderViewModel,
+    modifier: Modifier = Modifier,
+) {
+    DeckDrawer(
+        state = state,
+        actionLayout = actionLayout,
+        exporting = exporting,
+        modifier = modifier,
+        scrollResetToken = scrollResetToken,
+        onExpand = onExpand,
+        onImport = onImport,
+        onClear = onClear,
+        onGenerateCode = onGenerateCode,
+        onExportImage = onExportImage,
+        onToggleActionLayout = onToggleActionLayout,
+        onOpenCard = onOpenCard,
+        onRemoveRole = viewModel::removeRoleCard,
+        onRemoveOne = viewModel::removeOneActionCard,
+        onRemoveAll = viewModel::removeAllActionCards,
+        onUndo = viewModel::undo,
+        onRedo = viewModel::redo,
+    )
 }
 
 private fun storedActionLayout(prefs: UiPrefsPort): String =

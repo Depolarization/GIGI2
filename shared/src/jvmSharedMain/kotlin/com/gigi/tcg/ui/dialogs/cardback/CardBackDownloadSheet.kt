@@ -144,7 +144,9 @@ fun CardBackDownloadSheet(
 
     if (cardBack == null) return
 
-    val title = cardBack.id?.let { "$label $it" } ?: label
+    // 卡背接口只有 id、没有名称；不要再拼「卡背 0」这种占位编号（真窗实测像占位符）。
+    // 没有可读名称时统一用「卡背」作为标题，读屏与下载文件名也走同一口径。
+    val title = label
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

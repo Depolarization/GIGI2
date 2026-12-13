@@ -84,7 +84,7 @@ $env:GRADLE_USER_HOME="C:\Users\<你>\.gradle"
 | 无桩绑定 | `app/*.jar` 与 ZIP 里没有 `commonstubs` / `jvmstubs` | 把 Google 版 lifecycle/navigation 的桩打进了包（同包同名遮蔽真实现） |
 | 运行时模块 | `app/*.jar` 引用的 JDK 模块都在 `runtime/release` 的 MODULES 里 | jlink 精简运行时缺模块 ⇒ 用户侧 `NoClassDefFoundError` |
 
-当前基线（1.0.5，P3-6 重打包后）：ZIP 69,270,535 B（**重打包会因 ZIP 时间戳有几十字节差异，发布以工作流实测为准**）、图标子集 57,315 B / 18 类、随包 `LICENSE` 11,357 B + `NOTICE` 972 B、MODULES 9 个（含 `java.instrument`）；测试 1260 个（app 534 + shared 726），0 失败。
+当前基线（1.0.5，2026-12-13 第二轮 UI 修复后）：ZIP 69,381,763 B（**重打包会因 ZIP 时间戳有几十字节差异，发布以工作流实测为准**）、图标子集 57,315 B / 18 类、随包 `LICENSE` 11,357 B + `NOTICE` 972 B、MODULES 9 个（含 `java.instrument`）；测试 1310 个（app 535 + shared 775），0 失败。新桌面布局（组牌器右侧栏 / 胜冠左侧栏）尚未在隔离桌面/副屏完成真窗复验，发版前需补。
 
 ---
 

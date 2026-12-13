@@ -145,7 +145,7 @@ internal data class DeckDrawerUiState(
 )
 
 /** 抽屉内容。收起态只露出标题行（= peek 高度），展开后中间区域可滚动；「导入 / 生成 / 导出 / 清空」收进标题行右侧菜单。
- * [onExpand]：点标题行展开（抽屉既是面板也是入口，收起态也要能一键展开）。
+ * [onExpand]：点标题行展开（仅手机底部抽屉需要）；桌面右侧常驻面板传 null，标题行不再可点。
  */
 @Composable
 internal fun DeckDrawer(
@@ -154,7 +154,7 @@ internal fun DeckDrawer(
     exporting: Boolean,
     modifier: Modifier = Modifier,
     scrollResetToken: Int = 0,
-    onExpand: () -> Unit,
+    onExpand: (() -> Unit)? = null,
     onImport: () -> Unit,
     onClear: () -> Unit,
     onGenerateCode: () -> Unit,
@@ -262,7 +262,7 @@ private fun DrawerTitleRow(
     state: DeckDrawerUiState,
     actionLayout: DeckActionLayout,
     exporting: Boolean,
-    onExpand: () -> Unit,
+    onExpand: (() -> Unit)?,
     onImport: () -> Unit,
     onClear: () -> Unit,
     onGenerateCode: () -> Unit,
@@ -291,7 +291,13 @@ private fun DrawerTitleRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(DRAWER_TITLE_BAR_HEIGHT_DP.dp)
-            .clickable(onClick = onExpand)
+            .then(
+                if (onExpand != null) {
+                    Modifier.clickable(onClick = onExpand)
+                } else {
+                    Modifier
+                },
+            )
             .padding(start = DRAWER_ROW_PADDING, end = 4.dp),
     ) {
         // 类型文案优先：放不下时（英文 / 窄屏）才退回纯数字，全称仍留给读屏

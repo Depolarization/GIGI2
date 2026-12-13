@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -113,6 +114,7 @@ import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.layout.DESKTOP_CARD_MAX_WIDTH_DP
 import com.gigi.tcg.ui.layout.cardColumns
 import com.gigi.tcg.ui.layout.cardItemWidthDp
+import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.ui.theme.LocalSemanticColors
 
 // ───────────────────────── dock 尺寸（M3 实装常量推导，非拍脑袋） ─────────────────────────
@@ -187,6 +189,7 @@ fun MyChallengePage(
     val schedules = scheduleData?.scheduleList.orEmpty()
     val selected = clampScheduleIndex(selectedIndex, schedules.size)
     val selectedSchedule = selected?.let { schedules[it] }
+    val desktop = LocalPlatform.current.isDesktop
     val dockState = rememberBottomSheetScaffoldState(
         bottomSheetState = rememberStandardBottomSheetState(),
     )
@@ -194,8 +197,9 @@ fun MyChallengePage(
 
     val scheduleId = selectedSchedule?.id
     LaunchedEffect(scheduleId) { scheduleId?.let { viewModel.loadChallengeRecord(it) } }
-    LaunchedEffect(sheetExpanded, selected, schedules) {
-        if (!sheetExpanded) return@LaunchedEffect
+    LaunchedEffect(desktop, sheetExpanded, selected, schedules) {
+        // 桌面左栏常驻，可见旬直接预取；手机仍只在 dock 展开时预取。
+        if (!desktop && !sheetExpanded) return@LaunchedEffect
         val ids = challengePrefetchScheduleIds(selected ?: 0, schedules)
         if (ids.isNotEmpty()) viewModel.loadChallengeWinCounts(ids)
     }
@@ -209,39 +213,84 @@ fun MyChallengePage(
 
     val selectedSummary = recordData?.let(::challengeWinSummaryOf)
 
-    androidx.compose.material3.BottomSheetScaffold(
-        modifier = modifier,
-        scaffoldState = dockState,
-        sheetPeekHeight = dockPeekHeightDp(),
-        containerColor = Color.Transparent,
-        sheetContent = {
-            ChallengeDock(
-                schedules = schedules,
-                selectedIndex = selected,
-                entryTitle = entryTitle,
-                winCounts = winCounts,
-                selectedSummary = selectedSummary,
-                prefetchEnabled = sheetExpanded,
-                onRequestWinCount = { id -> viewModel.loadChallengeWinCounts(listOf(id)) },
-                onSelect = { selectedIndex = it },
-                onPrevious = { previousScheduleIndex(selected, schedules.size)?.let { selectedIndex = it } },
-                onNext = { nextScheduleIndex(selected, schedules.size)?.let { selectedIndex = it } },
-            )
-        },
-        content = { bodyPadding ->
-            ChallengeBody(
-                schedule = selectedSchedule,
-                record = recordData,
-                onOpenCardName = viewModel::requestOpenCard,
-                onOpenDeck = { deckIndex ->
-                    scheduleId?.let { onOpenDeck(it, deckIndex, selectedSchedule.name.orEmpty()) }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bodyPadding),
-            )
-        },
-    )
+    if (desktop) {
+        // 桌面：左侧旬列表常驻，右侧主内容随选中旬切换；不再用底部 sheet 盖住战绩。
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val railWidth = challengeRailWidthDp(maxWidth.value)
+            Row(modifier = Modifier.fillMaxSize()) {
+                ChallengeRail(
+                    schedules = schedules,
+                    selectedIndex = selected,
+                    entryTitle = entryTitle,
+                    winCounts = winCounts,
+                    selectedSummary = selectedSummary,
+                    prefetchEnabled = true,
+                    onRequestWinCount = { id -> viewModel.loadChallengeWinCounts(listOf(id)) },
+                    onSelect = { selectedIndex = it },
+                    onPrevious = { previousScheduleIndex(selected, schedules.size)?.let { selectedIndex = it } },
+                    onNext = { nextScheduleIndex(selected, schedules.size)?.let { selectedIndex = it } },
+                    modifier = Modifier
+                        .width(railWidth)
+                        .fillMaxHeight(),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
+                    ChallengeBody(
+                        schedule = selectedSchedule,
+                        record = recordData,
+                        onOpenCardName = viewModel::requestOpenCard,
+                        onOpenDeck = { deckIndex ->
+                            scheduleId?.let { onOpenDeck(it, deckIndex, selectedSchedule.name.orEmpty()) }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    } else {
+        androidx.compose.material3.BottomSheetScaffold(
+            modifier = modifier,
+            scaffoldState = dockState,
+            sheetPeekHeight = dockPeekHeightDp(),
+            containerColor = Color.Transparent,
+            sheetContent = {
+                ChallengeDock(
+                    schedules = schedules,
+                    selectedIndex = selected,
+                    entryTitle = entryTitle,
+                    winCounts = winCounts,
+                    selectedSummary = selectedSummary,
+                    prefetchEnabled = sheetExpanded,
+                    onRequestWinCount = { id -> viewModel.loadChallengeWinCounts(listOf(id)) },
+                    onSelect = { selectedIndex = it },
+                    onPrevious = { previousScheduleIndex(selected, schedules.size)?.let { selectedIndex = it } },
+                    onNext = { nextScheduleIndex(selected, schedules.size)?.let { selectedIndex = it } },
+                )
+            },
+            content = { bodyPadding ->
+                ChallengeBody(
+                    schedule = selectedSchedule,
+                    record = recordData,
+                    onOpenCardName = viewModel::requestOpenCard,
+                    onOpenDeck = { deckIndex ->
+                        scheduleId?.let { onOpenDeck(it, deckIndex, selectedSchedule.name.orEmpty()) }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bodyPadding),
+                )
+            },
+        )
+    }
+}
+
+/** 桌面左侧旬栏宽：约 24% 可用宽，夹在 240–300dp；极窄窗口最多占 40%，给右侧战绩留主空间。 */
+internal fun challengeRailWidthDp(availableWidthDp: Float): Dp {
+    val preferred = (availableWidthDp * 0.24f).coerceIn(240f, 300f)
+    return preferred.coerceAtMost((availableWidthDp * 0.4f).coerceAtLeast(0f)).dp
 }
 
 @Composable
@@ -270,28 +319,101 @@ private fun ChallengeDock(
                 onPrevious = onPrevious,
                 onNext = onNext,
             )
-            LazyColumn(
+            ChallengeScheduleList(
+                schedules = schedules,
+                selectedIndex = selectedIndex,
+                winCounts = winCounts,
+                selectedSummary = selectedSummary,
+                prefetchEnabled = prefetchEnabled,
+                onRequestWinCount = onRequestWinCount,
+                onSelect = onSelect,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                itemsIndexed(schedules, key = { index, item -> stableItemKey(item.id, index) }) { index, item ->
-                    val summary = if (index == selectedIndex) {
-                        selectedSummary ?: item.id?.let(winCounts::get)
-                    } else {
-                        item.id?.let(winCounts::get)
-                    }
-                    LaunchedEffect(prefetchEnabled, item.id) {
-                        if (prefetchEnabled) item.id?.let(onRequestWinCount)
-                    }
-                    ScheduleRow(
-                        schedule = item,
-                        selected = index == selectedIndex,
-                        summary = summary,
-                        onClick = { onSelect(index) },
-                    )
-                }
+            )
+        }
+    }
+}
+
+/** 桌面左侧常驻旬列表：标题行 + 可滚动旬行；选中行只改右侧内容，不再动任何 sheet 档位。 */
+@Composable
+private fun ChallengeRail(
+    schedules: List<GcgSchedule>,
+    selectedIndex: Int,
+    entryTitle: String,
+    winCounts: Map<Int, ChallengeWinSummary>,
+    selectedSummary: ChallengeWinSummary?,
+    prefetchEnabled: Boolean,
+    onRequestWinCount: (Int) -> Unit,
+    onSelect: (Int) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        ) {
+            DockTitleBar(
+                title = scheduleTitleAt(selectedIndex, schedules, entryTitle),
+                canGoPrevious = canGoPreviousSchedule(selectedIndex, schedules.size),
+                canGoNext = canGoNextSchedule(selectedIndex, schedules.size),
+                onPrevious = onPrevious,
+                onNext = onNext,
+            )
+            ChallengeScheduleList(
+                schedules = schedules,
+                selectedIndex = selectedIndex,
+                winCounts = winCounts,
+                selectedSummary = selectedSummary,
+                prefetchEnabled = prefetchEnabled,
+                onRequestWinCount = onRequestWinCount,
+                onSelect = onSelect,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.outlineVariant),
+        )
+    }
+}
+
+@Composable
+private fun ChallengeScheduleList(
+    schedules: List<GcgSchedule>,
+    selectedIndex: Int,
+    winCounts: Map<Int, ChallengeWinSummary>,
+    selectedSummary: ChallengeWinSummary?,
+    prefetchEnabled: Boolean,
+    onRequestWinCount: (Int) -> Unit,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        itemsIndexed(schedules, key = { index, item -> stableItemKey(item.id, index) }) { index, item ->
+            val summary = if (index == selectedIndex) {
+                selectedSummary ?: item.id?.let(winCounts::get)
+            } else {
+                item.id?.let(winCounts::get)
             }
+            LaunchedEffect(prefetchEnabled, item.id) {
+                if (prefetchEnabled) item.id?.let(onRequestWinCount)
+            }
+            ScheduleRow(
+                schedule = item,
+                selected = index == selectedIndex,
+                summary = summary,
+                onClick = { onSelect(index) },
+            )
         }
     }
 }

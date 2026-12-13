@@ -1,37 +1,85 @@
-// 桌面侧 actual（P2-6）：右键在指针位置弹出 Compose 原生上下文菜单。
+// 桌面侧 actual（P2-6，2026-12-13 改为 Material 菜单）：右键在指针位置弹出主题化菜单。
 //
-// 用 androidx.compose.foundation.ContextMenuArea（desktop 专有）：它自带
-// 「右键打开 / 点空白或 Esc 关闭 / 指针处定位」，比手搓 pointerInput + Popup 少一堆边界。
-// 菜单项来自调用点，动作一律复用原业务回调（长按语义不变，只是多了一个入口）。
+// 不再用 androidx.compose.foundation.ContextMenuArea：它默认的 DefaultContextMenuRepresentation
+// 固定浅色背景，在 GIGI 深色主题里会出现「白底黑字」的割裂菜单（真窗实测）。
+// 改为 Box + pointerInput 捕获右键，再用 Material3 DropdownMenu 渲染 —— 背景/文字/hover
+// 全部走 MaterialTheme，深浅主题自动一致；菜单项仍复用调用点的业务回调与 enabled 状态。
 package com.gigi.tcg.ui.components
 
-import androidx.compose.foundation.ContextMenuArea
-import androidx.compose.foundation.ContextMenuItem as FoundationContextMenuItem
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 actual fun DesktopContextMenuArea(
     items: List<ContextMenuItem>,
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
-    // 空菜单不挂 ContextMenuArea：否则右键会被吞掉（没有可选项还挡住系统菜单），
-    // 且多一层布局节点。桌面但该条目没有可用动作时，行为应与普通内容一致。
+    // 空菜单不挂右键拦截：否则会把右键事件吞掉，且多一层布局节点。
     if (items.isEmpty()) {
         content()
         return
     }
-    // items 每次组合都是新 list，用 label+enabled 做 key 让 foundation 侧少重建
-    val menuItems = remember(items) {
-        items.map { item ->
-            FoundationContextMenuItem(item.label) {
-                if (item.enabled) item.onClick()
+
+    var menuOpen by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
+
+    Box(
+        modifier = modifier.onPointerEvent(PointerEventType.Press) { event ->
+            if (!event.buttons.isSecondaryPressed) return@onPointerEvent
+            val position = event.changes.firstOrNull()?.position ?: return@onPointerEvent
+            menuOffset = with(density) {
+                DpOffset(position.x.toDp(), position.y.toDp())
+            }
+            menuOpen = true
+            // 消费右键按下，避免同一事件再触发卡片点击/长按。
+            event.changes.forEach { it.consume() }
+        },
+    ) {
+        content()
+        if (menuOpen) {
+            // DropdownMenu 默认锚在父布局的左下/右下，直接给 offset 会再叠一次「父高度」，
+            // 菜单会跑到点击点下方很远。这里在指针处放一个 0dp 锚点，让菜单只从点击位置展开。
+            Box(
+                modifier = Modifier
+                    .offset(x = menuOffset.x, y = menuOffset.y)
+                    .size(0.dp),
+            ) {
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                ) {
+                    items.forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text(item.label) },
+                            onClick = {
+                                menuOpen = false
+                                if (item.enabled) item.onClick()
+                            },
+                            enabled = item.enabled,
+                        )
+                    }
+                }
             }
         }
-    }
-    ContextMenuArea(items = { menuItems }) {
-        content()
     }
 }
