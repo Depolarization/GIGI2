@@ -159,7 +159,7 @@ class CardDetailEntryGateTest {
     fun `card detail route carries wiki auto mode and leaves other entries on memory`() {
         val nav = code("ui/navigation/GigiNavHost.kt")
         assertTrue(nav.contains("?initial_tab={initial_tab}"))
-        assertTrue("不带参数时不拼空 query", nav.contains("if (initialTab < 0) \"cardwiki/detail/\$contentId\""))
+        assertTrue("不带参数时不拼空 query", nav.contains("if (initialTab < 0) \"shared/card/\$contentId\""))
         assertTrue(
             "图鉴自巧筛选带 1、非自巧带 0",
             nav.contains("cardDetailRoute(contentId, if (autoMode) 1 else 0)"),

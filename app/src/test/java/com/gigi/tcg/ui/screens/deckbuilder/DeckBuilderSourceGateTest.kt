@@ -181,25 +181,31 @@ class DeckBuilderSourceGateTest {
     }
 
     @Test
-    fun `subpage route is registered so the shell draws the title and back arrow`() {
+    fun `workspace route is registered so the shell draws the title and back arrow`() {
         val nav = sourceText("src/main/java/com/gigi/tcg/ui/navigation/GigiNavHost.kt")
-        assertTrue(nav.contains("""private const val ROUTE_MY_DECK_BUILDER = "my/deckbuilder""""))
-        assertTrue("标题表必须登记（顶栏标题 + 返回箭头都由它给）", nav.contains("ROUTE_MY_DECK_BUILDER to Res.string.deckbuilder_entry,"))
-        assertTrue(nav.contains("composable(ROUTE_MY_DECK_BUILDER)"))
+        assertTrue(nav.contains("""private const val ROUTE_DECK_WORKSPACE = "deckbuilder""""))
+        assertTrue("标题表必须登记（顶栏标题 + 返回箭头都由它给）", nav.contains("ROUTE_DECK_WORKSPACE to Res.string.deckbuilder_entry,"))
+        assertTrue(nav.contains("composable(ROUTE_DECK_WORKSPACE)"))
     }
 
     @Test
-    fun `my page exposes the deck builder entry right below my decks`() {
+    fun `deck workspace entry lives in the shell as a tool, not under the profile page`() {
+        val nav = sourceText("src/main/java/com/gigi/tcg/ui/navigation/GigiNavHost.kt")
+        // 手机：底栏上方 Extended FAB；桌面：Rail 顶部 RailComposeButton。两处都只在 Tab 根页出现。
+        assertTrue("手机必须有 FAB 入口", nav.contains("ExtendedFloatingActionButton("))
+        assertTrue("FAB 与 Raid 顶部按钮都要 navigate 到工作区", nav.contains("navController.navigate(ROUTE_DECK_WORKSPACE)"))
+        assertTrue("桌面必须有 Rail 顶部入口", nav.contains("RailComposeButton("))
+
         val my = listOf(
             File("src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt"),
-            // P1-4b：MyRoute.kt 已迁 :shared
             File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyRoute.kt"),
         ).first { it.exists() }.readText()
-        assertTrue(my.contains("label = stringResource(Res.string.deckbuilder_entry)"))
-        assertTrue(my.contains("onClick = onOpenDeckBuilder"))
-        val deckEntry = my.indexOf("label = stringResource(Res.string.my_deck_entry)")
-        val builderEntry = my.indexOf("label = stringResource(Res.string.deckbuilder_entry)")
-        assertTrue("组牌器入口应在「我的卡组」之后", deckEntry in 0 until builderEntry)
+        // 账户页收窄成账户 + 资产 + 设置：组牌器入口与胜冠/收藏分区都不许回流。
+        assertFalse("组牌入口不许回流账户页", my.contains("deckbuilder_entry"))
+        assertFalse("胜冠/收藏不许回流账户页", my.contains("my_section_records"))
+        assertTrue("账户页保留卡组入口", my.contains("label = stringResource(Res.string.my_deck_entry)"))
+        assertTrue("账户页保留卡背入口", my.contains("label = stringResource(Res.string.my_cardback_entry)"))
+        assertTrue("设置分区承载关于", my.contains("Res.string.profile_section_settings"))
     }
 
     // ---- V64 视觉收口闸门（用户第二轮截图反馈 + 子代理复审缺口） ----

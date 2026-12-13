@@ -48,14 +48,17 @@ import kotlin.math.roundToInt
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.nav_home
 import com.gigi.tcg.shared.generated.nav_rank
+import com.gigi.tcg.shared.generated.nav_rank_short
 import com.gigi.tcg.shared.generated.nav_card_stats
+import com.gigi.tcg.shared.generated.nav_stats_short
 import com.gigi.tcg.shared.generated.nav_card_wiki
+import com.gigi.tcg.shared.generated.nav_wiki_short
+import com.gigi.tcg.shared.generated.nav_records
 import com.gigi.tcg.shared.generated.nav_my
 import com.gigi.tcg.shared.generated.my_deck_entry
 import com.gigi.tcg.shared.generated.my_cardback_entry
-import com.gigi.tcg.shared.generated.my_favorites_entry
-import com.gigi.tcg.shared.generated.my_challenge_entry
 import com.gigi.tcg.shared.generated.deckbuilder_entry
+import com.gigi.tcg.shared.generated.deck_workspace_open
 import com.gigi.tcg.shared.generated.my_challenge_deck_title
 import com.gigi.tcg.shared.generated.card_detail_title
 import com.gigi.tcg.shared.generated.my_deck_detail_title
@@ -64,24 +67,31 @@ import com.gigi.tcg.shared.generated.query_title
 import com.gigi.tcg.shared.generated.cd_about
 import com.gigi.tcg.shared.generated.action_view
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -136,31 +146,29 @@ import com.gigi.tcg.ui.screens.cardwiki.CardWikiRoute
 import com.gigi.tcg.ui.screens.deckbuilder.DeckBuilderRoute
 import com.gigi.tcg.ui.screens.home.HomeRoute
 import com.gigi.tcg.ui.screens.my.MyCardBacksPage
-import com.gigi.tcg.ui.screens.my.MyChallengePage
 import com.gigi.tcg.ui.screens.my.ChallengeDeckRoute
 import com.gigi.tcg.ui.screens.my.MyDeckDetailPage
 import com.gigi.tcg.ui.screens.my.MyDecksPage
-import com.gigi.tcg.ui.screens.my.MyFavoritesPage
 import com.gigi.tcg.ui.screens.my.MyRoute
+import com.gigi.tcg.ui.screens.records.RecordsRoute
 import com.gigi.tcg.ui.screens.rank.RankRoute
 
 private const val ROUTE_HOME = "home"
 private const val ROUTE_RANK = "rank"
 private const val ROUTE_CARD_STATS = "cardstats"
 private const val ROUTE_CARD_WIKI = "cardwiki"
-private const val ROUTE_MY = "my"
 
-// 「我的」页的四个二级页（P2 真实数据页，设计 §3.3）：挂在 my/ 下 ⇒
-// 底部导航/Rail 的选中态按一级段（substringBefore('/')）归属到「我的」，
-// 但顶栏标题与返回箭头按**完整 route** 出二级标题（V36/2：二级页是独立页面，标题栏归主壳）。
+// 底栏 5 个任务域（V-navigation-v2）：首页 / 排行 / 统计 / 图鉴 / 记录。
+// 「记录」承接胜冠之试与收藏对局；账户页不再占底栏，改由顶栏右上角账号图标进入。
+private const val ROUTE_RECORDS = "records"
+private const val ROUTE_PROFILE = "profile"
+// 组牌工作区：独立全屏路由，不属于任何 Tab 的 graph；桌面由 Rail 顶部按钮、手机由 FAB 进入。
+private const val ROUTE_DECK_WORKSPACE = "deckbuilder"
+
+// 「我的」账户页的资产二级页（挂在 my/ 下，但归属「账户页」而不是底栏 Tab；
+// 子页一律隐藏主导航，返回逐级回退）。
 private const val ROUTE_MY_DECK = "my/deck"
 private const val ROUTE_MY_CARDBACK = "my/cardback"
-private const val ROUTE_MY_FAVORITES = "my/favorites"
-private const val ROUTE_MY_CHALLENGE = "my/challenge"
-
-// 组牌器（V57）：「我的」的第五个二级页。挂在 my/ 下 ⇒ 底部导航归属「我的」；
-// 顶栏标题与返回箭头由下方 MY_SUBPAGE_TITLES 给出，页面自身不画标题行。
-private const val ROUTE_MY_DECK_BUILDER = "my/deckbuilder"
 
 // 胜冠卡组只读态（V72）：从胜冠主面板的参赛卡组进入，参数只带旬 id + 该旬 deck_list 下标。
 private const val ROUTE_MY_CHALLENGE_DECK =
@@ -175,18 +183,16 @@ private const val ROUTE_MY_DECK_DETAIL = "my/deck/{deck_index}?deck_name={deck_n
 private const val ARG_DECK_INDEX = "deck_index"
 private const val ARG_DECK_NAME = "deck_name"
 
-// 卡牌详情（V3）：从图鉴点进来的全屏页。与「我的」二级页同一套壳层机制 ——
-// 挂在 cardwiki/ 下 ⇒ 底部导航仍高亮「卡牌图鉴」，顶栏由主壳给固定标题「卡牌详情」+ 返回箭头，
-// 页面自身不再自绘标题栏（报告 §4 的 callout）。
-private const val ROUTE_CARD_DETAIL = "cardwiki/detail/{content_id}?initial_tab={initial_tab}"
+// 卡牌详情：跨域参考层，不再挂在 cardwiki 命名空间下（V-navigation-v2）。
+// 以全屏页承载时不显示底栏/Rail，因此不存在「看一张牌把 Tab 抢到图鉴」的问题。
+// initial_tab：-1 = 读本次启动记忆；0 = 强制标准；1 = 图鉴自巧筛选优先自巧页。
+private const val ROUTE_CARD_DETAIL = "shared/card/{content_id}?initial_tab={initial_tab}"
 private const val ARG_CONTENT_ID = "content_id"
 private const val ARG_INITIAL_TAB = "initial_tab"
 
 // 与 [ROUTE_CARD_DETAIL] 同一形状，占位符填实际值。
-// initialTab < 0 ⇒ 不带查询参数（详情读本次启动记忆；无记忆落标准页）；
-// 0 = 强制标准（图鉴非自巧筛选）；1 = 优先自行巧局（图鉴自巧筛选）。
 private fun cardDetailRoute(contentId: Long, initialTab: Int = -1): String =
-    if (initialTab < 0) "cardwiki/detail/$contentId" else "cardwiki/detail/$contentId?initial_tab=$initialTab"
+    if (initialTab < 0) "shared/card/$contentId" else "shared/card/$contentId?initial_tab=$initialTab"
 
 // 与 [ROUTE_MY_DECK_DETAIL] 同一形状，占位符填实际值；牌组名必须 URL 编码（可含 / ? # & 空格）
 private fun deckDetailRoute(index: Int, deckName: String): String =
@@ -223,10 +229,19 @@ private data class GigiDestination(
 
 private val destinations = listOf(
     GigiDestination(ROUTE_HOME, Res.string.nav_home, Icons.Outlined.Home),
-    GigiDestination(ROUTE_RANK, Res.string.nav_rank, Icons.Outlined.EmojiEvents),
-    GigiDestination(ROUTE_CARD_STATS, Res.string.nav_card_stats, Icons.Outlined.BarChart),
-    GigiDestination(ROUTE_CARD_WIKI, Res.string.nav_card_wiki, Icons.Outlined.Style),
-    GigiDestination(ROUTE_MY, Res.string.nav_my, Icons.Outlined.Person),
+    GigiDestination(ROUTE_RANK, Res.string.nav_rank_short, Icons.Outlined.EmojiEvents),
+    GigiDestination(ROUTE_CARD_STATS, Res.string.nav_stats_short, Icons.Outlined.BarChart),
+    GigiDestination(ROUTE_CARD_WIKI, Res.string.nav_wiki_short, Icons.Outlined.Style),
+    GigiDestination(ROUTE_RECORDS, Res.string.nav_records, Icons.Outlined.History),
+)
+
+// 底栏只放 2 字短标签；一级页主标题仍用完整名称，靠这张表把 route → 完整标题映射回来。
+private val TAB_TITLES = mapOf(
+    ROUTE_HOME to Res.string.nav_home,
+    ROUTE_RANK to Res.string.nav_rank,
+    ROUTE_CARD_STATS to Res.string.nav_card_stats,
+    ROUTE_CARD_WIKI to Res.string.nav_card_wiki,
+    ROUTE_RECORDS to Res.string.nav_records,
 )
 
 private val RAIL_BREAKPOINT = 840.dp
@@ -247,22 +262,56 @@ private val RAIL_WIDTH = 80.dp
 private class TabMemory(var route: String = ROUTE_HOME)
 
 /**
- * 「我的」二级页 → 顶栏标题。命中本表 ⇒ 顶栏按**完整 route** 出二级标题 + 返回箭头，
- * 页面自身不再自绘标题行（V36/2 用户拍板：二级页是独立页面，标题栏归主壳，避免双标题）。
- * 标题复用一级页入口行已有的 string（my_deck_entry 等），不新增文案键。
+ * 子页/全屏页 → 顶栏标题。命中本表 ⇒ 顶栏出返回箭头，页面自身不画标题行。
+ * 只有真正需要「主壳给标题 + 返回」的路由才进表；底栏 5 个 Tab 的标题来自 [TAB_TITLES]。
  */
-private val MY_SUBPAGE_TITLES = mapOf(
+private val SHELL_TITLES = mapOf(
     ROUTE_MY_DECK to Res.string.my_deck_entry,
     ROUTE_MY_CARDBACK to Res.string.my_cardback_entry,
-    ROUTE_MY_FAVORITES to Res.string.my_favorites_entry,
-    ROUTE_MY_CHALLENGE to Res.string.my_challenge_entry,
-    ROUTE_MY_DECK_BUILDER to Res.string.deckbuilder_entry,
     ROUTE_MY_CHALLENGE_DECK to Res.string.my_challenge_deck_title,
+    ROUTE_PROFILE to Res.string.nav_my,
+    ROUTE_DECK_WORKSPACE to Res.string.deckbuilder_entry,
     ROUTE_CARD_DETAIL to Res.string.card_detail_title,
 )
 
 // P1-4c：`LocalActivityContext`（Activity Context 通道）随迁移删除 —— 全仓下游零消费，
 // 「查看相册」改走 `LocalPlatform.openInGallery`（Android 实现内部自取 context）。
+
+/**
+ * 桌面 Rail 顶部的「组牌」入口。
+ *
+ * 语义是**工具**而不是第 6 个任务域：所以不做成 NavigationRailItem —— 它不参与 tab 选中态、
+ * 不写 TabMemory（换账号重建后不会把组牌工作区当起点），只是把用户推进全屏工作区。
+ */
+@Composable
+private fun RailComposeButton(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                stringResource(Res.string.deck_workspace_open),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
+        }
+    }
+}
 
 /**
  * 每个 NavHost 目的地的最外层不透明底板。
@@ -362,16 +411,21 @@ fun GigiNavHost(container: GigiContainer) {
             }
             val backStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
-            // 一级段：底部导航/Rail 的选中态按一级段（substringBefore('/')）归属到所属 tab
-            val baseRoute = currentRoute?.substringBefore('/')
-            // 二级标题按**完整 route** 命中（V36/2）：命中即出二级标题 + 返回箭头，页面不自绘标题行。
-            // V39-G2：用户要求详情页顶栏主标题改成固定「卡组详情」、牌组名下沉到页内小标题
+            // 底栏/Rail 的选中态：只有 5 个任务域的**根路由**才算 tab。
+            // 旧实现用 substringBefore('/') 归属父 tab，导致「图鉴里看一张牌 → 详情页仍扛着图鉴选中态」，
+            // 且子页与 tab 共享一层导航（V-navigation-v2 的直接动因）。
+            // 现在子页一律全屏、隐藏主导航 ⇒ tabRoute 为 null 时不出底栏/Rail/FAB。
+            val tabRoute = currentRoute?.takeIf { route -> destinations.any { it.route == route } }
+            // currentRoute 在 NavHost 首次挂图前为 null：此时按「有导航」渲染，避免首帧底栏/Rail 闪一下。
+            val showNav = currentRoute == null || tabRoute != null
+            // 二级标题按**完整 route** 命中：命中即出二级标题 + 返回箭头，页面不自绘标题行。
+            // V39-G2：详情页顶栏主标题改成固定「卡组详情」，牌组名下沉到页内小标题
             // （MyDecksPage 动作行），deckDetailTitle 的「标题来源」语义退役，只留「是否牌组详情页」判定。
             // 牌组名仍随路由传入（导航参数不动，页内取数与深链兼容）。
             val isDeckDetailPage = currentRoute == ROUTE_MY_DECK_DETAIL
             val subpageTitleRes = when {
                 isDeckDetailPage -> Res.string.my_deck_detail_title
-                else -> MY_SUBPAGE_TITLES[currentRoute]
+                else -> SHELL_TITLES[currentRoute]
             }
 
             // V39-F5：返回按钮判据独立于标题来源，防止详情页被误关掉返回入口；
@@ -384,9 +438,9 @@ fun GigiNavHost(container: GigiContainer) {
             // 「我的」页后改由导航变化驱动，语义不变）。
             // 🔴 V39-C：这里写的只是**记录**（TabMemory，非 State），不再直接或实时喂给 NavHost；
             // 图起点是上面那个只算一次的 remember 快照。
-            LaunchedEffect(baseRoute) {
-                if (baseRoute != null && destinations.any { it.route == baseRoute }) {
-                    tabMemory.route = baseRoute
+            LaunchedEffect(tabRoute) {
+                if (tabRoute != null) {
+                    tabMemory.route = tabRoute
                 }
             }
 
@@ -397,7 +451,7 @@ fun GigiNavHost(container: GigiContainer) {
                 val desktop = LocalPlatform.current.isDesktop
                 // 再次点击当前 tab：弹回该 tab 的根页，而不是把上次停留的二级页恢复出来。
                 val onTabClick: (String) -> Unit = { route ->
-                    if (baseRoute == route) {
+                    if (tabRoute == route) {
                         navController.popBackStack(route, inclusive = false)
                     } else {
                         navController.navigateToTab(route)
@@ -411,8 +465,8 @@ fun GigiNavHost(container: GigiContainer) {
                         // 账户管理（列表/切换/添加/登出）见 MyRoute 分区①）。
                         TopAppBar(
                             title = {
-                                val tabLabel = destinations.firstOrNull { dest -> dest.route == baseRoute }
-                                    ?.let { dest -> stringResource(dest.labelRes) }
+                                val tabLabel = tabRoute?.let { route -> TAB_TITLES[route] }
+                                    ?.let { res -> stringResource(res) }
                                 Text(
                                     // V39-G2：主标题不再消费牌组名（deckDetailTitle 已退役），
                                     // 详情页与二级页统一走 subpageTitleRes 的资源表。
@@ -433,21 +487,28 @@ fun GigiNavHost(container: GigiContainer) {
                                 }
                             },
                             actions = {
+                                // 查询入口保持原位（账号图标左侧），功能不动。
                                 IconButton(onClick = { queryOpen = true }) {
                                     Icon(Icons.Outlined.PersonSearch, contentDescription = stringResource(Res.string.query_title))
                                 }
-                                IconButton(onClick = { aboutOpen = true }) {
-                                    Icon(Icons.Outlined.Info, contentDescription = stringResource(Res.string.cd_about))
+                                // 账户语义的 Material 图标（不用头像）→ 账户页；「关于」已下沉到账户页。
+                                IconButton(
+                                    onClick = {
+                                        navController.navigate(ROUTE_PROFILE) { launchSingleTop = true }
+                                    },
+                                ) {
+                                    Icon(Icons.Outlined.AccountCircle, contentDescription = stringResource(Res.string.nav_my))
                                 }
                             },
                         )
                     },
                     bottomBar = {
-                        if (!useRail) {
+                        // 子页/全屏工作区不出底栏（V-navigation-v2：子页是独立页面，不再借父 tab 的壳）
+                        if (!useRail && showNav) {
                             NavigationBar {
                                 destinations.forEach { dest ->
                                     NavigationBarItem(
-                                        selected = baseRoute == dest.route,
+                                        selected = tabRoute == dest.route,
                                         onClick = { onTabClick(dest.route) },
                                         icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
                                         label = {
@@ -460,11 +521,23 @@ fun GigiNavHost(container: GigiContainer) {
                                         alwaysShowLabel = true,
                                         modifier = Modifier.semantics {
                                             role = Role.Tab
-                                            this.selected = baseRoute == dest.route
+                                            this.selected = tabRoute == dest.route
                                         },
                                     )
                                 }
                             }
+                        }
+                    },
+                    // 手机侧唯一的高频工具入口：组牌工作区。只在 Tab 根页出现，进子页自动收起。
+                    floatingActionButton = {
+                        if (!useRail && showNav) {
+                            ExtendedFloatingActionButton(
+                                onClick = {
+                                    navController.navigate(ROUTE_DECK_WORKSPACE) { launchSingleTop = true }
+                                },
+                                icon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                                text = { Text(stringResource(Res.string.deck_workspace_open)) },
+                            )
                         }
                     },
                     snackbarHost = { ToastHost(toastController) },
@@ -474,7 +547,7 @@ fun GigiNavHost(container: GigiContainer) {
                             .padding(innerPadding)
                             .fillMaxSize(),
                     ) {
-                        if (useRail) {
+                        if (useRail && showNav) {
                             NavigationRail(
                                 modifier = Modifier
                                     .width(RAIL_WIDTH)
@@ -492,9 +565,17 @@ fun GigiNavHost(container: GigiContainer) {
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
+                                // 桌面侧组牌工作区入口：放在 Rail 顶部（导航分组之前），
+                                // 语义是「工具」而不是第 6 个任务域，所以不做成 NavigationRailItem。
+                                RailComposeButton(
+                                    onClick = {
+                                        navController.navigate(ROUTE_DECK_WORKSPACE) { launchSingleTop = true }
+                                    },
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
                                 destinations.forEach { dest ->
                                     NavigationRailItem(
-                                        selected = baseRoute == dest.route,
+                                        selected = tabRoute == dest.route,
                                         onClick = { onTabClick(dest.route) },
                                         icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
                                         label = {
@@ -506,7 +587,7 @@ fun GigiNavHost(container: GigiContainer) {
                                         },
                                         modifier = Modifier.semantics {
                                             role = Role.Tab
-                                            this.selected = baseRoute == dest.route
+                                            this.selected = tabRoute == dest.route
                                         },
                                     )
                                 }
@@ -608,18 +689,31 @@ fun GigiNavHost(container: GigiContainer) {
                                     )
                                 }
                             }
-                            // 「我的」页：四分区 + 账号管理；二级页为真实数据页（P2），列表→详情在页内切换。
-                            // 二级页直接 navigate（不经 navigateToTab）：不进 tab 的 saveState 体系，
-                            // 返回键逐级回退；底部导航选中态靠 baseRoute 保持「我的」高亮。
-                            composable(ROUTE_MY) {
+                            // 「记录」任务域（底栏第 5 位）：胜冠之试（默认）+ 收藏对局。
+                            // 两个子页在本页内用 TabRow 切换，各自动画/滚动状态留在自己页面内；
+                            // 不再作为「我的」的二级导航，账户页因此收窄成账户 + 资产 + 设置。
+                            composable(ROUTE_RECORDS) {
+                                OpaqueScreen {
+                                    RecordsRoute(
+                                        container = container,
+                                        onOpenCard = { contentId -> navController.navigate(cardDetailRoute(contentId)) },
+                                        onOpenDeck = { scheduleId, deckIndex, scheduleName ->
+                                            navController.navigate(
+                                                challengeDeckRoute(scheduleId, deckIndex, scheduleName),
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                            // 账户页（由顶栏右上角账号图标进入，不占底栏）：账户、卡背、设置。
+                            // 卡组与胜冠/收藏已分别归「组牌工作区」与「记录」任务域。
+                            composable(ROUTE_PROFILE) {
                                 OpaqueScreen {
                                     MyRoute(
                                         container = container,
                                         onOpenDeck = { navController.navigate(ROUTE_MY_DECK) },
                                         onOpenCardBack = { navController.navigate(ROUTE_MY_CARDBACK) },
-                                        onOpenFavorites = { navController.navigate(ROUTE_MY_FAVORITES) },
-                                        onOpenChallenge = { navController.navigate(ROUTE_MY_CHALLENGE) },
-                                        onOpenDeckBuilder = { navController.navigate(ROUTE_MY_DECK_BUILDER) },
+                                        onOpenAbout = { aboutOpen = true },
                                     )
                                 }
                             }
@@ -662,30 +756,12 @@ fun GigiNavHost(container: GigiContainer) {
                             composable(ROUTE_MY_CARDBACK) {
                                 OpaqueScreen { MyCardBacksPage(container = container) }
                             }
-                            composable(ROUTE_MY_FAVORITES) {
-                                OpaqueScreen { MyFavoritesPage(container = container) }
-                            }
-                            composable(ROUTE_MY_CHALLENGE) {
-                                OpaqueScreen {
-                                    MyChallengePage(
-                                        container = container,
-                                        // 荣誉角色卡面点击 → 卡牌详情；按其他入口口径读本次启动记忆，冷启动标准页
-                                        onOpenCard = { contentId ->
-                                            navController.navigate(cardDetailRoute(contentId))
-                                        },
-                                        // 参赛卡组整卡点击 → 只读组牌器；参数带旬 id / 名称 + deck_list 下标
-                                        onOpenDeck = { scheduleId, deckIndex, scheduleName ->
-                                            navController.navigate(
-                                                challengeDeckRoute(scheduleId, deckIndex, scheduleName),
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                            // 组牌器（V57）：点卡面详情上抛图鉴 contentId ⇒ 普通 push 到卡牌详情，
-                            // 组牌器连同草稿留在返回栈（草稿在 ViewModel + 本地草稿存储里，返回不丢）。
+                            // 组牌工作区（V-navigation-v2）：独立全屏路由，不属于任何 Tab 的 graph。
+                            // 入口：桌面 Rail 顶部「组牌」按钮 / 手机底栏上方 Extended FAB。
+                            // 点卡面详情上抛图鉴 contentId ⇒ 普通 push 到卡牌详情，组牌器连同草稿留在返回栈
+                            // （草稿在 ViewModel + 本地草稿存储里，返回不丢）。
                             // V59：导出卡组图复用主壳的 showExportResult（Snackbar + 「查看」→ 相册）。
-                            composable(ROUTE_MY_DECK_BUILDER) {
+                            composable(ROUTE_DECK_WORKSPACE) {
                                 OpaqueScreen {
                                     DeckBuilderRoute(
                                         container = container,

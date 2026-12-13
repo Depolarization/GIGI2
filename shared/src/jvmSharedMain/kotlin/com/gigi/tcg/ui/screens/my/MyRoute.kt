@@ -1,15 +1,9 @@
-// 「我的」页（V35 P0 骸架，设计文档 docs/superpowers/specs/2026-09-28-my-page-design.md §3.2）：
-// 单条 LazyColumn 三个分区卡片（V36/2 重排）—— ①账户（含头像，列表/点选切换/添加/登出，
-// 复用 LocalAccountActions 的现有多账号底座）②我的资产（我的卡组/卡背图鉴入口）
-// ③最近对局（收藏对局/胜冠之试入口）。
-// 原「个人信息」分区已删：UID 与昵称在①的账户行里已经展示，牌手等级并入同一行副标题，
-// 再开一张卡片只是重复占位（用户第 7、14 项）。
-// ②③ 的入口行带数值摘要（卡组数 / 已收集卡背 / 收藏条数 / 旬数），数据缺失时整段不显示；
-// 内容本身在四个二级页（MyDecksPage 等，设计 §3.3）。
-// 一级页只做导航枢纽，重内容一律进二级页（设计 §3.2「为什么用分区列表而不是嵌套 Tab」）。
-// V39-D2：整页套 PullToRefreshBox（范式照 HomeRoute:128-136），下拉=本页唯一的手动刷新入口，
-// 走 VM.refreshAll()（force 穿透内存缓存）；进页/切账户的装载由 VM 的 shouldLoadMyPage 闸门拦住重复发起，
-// 所以「切到本页数字就重算一遍」只剩两种触发：换账户、用户主动下拉。
+// 「我的」账户页（V-navigation-v2 起从一级 Tab 改为右上角账号图标进入的全屏页）：
+// ①账户（列表/点选切换/添加/登出，复用 LocalAccountActions 的多账号底座）
+// ②我的资产（我的卡组 / 卡背图鉴）③设置（关于）。
+// 胜冠之试与收藏对局已提成「记录」底栏任务域，本页不再承载记录入口；
+// 组牌器已独立为全屏工作区，从桌面 Rail 顶部 / 手机 FAB 进入，不再挂在资产列表里。
+// 页内仍只有下拉刷新这一个手动入口（桌面刷新按钮保持移除，见 DesktopInteractionGateTest）。
 
 package com.gigi.tcg.ui.screens.my
 
@@ -28,6 +22,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,21 +54,17 @@ import com.gigi.tcg.shared.generated.account_logout_message
 import com.gigi.tcg.shared.generated.action_cancel
 import com.gigi.tcg.shared.generated.action_logout
 import com.gigi.tcg.shared.generated.cd_avatar
-import com.gigi.tcg.shared.generated.deckbuilder_entry
 import com.gigi.tcg.shared.generated.my_account_current
 import com.gigi.tcg.shared.generated.my_account_subtitle
 import com.gigi.tcg.shared.generated.my_cardback_count
 import com.gigi.tcg.shared.generated.my_cardback_entry
-import com.gigi.tcg.shared.generated.my_challenge_entry
 import com.gigi.tcg.shared.generated.my_deck_entry
-import com.gigi.tcg.shared.generated.my_favorites_entry
 import com.gigi.tcg.shared.generated.my_profile_level
 import com.gigi.tcg.shared.generated.my_section_accounts
 import com.gigi.tcg.shared.generated.my_section_assets
-import com.gigi.tcg.shared.generated.my_section_records
 import com.gigi.tcg.shared.generated.my_summary_decks
-import com.gigi.tcg.shared.generated.my_summary_matches
-import com.gigi.tcg.shared.generated.my_summary_schedules
+import com.gigi.tcg.shared.generated.profile_about_entry
+import com.gigi.tcg.shared.generated.profile_section_settings
 import org.jetbrains.compose.resources.stringResource
 import com.gigi.tcg.data.auth.StoredAccount
 import com.gigi.tcg.i18n.displayShortName
@@ -86,10 +78,7 @@ fun MyRoute(
     container: GigiContainer,
     onOpenDeck: () -> Unit,
     onOpenCardBack: () -> Unit,
-    onOpenFavorites: () -> Unit,
-    onOpenChallenge: () -> Unit,
-    // V57：组牌器入口（与「我的卡组」同属资产分区：分享码 / 卡组图导出都复用那一套）
-    onOpenDeckBuilder: () -> Unit,
+    onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: MyViewModel = viewModel(key = "my", factory = MyViewModel.factory(container))
@@ -98,8 +87,6 @@ fun MyRoute(
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val deckList by viewModel.deckList.collectAsStateWithLifecycle()
     val cardBackList by viewModel.cardBackList.collectAsStateWithLifecycle()
-    val matchList by viewModel.matchList.collectAsStateWithLifecycle()
-    val challengeSchedule by viewModel.challengeSchedule.collectAsStateWithLifecycle()
     val actions = LocalAccountActions.current
     var logoutConfirmOpen by remember { mutableStateOf(false) }
 
@@ -121,10 +108,7 @@ fun MyRoute(
         stringResource(Res.string.my_cardback_count, backs.count { it.hasObtained == true }, backs.size)
     }
     // favouriteMatches 实测恒为 []（未收藏任何一局）⇒ 条数 0 属正常，同样不显示
-    val matchSummary = matchList?.favouriteMatches?.size?.takeIf { it > 0 }
-        ?.let { stringResource(Res.string.my_summary_matches, it) }
-    val scheduleSummary = challengeSchedule?.scheduleList?.size?.takeIf { it > 0 }
-        ?.let { stringResource(Res.string.my_summary_schedules, it) }
+    // （记录入口已提成底栏任务域，本页不再显示收藏/胜冠摘要）
 
     DesktopContentFrame(modifier = modifier) {
     PullToRefreshBox(
@@ -163,11 +147,6 @@ fun MyRoute(
                         trailing = deckSummary,
                         onClick = onOpenDeck,
                     )
-                    // V57：组牌器。无摘要可显示（草稿是本地数据，不在这里读）
-                    EntryRow(
-                        label = stringResource(Res.string.deckbuilder_entry),
-                        onClick = onOpenDeckBuilder,
-                    )
                     EntryRow(
                         label = stringResource(Res.string.my_cardback_entry),
                         trailing = cardBackSummary,
@@ -175,19 +154,13 @@ fun MyRoute(
                     )
                 }
             }
-            item(key = "records") {
-                SectionCard(title = stringResource(Res.string.my_section_records)) {
+            item(key = "settings") {
+                SectionCard(title = stringResource(Res.string.profile_section_settings)) {
                     EntryRow(
-                        label = stringResource(Res.string.my_favorites_entry),
-                        trailing = matchSummary,
-                        onClick = onOpenFavorites,
-                    )
-                    EntryRow(
-                        label = stringResource(Res.string.my_challenge_entry),
-                        trailing = scheduleSummary,
-                        onClick = onOpenChallenge,
-                    )
-                }
+                        label = stringResource(Res.string.profile_about_entry),
+                        onClick = onOpenAbout,
+                        leadingIcon = Icons.Outlined.Info,
+                    )                }
             }
         }
     }
@@ -357,7 +330,12 @@ private fun LogoutRow(onClick: () -> Unit) {
  * internal：四个二级页的行组件同源，放开给它们复用（此前 private 导致各页手搓一份）。
  */
 @Composable
-internal fun EntryRow(label: String, onClick: () -> Unit, trailing: String? = null) {
+internal fun EntryRow(
+    label: String,
+    onClick: () -> Unit,
+    trailing: String? = null,
+    leadingIcon: ImageVector? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -365,10 +343,19 @@ internal fun EntryRow(label: String, onClick: () -> Unit, trailing: String? = nu
             .padding(horizontal = MyRowHorizontalPadding, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Text(
             label,
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = if (leadingIcon != null) 12.dp else 0.dp),
         )
         if (trailing != null) {
             Text(

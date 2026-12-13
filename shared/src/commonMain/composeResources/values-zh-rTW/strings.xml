@@ -24,6 +24,13 @@
     <string name="nav_card_stats">卡牌統計</string>
     <string name="nav_card_wiki">卡牌圖鑑</string>
     <string name="nav_my">我的</string>
+    <string name="nav_rank_short">排行</string>
+    <string name="nav_stats_short">統計</string>
+    <string name="nav_wiki_short">圖鑑</string>
+    <string name="nav_records">記錄</string>
+    <string name="deck_workspace_open">組牌</string>
+    <string name="profile_section_settings">設定</string>
+    <string name="profile_about_entry">關於 GIGI</string>
     <string name="cd_refresh">重新整理</string>
     <string name="cd_search">搜尋</string>
     <string name="cd_about">關於</string>

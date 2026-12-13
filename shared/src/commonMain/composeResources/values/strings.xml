@@ -24,6 +24,15 @@
     <string name="nav_card_stats">卡牌统计</string>
     <string name="nav_card_wiki">卡牌图鉴</string>
     <string name="nav_my">我的</string>
+    <!-- 底栏 5 位只放 2 字标签；完整名称仍用于页面主标题，避免「卡牌统计」这类 4 字标签挤爆底栏 -->
+    <string name="nav_rank_short">排行</string>
+    <string name="nav_stats_short">统计</string>
+    <string name="nav_wiki_short">图鉴</string>
+    <string name="nav_records">记录</string>
+    <!-- 组牌工作区入口（桌面 Rail / 手机 FAB）与「我的」页设置分区 -->
+    <string name="deck_workspace_open">组牌</string>
+    <string name="profile_section_settings">设置</string>
+    <string name="profile_about_entry">关于 GIGI</string>
     <string name="cd_refresh">刷新</string>
     <string name="cd_search">搜索</string>
     <string name="cd_about">关于</string>

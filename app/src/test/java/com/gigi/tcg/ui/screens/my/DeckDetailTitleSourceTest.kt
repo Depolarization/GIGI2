@@ -87,11 +87,11 @@ class DeckDetailTitleSourceTest {
     @Test
     fun `second-level subpage titles are untouched`() {
         val code = navCode()
-        // 二级页（卡组列表/卡背/收藏/胜冠）仍走 MY_SUBPAGE_TITLES 映射，一行行为不变
-        assertTrue("when 的 else 仍查 MY_SUBPAGE_TITLES", code.contains("else -> MY_SUBPAGE_TITLES[currentRoute]"))
-        val mapBlock = code.blockAfter("private val MY_SUBPAGE_TITLES = mapOf(")
-        listOf(ROUTE_MY_DECK, ROUTE_MY_CARDBACK, ROUTE_MY_FAVORITES, ROUTE_MY_CHALLENGE).forEach { route ->
-            assertTrue("二级页 $route 的标题映射不许丢", mapBlock.contains(route))
+        // 子页/全屏页统一走 SHELL_TITLES 映射（V-navigation-v2：不再用一级段归属父 tab）
+        assertTrue("when 的 else 仍查 SHELL_TITLES", code.contains("else -> SHELL_TITLES[currentRoute]"))
+        val mapBlock = code.blockAfter("private val SHELL_TITLES = mapOf(")
+        listOf(ROUTE_MY_DECK, ROUTE_MY_CARDBACK, ROUTE_PROFILE, ROUTE_DECK_WORKSPACE).forEach { route ->
+            assertTrue("子页 $route 的标题映射不许丢", mapBlock.contains(route))
         }
         // 详情页标题的单行 + 省略号版式保留
         val titleBlock = code.blockAfter("title = {", TITLE_BLOCK_LINES)
@@ -119,8 +119,8 @@ class DeckDetailTitleSourceTest {
 
         const val ROUTE_MY_DECK = "ROUTE_MY_DECK"
         const val ROUTE_MY_CARDBACK = "ROUTE_MY_CARDBACK"
-        const val ROUTE_MY_FAVORITES = "ROUTE_MY_FAVORITES"
-        const val ROUTE_MY_CHALLENGE = "ROUTE_MY_CHALLENGE"
+        const val ROUTE_PROFILE = "ROUTE_PROFILE"
+        const val ROUTE_DECK_WORKSPACE = "ROUTE_DECK_WORKSPACE"
 
         /** navigationIcon 槽从声明到闭合正好 10 行（同 DetailTopBarBackButtonTest 口径）。 */
         const val NAV_ICON_LINES = 10
