@@ -101,18 +101,52 @@ class DesktopInteractionGateTest {
     // ---------- 四个刷新入口 ----------
 
     @Test
-    fun `四个路由都有刷新入口且只在桌面出现`() {
+    fun `三个路由有刷新入口且我的页不再放刷新按钮`() {
         val home = code("$screens/home/HomeRoute.kt")
         assertTrue("首页刷新图标走 RefreshAction（桌面刷新中转圈）", home.contains("RefreshAction("))
 
-        listOf("rank/RankRoute.kt", "my/MyRoute.kt", "cardstats/CardStatsRoute.kt").forEach { path ->
+        listOf("rank/RankRoute.kt", "cardstats/CardStatsRoute.kt").forEach { path ->
             val text = code("$screens/$path")
             assertTrue("$path 必须有桌面刷新入口", text.contains("DesktopRefreshAction("))
+        }
+
+        val my = code("$screens/my/MyRoute.kt")
+        assertFalse("我的页已移除桌面刷新按钮，只保留下拉刷新", my.contains("DesktopRefreshAction("))
+    }
+
+    // ---------- 桌面导航过渡 ----------
+
+    @Test
+    fun `桌面 NavHost 关闭交叉淡入避免旧页残影`() {
+        val nav = code("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/navigation/GigiNavHost.kt")
+        assertTrue("桌面必须用 EnterTransition.None", nav.contains("if (desktop) EnterTransition.None"))
+        assertTrue("桌面必须用 ExitTransition.None", nav.contains("if (desktop) ExitTransition.None"))
+        assertTrue("桌面判定来自 LocalPlatform", nav.contains("val desktop = LocalPlatform.current.isDesktop"))
+        assertTrue("每个目的地必须有不透明底板", nav.contains("private fun OpaqueScreen("))
+        assertTrue("目的地必须实际包上 OpaqueScreen", nav.contains("OpaqueScreen {"))
+    }
+
+    @Test
+    fun `组牌器页面根有不透明底色避免切页透出旧页`() {
+        val deck = code("$screens/deckbuilder/DeckBuilderRoute.kt")
+        assertTrue(
+            "组牌器桌面/手机根都必须铺 background，否则 NavHost 切换瞬间会透出旧页",
+            deck.contains("background(MaterialTheme.colorScheme.background)"),
+        )
+    }
+
+    @Test
+    fun `桌面卡面与卡背有独立 hover 描边`() {
+        val cardFace = code("$screens/deckbuilder/DeckBuilderTiles.kt")
+        val cardBack = code("$screens/my/MyCardBacksPage.kt")
+        for ((name, src) in listOf("卡面" to cardFace, "卡背" to cardBack)) {
+            assertTrue("$name 必须收集 hover 状态", src.contains("collectIsHoveredAsState()"))
+            assertTrue("$name 必须挂 hoverable", src.contains(".hoverable(hoverSource"))
+            assertTrue("$name 必须有 hover 描边", src.contains("MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)"))
         }
     }
 
     // ---------- 四个 Pager 的左右箭头 ----------
-
     @Test
     fun `四个 Pager 都接了左右箭头`() {
         listOf(
@@ -223,6 +257,6 @@ class DesktopInteractionGateTest {
             assertTrue("$path 的 combinedClickable/onLongClick 不得被右键菜单替代", text.contains("onLongClick = {"))
         }
         val tiles = code("$screens/deckbuilder/DeckBuilderTiles.kt")
-        assertTrue("卡面仍走 combinedClickable 双手势位", tiles.contains("base.combinedClickable("))
+        assertTrue("卡面仍走 combinedClickable 双手势位", tiles.contains(".combinedClickable("))
     }
 }

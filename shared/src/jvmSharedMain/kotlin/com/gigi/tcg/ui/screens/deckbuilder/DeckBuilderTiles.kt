@@ -8,8 +8,12 @@ import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.deckbuilder_unknown_card
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,18 +63,35 @@ internal fun DeckCardFace(
     contextMenu: List<ContextMenuItem> = emptyList(),
 ) {
     // clip 在 clickable 之前：点击水波纹才会被圆角裁掉（反过来会溢出成直角）
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
     val base = modifier
         .clip(DeckCardShape)
         .background(MaterialTheme.colorScheme.surfaceVariant)
+        .then(
+            if (hovered && enabled) {
+                Modifier.border(
+                    width = 1.5.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                    shape = DeckCardShape,
+                )
+            } else {
+                Modifier
+            },
+        )
     val interactive = when {
         onClick == null && onLongClick == null -> base
-        onLongClick == null -> base.clickable(enabled = enabled, onClick = onClick!!)
+        onLongClick == null -> base
+            .hoverable(hoverSource, enabled = enabled)
+            .clickable(enabled = enabled, onClick = onClick!!)
         // 长按与点击同时存在：combinedClickable 才有两个手势位；点按语义不变
-        else -> base.combinedClickable(
-            enabled = enabled,
-            onClick = { onClick?.invoke() },
-            onLongClick = onLongClick,
-        )
+        else -> base
+            .hoverable(hoverSource, enabled = enabled)
+            .combinedClickable(
+                enabled = enabled,
+                onClick = { onClick?.invoke() },
+                onLongClick = onLongClick,
+            )
     }
     val face: @Composable () -> Unit = {
         Box(

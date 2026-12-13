@@ -92,6 +92,14 @@ class DesktopShellGateTest {
         assertTrue("最小尺寸沿用 960x640", src.contains("MIN_WINDOW_WIDTH") && src.contains("MIN_WINDOW_HEIGHT"))
     }
 
+    @Test
+    fun `再次点当前 tab 弹回根页`() {
+        val src = code("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/navigation/GigiNavHost.kt")
+        assertTrue("必须有 onTabClick 统一入口", src.contains("val onTabClick"))
+        assertTrue("同 tab 再点必须 popBackStack 到根", src.contains("popBackStack(route, inclusive = false)"))
+        assertTrue("Rail 与底部 Tab 都必须走 onTabClick", src.split("onClick = { onTabClick(dest.route) }").size >= 3)
+    }
+
     // ---------- D. 单实例 ----------
 
     @Test

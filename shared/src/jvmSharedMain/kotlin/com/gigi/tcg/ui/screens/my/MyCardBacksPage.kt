@@ -17,7 +17,11 @@ import com.gigi.tcg.shared.generated.my_cardback_locked
 import com.gigi.tcg.shared.generated.my_empty_cardbacks
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -165,6 +169,8 @@ fun MyCardBacksPage(container: GigiContainer, modifier: Modifier = Modifier) {
 private fun CardBackTile(cardBack: GcgCardBack, onClick: () -> Unit) {
     val obtained = cardBack.hasObtained == true
     val canOpen = resolveCardBackImageUrl(cardBack) != null
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
     // P2-6 桌面右键：「查看」复用点击的同一回调（打开下载弹层），不新写业务；Android 侧 actual 直接放行
     val viewLabel = stringResource(Res.string.action_view)
     val menuItems = remember(canOpen, viewLabel) {
@@ -178,6 +184,18 @@ private fun CardBackTile(cardBack: GcgCardBack, onClick: () -> Unit) {
                     .aspectRatio(CARD_BACK_ASPECT_RATIO)
                     .clip(CardBackShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .then(
+                        if (hovered && canOpen) {
+                            Modifier.border(
+                                width = 1.5.dp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                                shape = CardBackShape,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .hoverable(hoverSource, enabled = canOpen)
                     // 未收集的卡背也可点开查看大图并下载原图：
                     // 🔴 只有「两个图字段都空、连预览都拿不到」时才不可点。
                     .clickable(enabled = canOpen, onClick = onClick),

@@ -38,7 +38,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import kotlin.math.roundToInt
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.nav_home
@@ -87,6 +92,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -258,6 +264,22 @@ private val MY_SUBPAGE_TITLES = mapOf(
 // P1-4c：`LocalActivityContext`（Activity Context 通道）随迁移删除 —— 全仓下游零消费，
 // 「查看相册」改走 `LocalPlatform.openInGallery`（Android 实现内部自取 context）。
 
+/**
+ * 每个 NavHost 目的地的最外层不透明底板。
+ *
+ * NavHost 切页时会短暂同时持有旧目的地；如果新页面根是透明的，旧页会从卡池/筛选区的空白处
+ * 透出来，看起来像「旧页半透明残影 1–3 秒」。所有目的地统一铺主题 background，把旧页挡在下面。
+ */
+@Composable
+private fun OpaqueScreen(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        content()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GigiNavHost(container: GigiContainer) {
@@ -370,6 +392,17 @@ fun GigiNavHost(container: GigiContainer) {
 
             BoxWithConstraints {
                 val useRail = maxWidth >= RAIL_BREAKPOINT
+                // 桌面关掉 NavHost 默认的 700ms 交叉淡入：软件渲染下旧页会以半透明残影停留 1–3s。
+                // 平板/手机仍保留短淡入，避免影响移动端观感。
+                val desktop = LocalPlatform.current.isDesktop
+                // 再次点击当前 tab：弹回该 tab 的根页，而不是把上次停留的二级页恢复出来。
+                val onTabClick: (String) -> Unit = { route ->
+                    if (baseRoute == route) {
+                        navController.popBackStack(route, inclusive = false)
+                    } else {
+                        navController.navigateToTab(route)
+                    }
+                }
 
                 Scaffold(
                     topBar = {
@@ -415,7 +448,7 @@ fun GigiNavHost(container: GigiContainer) {
                                 destinations.forEach { dest ->
                                     NavigationBarItem(
                                         selected = baseRoute == dest.route,
-                                        onClick = { navController.navigateToTab(dest.route) },
+                                        onClick = { onTabClick(dest.route) },
                                         icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
                                         label = {
                                             Text(
@@ -462,7 +495,7 @@ fun GigiNavHost(container: GigiContainer) {
                                 destinations.forEach { dest ->
                                     NavigationRailItem(
                                         selected = baseRoute == dest.route,
-                                        onClick = { navController.navigateToTab(dest.route) },
+                                        onClick = { onTabClick(dest.route) },
                                         icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
                                         label = {
                                             Text(
@@ -490,47 +523,67 @@ fun GigiNavHost(container: GigiContainer) {
                             navController = navController,
                             startDestination = graphStartDestination,
                             modifier = Modifier.fillMaxSize().weight(1f),
+                            enterTransition = {
+                                if (desktop) EnterTransition.None else fadeIn(tween(300))
+                            },
+                            exitTransition = {
+                                if (desktop) ExitTransition.None else fadeOut(tween(300))
+                            },
+                            popEnterTransition = {
+                                if (desktop) EnterTransition.None else fadeIn(tween(300))
+                            },
+                            popExitTransition = {
+                                if (desktop) ExitTransition.None else fadeOut(tween(300))
+                            },
                         ) {
                             composable(ROUTE_HOME) {
-                                HomeRoute(
-                                    container = container,
-                                    onOpenPlayerDetail = { uid, avatarUrl ->
-                                        detailTarget = PlayerDetailTarget(uid, avatarUrl)
-                                    },
-                                )
+                                OpaqueScreen {
+                                    HomeRoute(
+                                        container = container,
+                                        onOpenPlayerDetail = { uid, avatarUrl ->
+                                            detailTarget = PlayerDetailTarget(uid, avatarUrl)
+                                        },
+                                    )
+                                }
                             }
                             composable(ROUTE_RANK) {
-                                RankRoute(
-                                    container = container,
-                                    onOpenPlayerDetail = { uid, avatarUrl ->
-                                        detailTarget = PlayerDetailTarget(uid, avatarUrl)
-                                    },
-                                )
+                                OpaqueScreen {
+                                    RankRoute(
+                                        container = container,
+                                        onOpenPlayerDetail = { uid, avatarUrl ->
+                                            detailTarget = PlayerDetailTarget(uid, avatarUrl)
+                                        },
+                                    )
+                                }
                             }
                             composable(ROUTE_CARD_STATS) {
-                                CardStatsRoute(
-                                    container = container,
-                                    onShowToast = { toastController.show(it) },
-                                    // 统计列表行 / 玩家信息里的角色 → 卡牌详情（读本次启动记忆，冷启动标准页）
-                                    onOpenCard = { navController.navigate(cardDetailRoute(it)) },
-                                    // 导出结果带「查看」action：点开系统相册定位刚落盘的那张图。
-                                    // uris 为空（全失败 / API 24-28 拿不到 MediaStore uri）时
-                                    // 不挂 action，只出纯文本提示。
-                                    // P1-4c：导出器由宿主注入（LocalStatsExporter），结果同一条 toast 链路
-                                    onShowExportResult = showExportResult,
-                                )
+                                OpaqueScreen {
+                                    CardStatsRoute(
+                                        container = container,
+                                        onShowToast = { toastController.show(it) },
+                                        // 统计列表行 / 玩家信息里的角色 → 卡牌详情（读本次启动记忆，冷启动标准页）
+                                        onOpenCard = { navController.navigate(cardDetailRoute(it)) },
+                                        // 导出结果带「查看」action：点开系统相册定位刚落盘的那张图。
+                                        // uris 为空（全失败 / API 24-28 拿不到 MediaStore uri）时
+                                        // 不挂 action，只出纯文本提示。
+                                        // P1-4c：导出器由宿主注入（LocalStatsExporter），结果同一条 toast 链路
+                                        onShowExportResult = showExportResult,
+                                    )
+                                }
                             }
                             composable(ROUTE_CARD_WIKI) {
-                                CardWikiRoute(
-                                    container = container,
-                                    onOpenCard = { contentId, autoMode ->
-                                        // 图鉴自巧筛选强制自巧页；非自巧强制标准页（覆盖上次记忆）
-                                        navController.navigate(
-                                            cardDetailRoute(contentId, if (autoMode) 1 else 0),
-                                        )
-                                    },
-                                    onShowToast = { toastController.show(it) },
-                                )
+                                OpaqueScreen {
+                                    CardWikiRoute(
+                                        container = container,
+                                        onOpenCard = { contentId, autoMode ->
+                                            // 图鉴自巧筛选强制自巧页；非自巧强制标准页（覆盖上次记忆）
+                                            navController.navigate(
+                                                cardDetailRoute(contentId, if (autoMode) 1 else 0),
+                                            )
+                                        },
+                                        onShowToast = { toastController.show(it) },
+                                    )
+                                }
                             }
                             // 卡牌详情（V3）：全屏二级页；返回箭头与标题由主壳提供
                             composable(
@@ -547,29 +600,35 @@ fun GigiNavHost(container: GigiContainer) {
                                     },
                                 ),
                             ) { entry ->
-                                CardDetailScreen(
-                                    container = container,
-                                    contentId = entry.arguments?.read { getLong(ARG_CONTENT_ID) } ?: -1L,
-                                    initialPage = entry.arguments?.read { getInt(ARG_INITIAL_TAB) } ?: -1,
-                                )
+                                OpaqueScreen {
+                                    CardDetailScreen(
+                                        container = container,
+                                        contentId = entry.arguments?.read { getLong(ARG_CONTENT_ID) } ?: -1L,
+                                        initialPage = entry.arguments?.read { getInt(ARG_INITIAL_TAB) } ?: -1,
+                                    )
+                                }
                             }
                             // 「我的」页：四分区 + 账号管理；二级页为真实数据页（P2），列表→详情在页内切换。
                             // 二级页直接 navigate（不经 navigateToTab）：不进 tab 的 saveState 体系，
                             // 返回键逐级回退；底部导航选中态靠 baseRoute 保持「我的」高亮。
                             composable(ROUTE_MY) {
-                                MyRoute(
-                                    container = container,
-                                    onOpenDeck = { navController.navigate(ROUTE_MY_DECK) },
-                                    onOpenCardBack = { navController.navigate(ROUTE_MY_CARDBACK) },
-                                    onOpenFavorites = { navController.navigate(ROUTE_MY_FAVORITES) },
-                                    onOpenChallenge = { navController.navigate(ROUTE_MY_CHALLENGE) },
-                                    onOpenDeckBuilder = { navController.navigate(ROUTE_MY_DECK_BUILDER) },
-                                )
+                                OpaqueScreen {
+                                    MyRoute(
+                                        container = container,
+                                        onOpenDeck = { navController.navigate(ROUTE_MY_DECK) },
+                                        onOpenCardBack = { navController.navigate(ROUTE_MY_CARDBACK) },
+                                        onOpenFavorites = { navController.navigate(ROUTE_MY_FAVORITES) },
+                                        onOpenChallenge = { navController.navigate(ROUTE_MY_CHALLENGE) },
+                                        onOpenDeckBuilder = { navController.navigate(ROUTE_MY_DECK_BUILDER) },
+                                    )
+                                }
                             }
                             composable(ROUTE_MY_DECK) {
-                                MyDecksPage(container = container, onOpenDeckDetail = { index, deckName ->
-                                    navController.navigate(deckDetailRoute(index, deckName))
-                                })
+                                OpaqueScreen {
+                                    MyDecksPage(container = container, onOpenDeckDetail = { index, deckName ->
+                                        navController.navigate(deckDetailRoute(index, deckName))
+                                    })
+                                }
                             }
                             composable(
                                 route = ROUTE_MY_DECK_DETAIL,
@@ -587,47 +646,57 @@ fun GigiNavHost(container: GigiContainer) {
                                     },
                                 ),
                             ) { entry ->
-                                MyDeckDetailPage(
-                                    container = container,
-                                    deckIndex = entry.arguments?.read { getInt(ARG_DECK_INDEX) } ?: -1,
-                                    // 点卡面上抛图鉴 contentId ⇒ 普通 push 到卡牌详情；
-                                    // 卡组详情留在返回栈（含滚动位置），只有用户返回时才逐级退出。
-                                    onOpenCard = { contentId ->
-                                        navController.navigate(cardDetailRoute(contentId))
-                                    },
-                                    onShowExportResult = showExportResult,
-                                )
+                                OpaqueScreen {
+                                    MyDeckDetailPage(
+                                        container = container,
+                                        deckIndex = entry.arguments?.read { getInt(ARG_DECK_INDEX) } ?: -1,
+                                        // 点卡面上抛图鉴 contentId ⇒ 普通 push 到卡牌详情；
+                                        // 卡组详情留在返回栈（含滚动位置），只有用户返回时才逐级退出。
+                                        onOpenCard = { contentId ->
+                                            navController.navigate(cardDetailRoute(contentId))
+                                        },
+                                        onShowExportResult = showExportResult,
+                                    )
+                                }
                             }
-                            composable(ROUTE_MY_CARDBACK) { MyCardBacksPage(container = container) }
-                            composable(ROUTE_MY_FAVORITES) { MyFavoritesPage(container = container) }
+                            composable(ROUTE_MY_CARDBACK) {
+                                OpaqueScreen { MyCardBacksPage(container = container) }
+                            }
+                            composable(ROUTE_MY_FAVORITES) {
+                                OpaqueScreen { MyFavoritesPage(container = container) }
+                            }
                             composable(ROUTE_MY_CHALLENGE) {
-                                MyChallengePage(
-                                    container = container,
-                                    // 荣誉角色卡面点击 → 卡牌详情；按其他入口口径读本次启动记忆，冷启动标准页
-                                    onOpenCard = { contentId ->
-                                        navController.navigate(cardDetailRoute(contentId))
-                                    },
-                                    // 参赛卡组整卡点击 → 只读组牌器；参数带旬 id / 名称 + deck_list 下标
-                                    onOpenDeck = { scheduleId, deckIndex, scheduleName ->
-                                        navController.navigate(
-                                            challengeDeckRoute(scheduleId, deckIndex, scheduleName),
-                                        )
-                                    },
-                                )
+                                OpaqueScreen {
+                                    MyChallengePage(
+                                        container = container,
+                                        // 荣誉角色卡面点击 → 卡牌详情；按其他入口口径读本次启动记忆，冷启动标准页
+                                        onOpenCard = { contentId ->
+                                            navController.navigate(cardDetailRoute(contentId))
+                                        },
+                                        // 参赛卡组整卡点击 → 只读组牌器；参数带旬 id / 名称 + deck_list 下标
+                                        onOpenDeck = { scheduleId, deckIndex, scheduleName ->
+                                            navController.navigate(
+                                                challengeDeckRoute(scheduleId, deckIndex, scheduleName),
+                                            )
+                                        },
+                                    )
+                                }
                             }
                             // 组牌器（V57）：点卡面详情上抛图鉴 contentId ⇒ 普通 push 到卡牌详情，
                             // 组牌器连同草稿留在返回栈（草稿在 ViewModel + 本地草稿存储里，返回不丢）。
                             // V59：导出卡组图复用主壳的 showExportResult（Snackbar + 「查看」→ 相册）。
                             composable(ROUTE_MY_DECK_BUILDER) {
-                                DeckBuilderRoute(
-                                    container = container,
-                                    onOpenCard = { contentId ->
-                                        // 组牌器进详情：冷启动首开标准页，之后按本次启动最后停留页；
-                                        // 详情页内部读 CardDetailTabMemory，这里不预写页号。
-                                        navController.navigate(cardDetailRoute(contentId))
-                                    },
-                                    onShowExportResult = showExportResult,
-                                )
+                                OpaqueScreen {
+                                    DeckBuilderRoute(
+                                        container = container,
+                                        onOpenCard = { contentId ->
+                                            // 组牌器进详情：冷启动首开标准页，之后按本次启动最后停留页；
+                                            // 详情页内部读 CardDetailTabMemory，这里不预写页号。
+                                            navController.navigate(cardDetailRoute(contentId))
+                                        },
+                                        onShowExportResult = showExportResult,
+                                    )
+                                }
                             }
                             // 胜冠卡组只读态（V72）：不传整副牌，只按旬 id + 下标从 record 定位。
                             composable(
@@ -642,16 +711,18 @@ fun GigiNavHost(container: GigiContainer) {
                                     },
                                 ),
                             ) { entry ->
-                                ChallengeDeckRoute(
-                                    container = container,
-                                    scheduleId = entry.arguments?.read { getInt(ARG_CHALLENGE_SCHEDULE_ID) } ?: -1,
-                                    deckIndex = entry.arguments?.read { getInt(ARG_CHALLENGE_DECK_INDEX) } ?: -1,
-                                    scheduleName = entry.arguments?.read { getString(ARG_CHALLENGE_SCHEDULE_NAME) },
-                                    onOpenCard = { contentId ->
-                                        navController.navigate(cardDetailRoute(contentId))
-                                    },
-                                    onShowExportResult = showExportResult,
-                                )
+                                OpaqueScreen {
+                                    ChallengeDeckRoute(
+                                        container = container,
+                                        scheduleId = entry.arguments?.read { getInt(ARG_CHALLENGE_SCHEDULE_ID) } ?: -1,
+                                        deckIndex = entry.arguments?.read { getInt(ARG_CHALLENGE_DECK_INDEX) } ?: -1,
+                                        scheduleName = entry.arguments?.read { getString(ARG_CHALLENGE_SCHEDULE_NAME) },
+                                        onOpenCard = { contentId ->
+                                            navController.navigate(cardDetailRoute(contentId))
+                                        },
+                                        onShowExportResult = showExportResult,
+                                    )
+                                }
                             }
                         }
                     }

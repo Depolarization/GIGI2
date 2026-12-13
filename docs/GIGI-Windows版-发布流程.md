@@ -84,7 +84,7 @@ $env:GRADLE_USER_HOME="C:\Users\<你>\.gradle"
 | 无桩绑定 | `app/*.jar` 与 ZIP 里没有 `commonstubs` / `jvmstubs` | 把 Google 版 lifecycle/navigation 的桩打进了包（同包同名遮蔽真实现） |
 | 运行时模块 | `app/*.jar` 引用的 JDK 模块都在 `runtime/release` 的 MODULES 里 | jlink 精简运行时缺模块 ⇒ 用户侧 `NoClassDefFoundError` |
 
-当前基线（1.0.5，2026-12-13 第二轮 UI 修复后）：ZIP 69,381,763 B（**重打包会因 ZIP 时间戳有几十字节差异，发布以工作流实测为准**）、图标子集 57,315 B / 18 类、随包 `LICENSE` 11,357 B + `NOTICE` 972 B、MODULES 9 个（含 `java.instrument`）；测试 1310 个（app 535 + shared 775），0 失败。新桌面布局（组牌器右侧栏 / 胜冠左侧栏）尚未在隔离桌面/副屏完成真窗复验，发版前需补。
+当前基线（1.0.5，2026-12-13 第三轮 UI 闭环后）：ZIP 69,400,558 B（**重打包会因 ZIP 时间戳有几十字节差异，发布以工作流实测为准**）、图标子集 57,315 B / 18 类、随包 `LICENSE` 11,357 B + `NOTICE` 972 B、MODULES 9 个（含 `java.instrument`）；测试 1314 个（app 535 + shared 779），0 失败。新桌面布局（组牌器右侧栏 / 胜冠左侧栏）已在隔离桌面（豆包虚拟桌面/PIP）完成真窗复验；页面/子页残影、刷新按钮、5 种 DPI、浅色主题、最小窗底部 Tab、独立 hover、卡背下载落盘与重复点 tab 回根均已闭环。复检记录见 `.task/evidence/P5-skill-recheck/P5-产物复检.md`，操作坑见 `D:\Agent\skill\cmp-windows-green-build\references\gigi-windows-case-notes.md` §6.3。
 
 ---
 

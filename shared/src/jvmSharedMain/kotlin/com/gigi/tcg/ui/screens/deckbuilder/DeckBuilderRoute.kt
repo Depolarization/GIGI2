@@ -215,7 +215,12 @@ internal fun DeckBuilderRoute(
 
     if (desktop) {
         // 桌面：左侧「Tab + 卡池」与右侧「当前牌组」并列，牌组不再盖在卡池上。
-        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // 页面根必须铺不透明底色：NavHost 切换瞬间旧页仍可能在组合里，透明根会把旧页透出来。
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
             val panelWidth = deckSidePanelWidthDp(maxWidth.value)
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(
@@ -254,7 +259,11 @@ internal fun DeckBuilderRoute(
         }
     } else {
         // 手机：保留底部抽屉；桌面不走这条分支。
-        Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
             DeckPoolTabRow(selectedTab = state.poolTab, onSelectTab = viewModel::selectTab)
             BoxWithConstraints(modifier = Modifier.weight(1f)) {
                 // BottomSheetScaffold 自己再加 48dp 拖拽手柄；内容高度扣掉手柄后，展开态正好铺满 Tab 以下。

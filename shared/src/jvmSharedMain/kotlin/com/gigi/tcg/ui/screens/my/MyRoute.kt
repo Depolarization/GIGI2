@@ -78,9 +78,7 @@ import com.gigi.tcg.data.auth.StoredAccount
 import com.gigi.tcg.i18n.displayShortName
 import com.gigi.tcg.ui.components.Avatar
 import com.gigi.tcg.ui.components.DesktopContentFrame
-import com.gigi.tcg.ui.components.DesktopRefreshAction
 import com.gigi.tcg.ui.login.LocalAccountActions
-import com.gigi.tcg.ui.platform.LocalPlatform
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,9 +126,6 @@ fun MyRoute(
     val scheduleSummary = challengeSchedule?.scheduleList?.size?.takeIf { it > 0 }
         ?.let { stringResource(Res.string.my_summary_schedules, it) }
 
-    // P2-6：是否桌面（CompositionLocal 只能在组合上下文读，LazyListScope lambda 里读不了，先取值）
-    val desktop = LocalPlatform.current.isDesktop
-
     DesktopContentFrame(modifier = modifier) {
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -145,15 +140,6 @@ fun MyRoute(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // P2-6：桌面才有的一行刷新入口（本页没有顶栏，刷新按钮就落在列表首位右缘）；
-            // 手机鼠标下拉不存在，仍以下拉为唯一入口，这一行不占位。
-            if (desktop) {
-                item(key = "desktop-refresh") {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        DesktopRefreshAction(refreshing = isRefreshing, onClick = viewModel::refreshAll)
-                    }
-                }
-            }
             item(key = "accounts") {
                 SectionCard(title = stringResource(Res.string.my_section_accounts)) {
                     accounts.forEach { account ->
