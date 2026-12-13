@@ -2,7 +2,7 @@
 // 底部常驻抽屉「当前牌组」+ 标题行 undo / redo / ⋯。
 // 结构照胜冠之试页的 BottomSheetScaffold dock：主体拿 scaffold 给的 padding(bottom = peek)，
 // 外框尺寸不随抽屉展开变化；抽屉 skipHiddenState（拖到底只收起、不会被拖没）。
-// 二级页不包 Scaffold：标题与返回箭头由主壳顶栏给（route 已登记进 MY_SUBPAGE_TITLES）。
+// 二级页不包 Scaffold：标题与返回箭头由主壳顶栏给（route 已登记进 SHELL_TITLES）。
 
 package com.gigi.tcg.ui.screens.deckbuilder
 

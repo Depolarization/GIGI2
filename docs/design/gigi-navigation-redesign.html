@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GIGI 导航改造 · 高保真设计稿</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap">
+<style>
+/* ===================== 设计令牌（对齐 GIGI LightColors / DarkColors） ===================== */
+:root{
+  color-scheme: light;
+  --bg:#f6f0ff;
+  --board-glow:rgba(103,80,164,.12);
+  --surface:#FEF7FF;
+  --surface-low:#F7F2FA;
+  --surface-container:#F3EDF7;
+  --surface-high:#ECE6F0;
+  --surface-highest:#E6E0E9;
+  --on-surface:#1D1B20;
+  --on-surface-variant:#49454F;
+  --primary:#6750A4;
+  --on-primary:#FFFFFF;
+  --primary-container:#EADDFF;
+  --on-primary-container:#21005D;
+  --secondary-container:#E8DEF8;
+  --outline:#79747E;
+  --outline-variant:#CAC4D0;
+  --win:#296F46;
+  --lose:#A74141;
+  --gold:#7B5E14;
+  --shadow:0 16px 46px rgba(33,0,93,.10), 0 3px 12px rgba(33,0,93,.06);
+  --rail-width:92px;
+}
+[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0d0b12;
+  --board-glow:rgba(208,188,255,.13);
+  --surface:#141218;
+  --surface-low:#1D1B20;
+  --surface-container:#211F26;
+  --surface-high:#2B2930;
+  --surface-highest:#36343B;
+  --on-surface:#E6E0E9;
+  --on-surface-variant:#CAC4D0;
+  --primary:#D0BCFF;
+  --on-primary:#381E72;
+  --primary-container:#4F378B;
+  --on-primary-container:#EADDFF;
+  --secondary-container:#4A4458;
+  --outline:#938F99;
+  --outline-variant:#49454F;
+  --win:#58B07E;
+  --lose:#E88080;
+  --gold:#D4A643;
+  --shadow:0 20px 60px rgba(0,0,0,.45), 0 4px 16px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  font-family:"Noto Sans SC","Microsoft YaHei","PingFang SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:
+    radial-gradient(900px 520px at 12% 0%, var(--board-glow), transparent 62%),
+    radial-gradient(760px 420px at 88% 12%, rgba(123,94,20,.08), transparent 66%),
+    var(--bg);
+  color:var(--on-surface);
+  -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:3px solid color-mix(in srgb, var(--primary) 34%, transparent);outline-offset:2px}
+svg.icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.icon.sm{width:17px;height:17px}
+svg.icon.lg{width:24px;height:24px}
+.muted{color:var(--on-surface-variant)}
+.small{font-size:11px;line-height:1.5}
+.win{color:var(--win)}
+.lose{color:var(--lose)}
+.gold{color:var(--gold)}
+
+/* ===================== 设计稿外壳 ===================== */
+.board{max-width:1460px;margin:0 auto;padding:28px 28px 54px}
+.board-header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:18px}
+.brand-line{display:flex;align-items:center;gap:14px}
+.brand-mark{
+  width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;
+  background:linear-gradient(145deg,#7c5fc4,#4b2d8f);color:#f6edff;
+  box-shadow:0 8px 22px rgba(103,80,164,.28);
+}
+.brand-mark svg{width:28px;height:28px}
+.eyebrow{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--primary);font-weight:700}
+h1{font-size:clamp(24px,2.4vw,34px);line-height:1.12;margin:4px 0 4px;letter-spacing:-.03em}
+.board-sub{font-size:13px;color:var(--on-surface-variant);margin:0}
+.header-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.spec-chip{
+  display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:999px;
+  background:color-mix(in srgb, var(--surface-container) 74%, transparent);border:1px solid var(--outline-variant);
+  color:var(--on-surface-variant);font-size:12px;white-space:nowrap;
+}
+.spec-chip b{color:var(--on-surface);font-weight:600}
+.theme-toggle{
+  height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--outline-variant);
+  background:var(--surface);display:inline-flex;align-items:center;gap:8px;cursor:pointer;
+  font-size:12px;font-weight:600;
+}
+.theme-toggle:hover{background:var(--surface-container)}
+
+/* 顶部屏幕切换 */
+.screenbar{
+  position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:10px 0 14px;margin-bottom:4px;
+  background:linear-gradient(to bottom,var(--bg) 66%,transparent);
+}
+.screen-btn{
+  border:1px solid transparent;background:transparent;border-radius:999px;height:38px;padding:0 16px;
+  color:var(--on-surface-variant);font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;
+}
+.screen-btn:hover{background:var(--surface-container)}
+.screen-btn.active{background:var(--primary-container);color:var(--on-primary-container);border-color:color-mix(in srgb,var(--primary) 18%,transparent)}
+.screen-btn .dot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.55}
+.screen-label{margin-left:auto;font-size:11px;color:var(--on-surface-variant);letter-spacing:.04em}
+
+/* 设备舞台 */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:26px;align-items:start}
+.device-wrap{min-width:0}
+.device-label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 4px 8px;font-size:11px;color:var(--on-surface-variant);letter-spacing:.08em;text-transform:uppercase}
+.device-label b{color:var(--on-surface);font-weight:600;letter-spacing:.02em}
+.desktop-frame{
+  width:100%;height:620px;border-radius:18px;overflow:hidden;background:var(--surface);
+  border:1px solid var(--outline-variant);box-shadow:var(--shadow);
+}
+.phone-frame{
+  width:340px;height:700px;margin:0 auto;padding:8px;border-radius:34px;background:#0b0a0f;
+  box-shadow:0 24px 64px rgba(0,0,0,.32), 0 4px 18px rgba(0,0,0,.22);position:relative;
+}
+.phone-frame::before{
+  content:"";position:absolute;top:12px;left:50%;transform:translateX(-50%);width:86px;height:18px;border-radius:999px;
+  background:#0b0a0f;z-index:5;pointer-events:none;
+}
+.phone-app{
+  width:100%;height:100%;border-radius:26px;overflow:hidden;background:var(--surface);position:relative;
+  display:flex;flex-direction:column;
+}
+
+/* ===================== 应用基础 ===================== */
+.app{height:100%;background:var(--surface);color:var(--on-surface);overflow:hidden;position:relative}
+.app.phone{display:flex;flex-direction:column}
+.app.desktop{display:grid;grid-template-columns:var(--rail-width) minmax(0,1fr)}
+.app.desktop.full{display:block}
+.main{min-width:0;display:flex;flex-direction:column;height:100%}
+.full .main{height:100%}
+.content{flex:1;min-height:0;overflow:auto;padding:20px 24px 24px;scrollbar-width:thin;scrollbar-color:var(--outline-variant) transparent}
+.phone .content{padding:14px 14px 76px}
+.phone.full .content{padding:14px 14px 12px}
+.content::-webkit-scrollbar{width:7px;height:7px}
+.content::-webkit-scrollbar-thumb{background:var(--outline-variant);border-radius:99px}
+
+/* 桌面 Rail */
+.rail{
+  height:100%;background:var(--surface-low);border-right:1px solid var(--outline-variant);
+  display:flex;flex-direction:column;align-items:center;padding:14px 8px 10px;gap:8px;
+}
+.rail-brand{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;margin-bottom:4px;
+  background:linear-gradient(145deg,#7c5fc4,#4b2d8f);color:#f6edff;box-shadow:0 6px 16px rgba(103,80,164,.24)}
+.rail-brand svg{width:24px;height:24px}
+.compose-btn{
+  width:76px;min-height:58px;border:0;border-radius:16px;background:var(--primary);color:var(--on-primary);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;
+  box-shadow:0 8px 18px color-mix(in srgb,var(--primary) 28%,transparent);margin-bottom:8px;
+}
+.compose-btn:hover{filter:brightness(1.05)}
+.compose-btn span{font-size:11px;font-weight:700;line-height:1}
+.compose-btn .sub{font-size:9px;font-weight:500;opacity:.76}
+.rail-nav{display:flex;flex-direction:column;gap:4px;width:100%}
+.rail-item{
+  width:100%;min-height:56px;border:0;background:transparent;color:var(--on-surface-variant);
+  border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;
+}
+.rail-item span{font-size:10.5px;font-weight:600;line-height:1}
+.rail-item:hover{background:color-mix(in srgb,var(--surface-container) 80%,transparent)}
+.rail-item.active{background:var(--primary-container);color:var(--on-primary-container)}
+.rail-item.active svg{stroke-width:2}
+.rail-foot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--on-surface-variant);font-size:9px}
+.rail-avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;
+  background:linear-gradient(145deg,#d9c7ff,#a98ae4);color:#2b175a}
+
+/* 顶栏 */
+.topbar{
+  min-height:64px;padding:0 20px;display:flex;align-items:center;gap:14px;background:var(--surface);
+  border-bottom:1px solid color-mix(in srgb,var(--outline-variant) 58%,transparent);flex:none;
+}
+.phone .topbar{min-height:54px;padding:0 14px;gap:10px}
+.title-block{min-width:0;flex:1}
+.title-block h2{margin:0;font-size:21px;line-height:1.15;letter-spacing:-.02em;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phone .title-block h2{font-size:18px}
+.title-block .sub{display:block;margin-top:3px;font-size:11px;color:var(--on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phone .title-block .sub{display:none}
+.top-actions{display:flex;align-items:center;gap:8px;flex:none}
+.icon-btn{
+  width:38px;height:38px;border-radius:50%;border:0;background:transparent;color:var(--on-surface-variant);
+  display:grid;place-items:center;cursor:pointer;
+}
+.icon-btn:hover{background:var(--surface-container)}
+.avatar-btn{border:0;background:transparent;padding:0;border-radius:50%;cursor:pointer;position:relative;display:grid;place-items:center}
+.avatar-btn::after{content:"";position:absolute;right:1px;bottom:2px;width:9px;height:9px;border-radius:50%;background:var(--win);border:2px solid var(--surface)}
+.account-btn{
+  width:40px;height:40px;border:1px solid var(--outline-variant);border-radius:50%;background:var(--surface-container);
+  color:var(--on-surface);display:grid;place-items:center;cursor:pointer;
+}
+.account-btn:hover{background:var(--surface-high);border-color:color-mix(in srgb,var(--primary) 34%,var(--outline-variant))}
+.account-btn svg{width:24px;height:24px;stroke-width:1.7}
+.avatar{
+  display:grid;place-items:center;border-radius:50%;font-weight:800;color:#27144d;flex:none;
+  background:var(--a,linear-gradient(145deg,#d9c7ff,#a98ae4));
+}
+.avatar.xs{width:28px;height:28px;font-size:10px}
+.avatar.sm{width:36px;height:36px;font-size:12px}
+.avatar.md{width:44px;height:44px;font-size:14px}
+.avatar.lg{width:58px;height:58px;font-size:18px}
+.avatar.xl{width:68px;height:68px;font-size:21px}
+.phone .avatar.lg{width:50px;height:50px;font-size:16px}
+
+/* 手机底栏 / FAB / 状态栏 */
+.statusbar{height:24px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:10px;font-weight:700;color:var(--on-surface);background:var(--surface);position:relative;z-index:4}
+.status-right{display:flex;align-items:center;gap:7px;font-weight:600}
+.battery{width:18px;height:9px;border:1px solid currentColor;border-radius:2px;position:relative;display:inline-block;opacity:.9}
+.battery::after{content:"";position:absolute;right:-3px;top:2px;width:2px;height:3px;background:currentColor;border-radius:0 1px 1px 0}
+.battery i{display:block;height:100%;width:74%;background:currentColor;border-radius:1px}
+.bottom-nav{
+  height:72px;flex:none;background:var(--surface-low);border-top:1px solid var(--outline-variant);
+  display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:4px 4px 6px;position:relative;z-index:3;
+}
+.bottom-item{border:0;background:transparent;color:var(--on-surface-variant);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:3px 0}
+.bottom-item span:last-child{font-size:10px;font-weight:600;line-height:1}
+.bottom-icon{width:48px;height:28px;border-radius:999px;display:grid;place-items:center}
+.bottom-item.active{color:var(--on-primary-container)}
+.bottom-item.active .bottom-icon{background:var(--primary-container)}
+.fab{
+  position:absolute;right:16px;bottom:88px;z-index:6;height:48px;padding:0 17px;border:0;border-radius:16px;
+  background:var(--primary);color:var(--on-primary);display:inline-flex;align-items:center;gap:8px;cursor:pointer;
+  box-shadow:0 10px 24px color-mix(in srgb,var(--primary) 38%,transparent);font-size:13px;font-weight:700;
+}
+.fab:hover{filter:brightness(1.06)}
+.phone.full .fab,.phone.full .bottom-nav{display:none}
+
+/* 通用组件 */
+.card{background:var(--surface-highest);border-radius:16px;padding:16px;border:1px solid color-mix(in srgb,var(--outline-variant) 34%,transparent)}
+.card.alt{background:var(--surface-container)}
+.page{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-height:100%}
+.phone .page{max-width:none;gap:11px}
+.section-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:2px}
+.section-row h3{margin:0;font-size:15px;line-height:1.2;font-weight:700}
+.phone .section-row h3{font-size:14px}
+.pill,.chip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:999px;font-size:10px;font-weight:700;line-height:1;white-space:nowrap}
+.pill{background:var(--secondary-container);color:var(--on-surface)}
+.chip{background:color-mix(in srgb,var(--surface-container) 74%,transparent);color:var(--on-surface-variant);border:1px solid var(--outline-variant);font-weight:600}
+.tier-pill{background:var(--primary-container);color:var(--on-primary-container)}
+.filled-btn{
+  height:34px;padding:0 14px;border:0;border-radius:999px;background:var(--primary);color:var(--on-primary);
+  font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+}
+.filled-btn:hover{filter:brightness(1.05)}
+.text-btn{
+  height:34px;padding:0 10px;border:0;border-radius:999px;background:transparent;color:var(--primary);
+  font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+}
+.text-btn:hover{background:var(--surface-container)}
+.phone .hide-phone{display:none}
+.desk-only{display:inline}
+.phone-only{display:none}
+.phone .desk-only{display:none}
+.phone .phone-only{display:inline}
+.phone .workspace-topbar .top-actions{gap:4px}
+.phone .workspace-topbar .text-btn,.phone .workspace-topbar .filled-btn{padding:0 10px}
+
+/* 首页 */
+.profile-card{display:flex;flex-direction:column;gap:14px;background:
+  linear-gradient(135deg,color-mix(in srgb,var(--primary-container) 52%,var(--surface-highest)),var(--surface-highest) 58%)}
+.profile-main{display:flex;align-items:center;gap:14px;min-width:0}
+.profile-copy{min-width:0;flex:1}
+.name-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.name-line h3{margin:0;font-size:18px;line-height:1.2;font-weight:800;letter-spacing:-.01em}
+.phone .name-line h3{font-size:16px}
+.profile-copy .muted{margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid color-mix(in srgb,var(--outline-variant) 46%,transparent);padding-top:12px}
+.score-cell{display:flex;flex-direction:column;gap:2px;min-width:0}
+.score-label{font-size:10px;letter-spacing:.12em;color:var(--on-surface-variant);font-weight:700}
+.score-value{font-size:25px;line-height:1.1;font-weight:800;letter-spacing:-.04em}
+.phone .score-value{font-size:22px}
+.score-delta{font-size:10px;font-weight:700}
+.match-list{display:flex;flex-direction:column;gap:8px}
+.match-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto 56px;gap:10px;align-items:center;background:var(--surface-container);border-radius:14px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--outline-variant) 26%,transparent)}
+.phone .match-row{grid-template-columns:38px minmax(0,1fr) auto;gap:8px;padding:9px 10px}
+.match-info{min-width:0}
+.match-name{font-size:13px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.match-meta{font-size:10px;color:var(--on-surface-variant);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.match-result{display:flex;align-items:center;gap:7px}
+.result-badge{font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px}
+.result-win{background:color-mix(in srgb,var(--win) 14%,transparent);color:var(--win)}
+.result-lose{background:color-mix(in srgb,var(--lose) 14%,transparent);color:var(--lose)}
+.match-time{font-size:10px;color:var(--on-surface-variant);text-align:right}
+.phone .match-time{display:none}
+
+/* 排行 */
+.segmented{display:flex;gap:4px;background:var(--surface-container);padding:4px;border-radius:999px;width:max-content}
+.segmented button{height:30px;padding:0 18px;border:0;background:transparent;border-radius:999px;color:var(--on-surface-variant);font-size:11px;font-weight:700;cursor:pointer}
+.segmented button.active{background:var(--surface);color:var(--on-surface);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.rank-list{display:flex;flex-direction:column;gap:7px}
+.rank-row{display:grid;grid-template-columns:32px 42px minmax(0,1fr) 96px 64px;gap:10px;align-items:center;padding:9px 12px;border-radius:14px;background:var(--surface-container)}
+.phone .rank-row{grid-template-columns:26px 36px minmax(0,1fr) 68px;gap:8px;padding:8px 10px}
+.rank-no{font-size:15px;font-weight:800;text-align:center;color:var(--on-surface-variant)}
+.rank-row:nth-child(1) .rank-no{color:var(--gold)}
+.rank-row:nth-child(2) .rank-no,.rank-row:nth-child(3) .rank-no{color:var(--primary)}
+.rank-name{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank-sub{font-size:10px;color:var(--on-surface-variant);margin-top:1px}
+.rank-score{font-size:13px;font-weight:800;text-align:right}
+.rank-rate{font-size:10px;color:var(--on-surface-variant);text-align:right}
+.phone .rank-rate{display:none}
+
+/* 统计 */
+.footprint-card{display:flex;align-items:center;gap:12px;background:var(--surface-container)}
+.footprint-copy{min-width:0;flex:1}
+.footprint-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800}
+.footprint-copy .muted{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs{display:flex;gap:0;background:transparent;border-bottom:1px solid var(--outline-variant);min-height:44px;align-items:stretch}
+.tab{position:relative;border:0;background:transparent;color:var(--on-surface-variant);font-size:12px;font-weight:700;padding:0 18px;cursor:pointer}
+.tab.active{color:var(--primary)}
+.tab.active::after{content:"";position:absolute;left:11px;right:11px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--primary)}
+.tabs.three .tab{flex:1;padding:0 8px}
+.stats-table{border-radius:14px;overflow:hidden;background:var(--surface-container)}
+.stats-head,.stats-row{display:grid;grid-template-columns:42px minmax(0,1fr) 72px 72px;gap:8px;align-items:center;padding:9px 12px}
+.phone .stats-head,.phone .stats-row{grid-template-columns:32px minmax(0,1fr) 48px 48px;padding:8px 9px}
+.stats-head{font-size:10px;font-weight:700;color:var(--on-surface-variant);background:var(--surface-high)}
+.stats-row{border-top:1px solid color-mix(in srgb,var(--outline-variant) 28%,transparent);font-size:12px}
+.stats-row .num{text-align:right;font-weight:700}
+.stats-row .rank{font-weight:800;color:var(--on-surface-variant);text-align:center}
+.stats-name{display:flex;align-items:center;gap:8px;min-width:0;font-weight:700}
+.stats-name .mini{width:24px;height:30px;border-radius:5px;flex:none}
+
+/* 图鉴 */
+.search-row{display:flex;gap:8px;align-items:center}
+.search-box{flex:1;height:38px;border-radius:999px;background:var(--surface-container);display:flex;align-items:center;gap:8px;padding:0 13px;color:var(--on-surface-variant);font-size:11px;border:1px solid transparent}
+.search-box:hover{border-color:var(--outline-variant)}
+.filter-row{display:flex;gap:7px;overflow:hidden}
+.filter-chip{height:28px;border-radius:999px;border:1px solid var(--outline-variant);background:var(--surface);display:inline-flex;align-items:center;gap:5px;padding:0 10px;font-size:10px;font-weight:600;color:var(--on-surface-variant);white-space:nowrap}
+.filter-chip b{color:var(--on-surface);font-weight:700}
+.wiki-meta{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:var(--on-surface-variant)}
+.card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:10px}
+.phone .card-grid{grid-template-columns:repeat(3,1fr);gap:8px}
+.wiki-card{min-width:0}
+.card-art{
+  width:100%;aspect-ratio:.63;border-radius:10px;position:relative;overflow:hidden;
+  border:1px solid color-mix(in srgb,var(--outline-variant) 46%,transparent);
+  background:linear-gradient(160deg,var(--art1),var(--art2));
+  box-shadow:0 4px 10px rgba(0,0,0,.10);
+}
+.card-art::before{content:"";position:absolute;inset:-24% -10% auto auto;width:82%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,var(--glow),transparent 68%);opacity:.95}
+.card-art::after{content:"";position:absolute;inset:auto -18% -32% -18%;height:60%;border-radius:50%;background:linear-gradient(180deg,transparent,color-mix(in srgb,#000 28%,transparent));}
+.art-glyph{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);font-size:clamp(26px,2.7vw,40px);font-weight:900;color:color-mix(in srgb,#fff 72%,var(--art1));opacity:.92;text-shadow:0 6px 18px rgba(0,0,0,.28);z-index:1}
+.elem{position:absolute;left:6px;top:6px;width:19px;height:19px;border-radius:50%;display:grid;place-items:center;font-size:9px;font-weight:800;background:rgba(12,10,18,.48);color:#fff;z-index:2;backdrop-filter:blur(4px)}
+.cost{position:absolute;right:6px;top:6px;min-width:19px;height:19px;padding:0 4px;border-radius:6px;display:grid;place-items:center;font-size:10px;font-weight:800;background:rgba(12,10,18,.52);color:#fff;z-index:2}
+.art-name{position:absolute;left:0;right:0;bottom:0;padding:18px 7px 6px;background:linear-gradient(transparent,rgba(8,6,14,.76));color:#fff;font-size:10px;font-weight:700;z-index:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wiki-name{font-size:11px;font-weight:700;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wiki-type{font-size:9px;color:var(--on-surface-variant);margin-top:1px}
+.tone-fire{--art1:#7c2d12;--art2:#f97316;--glow:#fbbf24}
+.tone-water{--art1:#0c4a6e;--art2:#38bdf8;--glow:#7dd3fc}
+.tone-wind{--art1:#134e4a;--art2:#2dd4bf;--glow:#99f6e4}
+.tone-thunder{--art1:#3b0764;--art2:#8b5cf6;--glow:#c4b5fd}
+.tone-ice{--art1:#164e63;--art2:#67e8f9;--glow:#cffafe}
+.tone-rock{--art1:#451a03;--art2:#d97706;--glow:#fcd34d}
+.tone-grass{--art1:#365314;--art2:#84cc16;--glow:#bef264}
+
+/* 记录 / 胜冠 */
+.subtabs{display:flex;gap:4px;background:var(--surface-container);padding:4px;border-radius:999px;width:max-content}
+.subtabs button{height:28px;padding:0 14px;border:0;background:transparent;border-radius:999px;color:var(--on-surface-variant);font-size:10px;font-weight:700;cursor:pointer}
+.subtabs button.active{background:var(--surface);color:var(--on-surface);box-shadow:0 1px 4px rgba(0,0,0,.07)}
+.records-layout{display:grid;grid-template-columns:212px minmax(0,1fr);gap:14px;flex:1;min-height:0}
+.phone .records-layout{display:flex;flex-direction:column;gap:10px}
+.schedule-rail{background:var(--surface-container);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:5px;min-height:0}
+.phone .schedule-rail{display:none}
+.schedule-title{font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--primary);padding:2px 8px 6px}
+.schedule-item{border:0;background:transparent;border-radius:12px;padding:9px 9px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:var(--on-surface-variant)}
+.schedule-item .t{font-size:11px;font-weight:700;color:var(--on-surface)}
+.schedule-item .m{font-size:9px;color:var(--on-surface-variant)}
+.schedule-item.active{background:var(--primary-container);color:var(--on-primary-container)}
+.schedule-item.active .t{color:var(--on-primary-container)}
+.challenge{min-width:0;display:flex;flex-direction:column;gap:10px;min-height:0}
+.phone .challenge{flex:1}
+.challenge-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.challenge-date{font-size:10px;color:var(--primary);font-weight:700}
+.challenge-head h3{margin:2px 0 0;font-size:21px;font-weight:800;letter-spacing:-.02em}
+.phone .challenge-head h3{font-size:18px}
+.section-mini{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:1px}
+.section-mini h4{margin:0;font-size:12px;font-weight:800}
+.section-mini span{font-size:9px;color:var(--on-surface-variant)}
+.deck-strip{display:flex;gap:7px;overflow:hidden}
+.deck-chip{flex:1;min-width:0;background:var(--surface-container);border-radius:12px;padding:8px;display:flex;align-items:center;gap:7px;border:1px solid color-mix(in srgb,var(--outline-variant) 28%,transparent)}
+.deck-chip .avatars{display:flex}
+.deck-chip .avatars .avatar{width:24px;height:24px;font-size:8px;margin-left:-6px;border:1px solid var(--surface-container);box-shadow:0 0 0 1px var(--surface-container)}
+.deck-chip .avatars .avatar:first-child{margin-left:0}
+.deck-chip .txt{min-width:0}
+.deck-chip .txt b{display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deck-chip .txt span{display:block;font-size:8px;color:var(--on-surface-variant);margin-top:1px}
+.honor-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-height:0}
+.phone .honor-grid{grid-template-columns:1fr;gap:7px;overflow:auto}
+.honor-card{background:var(--surface-container);border-radius:13px;padding:8px;display:grid;grid-template-columns:58px minmax(0,1fr);gap:8px;border:1px solid color-mix(in srgb,var(--outline-variant) 26%,transparent)}
+.phone .honor-card{grid-template-columns:50px minmax(0,1fr);padding:7px}
+.honor-card .mini-art{width:58px;aspect-ratio:.63;border-radius:7px;position:relative;overflow:hidden;background:linear-gradient(160deg,var(--art1),var(--art2))}
+.phone .honor-card .mini-art{width:50px}
+.honor-card .mini-art span{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);font-size:22px;font-weight:900;color:rgba(255,255,255,.82)}
+.honor-name{font-size:11px;font-weight:800;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.honor-metrics{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}
+.honor-metrics div{display:flex;justify-content:space-between;gap:4px;font-size:8.5px;color:var(--on-surface-variant);line-height:1.45}
+.honor-metrics b{color:var(--on-surface);font-weight:700}
+.schedule-dock{display:none}
+.phone .schedule-dock{
+  display:flex;align-items:center;gap:8px;height:48px;flex:none;background:var(--surface-high);
+  border-radius:14px;padding:0 10px;box-shadow:0 -6px 18px rgba(0,0,0,.06);
+}
+.phone .schedule-dock .txt{flex:1;min-width:0}
+.phone .schedule-dock b{display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phone .schedule-dock span{display:block;font-size:8px;color:var(--on-surface-variant);margin-top:1px}
+
+/* 组牌器 */
+.deck-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:0;height:100%;min-height:0}
+.phone .deck-layout{display:flex;flex-direction:column;gap:0;height:100%;min-height:0}
+.phone .page.deck{height:100%;min-height:0;overflow:hidden;gap:0}
+.pool{min-width:0;display:flex;flex-direction:column;gap:9px;padding-right:14px;min-height:0}
+.phone .pool{padding-right:0;flex:1;min-height:0;overflow:hidden}
+.pool-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-content:start;overflow:auto;padding-bottom:4px}
+.phone .pool-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;flex:1;overflow:auto;min-height:0}
+.pool-card{position:relative;cursor:pointer}
+.pool-card .card-art{aspect-ratio:.63}
+.pool-card .add-badge{position:absolute;right:4px;bottom:4px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--primary);color:var(--on-primary);font-size:13px;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.24);z-index:3}
+.deck-panel{background:var(--surface-container);border-left:1px solid var(--outline-variant);padding:12px;display:flex;flex-direction:column;gap:9px;min-height:0}
+.phone .deck-panel{
+  display:flex;flex:none;background:var(--surface-high);border-left:0;border-top:1px solid var(--outline-variant);
+  border-radius:18px 18px 0 0;padding:9px 11px 12px;gap:6px;box-shadow:0 -8px 24px rgba(0,0,0,.08);
+}
+.phone .deck-panel .panel-body,.phone .deck-panel .panel-actions,.phone .deck-panel .panel-sub{display:none}
+.phone .deck-panel .count-row,.phone .deck-panel .action-list{display:none}
+.deck-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.deck-panel-head b{font-size:13px;font-weight:800}
+.deck-panel-head span{font-size:9px;color:var(--on-surface-variant)}
+.panel-sub{font-size:9px;color:var(--on-surface-variant);margin-top:-4px}
+.count-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.count-box{background:var(--surface);border-radius:10px;padding:7px 8px;border:1px solid color-mix(in srgb,var(--outline-variant) 28%,transparent)}
+.count-box span{display:block;font-size:8px;color:var(--on-surface-variant);font-weight:700}
+.count-box b{display:block;font-size:16px;margin-top:1px;letter-spacing:-.03em}
+.role-row{display:flex;gap:6px}
+.role-mini{flex:1;min-width:0;text-align:center}
+.role-mini .card-art{aspect-ratio:.63;border-radius:8px;max-width:64px;margin:0 auto}
+.role-mini .card-art .art-glyph{font-size:22px}
+.role-mini span{display:block;font-size:8px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.action-list{display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.action-row{display:grid;grid-template-columns:30px minmax(0,1fr) 20px;gap:6px;align-items:center;background:var(--surface);border-radius:9px;padding:4px 6px;border:1px solid color-mix(in srgb,var(--outline-variant) 24%,transparent)}
+.action-row .mini{width:30px;aspect-ratio:.63;border-radius:4px;background:linear-gradient(160deg,var(--art1),var(--art2));position:relative;overflow:hidden}
+.action-row .mini span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:12px;font-weight:900;color:rgba(255,255,255,.82)}
+.action-row .txt{min-width:0}
+.action-row b{display:block;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.action-row span{display:block;font-size:7.5px;color:var(--on-surface-variant);margin-top:1px}
+.action-row .n{font-size:10px;font-weight:800;text-align:center}
+.panel-actions{display:flex;gap:5px;margin-top:auto}
+.panel-actions button{flex:1;height:30px;border:1px solid var(--outline-variant);border-radius:9px;background:var(--surface);font-size:9px;font-weight:700;cursor:pointer;color:var(--on-surface)}
+.panel-actions button.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.phone .deck-panel-head{margin-bottom:1px}
+.phone .deck-panel .role-row{display:flex;gap:4px;margin-top:1px}
+.phone .deck-panel .role-mini .card-art{width:44px;aspect-ratio:.63;margin:0 auto}
+.phone .deck-panel .role-mini > span{display:none}
+.phone .deck-panel .peek-counts{display:flex;align-items:center;gap:10px;font-size:9px;color:var(--on-surface-variant)}
+.phone .deck-panel .peek-counts b{color:var(--on-surface);font-size:12px}
+
+/* 我的 */
+.profile-page{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:13px}
+.phone .profile-page{max-width:none;gap:10px}
+.profile-hero{display:flex;align-items:center;gap:14px;background:
+  linear-gradient(135deg,color-mix(in srgb,var(--primary-container) 44%,var(--surface-highest)),var(--surface-highest) 60%)}
+.profile-hero .copy{min-width:0;flex:1}
+.profile-hero h3{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em}
+.profile-hero .muted{margin-top:4px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-hint{font-size:9px;color:var(--on-surface-variant);margin-top:5px}
+.section-card{padding:0;overflow:hidden;background:var(--surface-container)}
+.section-card .section-title{font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--primary);padding:12px 14px 6px}
+.list-row{display:flex;align-items:center;gap:11px;padding:10px 14px;border-top:1px solid color-mix(in srgb,var(--outline-variant) 28%,transparent);min-height:46px}
+.list-row:first-of-type{border-top:0}
+.list-row .txt{min-width:0;flex:1}
+.list-row b{display:block;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list-row span{display:block;font-size:9px;color:var(--on-surface-variant);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list-row.danger b{color:var(--lose)}
+.list-row .trail{font-size:9px;color:var(--on-surface-variant);white-space:nowrap}
+
+/* 设计说明 */
+.notes{margin-top:30px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.note{background:color-mix(in srgb,var(--surface) 74%,transparent);border:1px solid var(--outline-variant);border-radius:16px;padding:15px}
+.note-num{width:26px;height:26px;border-radius:9px;background:var(--primary-container);color:var(--on-primary-container);display:grid;place-items:center;font-size:11px;font-weight:800;margin-bottom:9px}
+.note h3{margin:0 0 5px;font-size:13px;line-height:1.35}
+.note p{margin:0;font-size:10.5px;line-height:1.7;color:var(--on-surface-variant)}
+.footer-note{margin-top:16px;font-size:10px;color:var(--on-surface-variant);text-align:center;line-height:1.7}
+
+@media (max-width:1180px){
+  .stage{grid-template-columns:1fr;gap:30px}
+  .desktop-frame{height:620px}
+  .phone-frame{width:340px}
+  .notes{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:720px){
+  .board{padding:20px 14px 40px}
+  .board-header{align-items:flex-start;flex-direction:column;gap:14px}
+  .header-actions{justify-content:flex-start}
+  .desktop-frame{height:560px}
+  .notes{grid-template-columns:1fr}
+  .screen-label{display:none}
+  .phone-frame{width:320px;height:660px}
+}
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3l8.5 7.5V21h-6v-6.5h-5V21h-6z"/></symbol>
+  <symbol id="i-rank" viewBox="0 0 24 24"><path d="M8 21v-8M12 21V8m4 13V5"/><path d="M5 21h14"/></symbol>
+  <symbol id="i-stats" viewBox="0 0 24 24"><path d="M4 20V10m5 10V4m5 16v-7m5 7V7"/></symbol>
+  <symbol id="i-wiki" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 5.5v16M8 7h8M8 11h8"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-account" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none"/><circle cx="12" cy="9.6" r="2.7" fill="none"/><path d="M6.2 19.2a6.2 6.2 0 0 1 11.6 0" fill="none"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><path d="M14 4v6M6 14v6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16M8 13h3v2H8z"/></symbol>
+  <symbol id="i-deck" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-8 12h6l-1 8 8-12h-6z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5z"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 32 32"><path d="M16 3 28 8v8c0 7-5.5 11.5-12 14C9.5 27.5 4 23 4 16V8z"/><path d="M16 9v13M10 15.5h12"/></symbol>
+</svg>
+
+<div class="board">
+  <header class="board-header">
+    <div class="brand-line">
+      <div class="brand-mark"><svg class="icon"><use href="#i-logo"></use></svg></div>
+      <div>
+        <div class="eyebrow">GIGI · Navigation Redesign</div>
+        <h1>导航改造 · 高保真设计稿</h1>
+        <p class="board-sub">5 个底栏任务域 + 独立组牌工作区 + 头像账户入口。示例数据仅用于呈现布局与信息层级。</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span class="spec-chip"><b>5</b> 底栏</span>
+      <span class="spec-chip"><b>2</b> 字标签</span>
+      <span class="spec-chip"><b>1</b> 独立组牌 Graph</span>
+      <button class="theme-toggle" data-theme-toggle>
+        <span id="themeIcon"></span><span id="themeLabel">深色</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="screenbar" role="toolbar" aria-label="切换设计稿页面">
+    <button class="screen-btn active" data-screen="home"><span class="dot"></span>首页</button>
+    <button class="screen-btn" data-screen="rank"><span class="dot"></span>排行</button>
+    <button class="screen-btn" data-screen="stats"><span class="dot"></span>统计</button>
+    <button class="screen-btn" data-screen="wiki"><span class="dot"></span>图鉴</button>
+    <button class="screen-btn" data-screen="records"><span class="dot"></span>记录</button>
+    <button class="screen-btn" data-screen="deck"><span class="dot"></span>组牌器</button>
+    <button class="screen-btn" data-screen="profile"><span class="dot"></span>我的</button>
+    <span class="screen-label" id="screenLabel">HOME · 桌面 / 安卓同步预览</span>
+  </div>
+
+  <div class="stage">
+    <div class="device-wrap">
+      <div class="device-label"><span><b>DESKTOP</b> · 1463 × 914 等效</span><span>Rail 92px</span></div>
+      <div class="desktop-frame" id="desktopApp"></div>
+    </div>
+    <div class="device-wrap">
+      <div class="device-label"><span><b>ANDROID</b> · 390 × 844 等效</span><span>Bottom 5</span></div>
+      <div class="phone-frame">
+        <div class="phone-app" id="phoneApp"></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="notes">
+    <article class="note">
+      <div class="note-num">01</div>
+      <h3>底栏仍是 5 项，标签全部 2 字</h3>
+      <p>首页 / 排行 / 统计 / 图鉴 / 记录。统计与图鉴各自保留内部 Tab，不做合并；当前底栏的拥挤感主要来自 4 字标签，而不是单纯的项数。</p>
+    </article>
+    <article class="note">
+      <div class="note-num">02</div>
+      <h3>组牌器是独立全屏工作区</h3>
+      <p>桌面从 Rail 顶部“组牌”进入，安卓从底栏上方 FAB 进入。进入后隐藏主导航，只保留返回与保存，手牌、卡池、预览获得完整画布；它不属于任何 Tab 的 graph。</p>
+    </article>
+    <article class="note">
+      <div class="note-num">03</div>
+      <h3>账户只走右上角账号图标，个人卡不改语义</h3>
+      <p>顶栏右侧是 Material 账号图标（搜索仍在它左侧），“我的”账户页由它进入。首页个人卡仍然是段位，统计页个人卡仍然是个人足迹；二者都不承担“我的”导航，避免语义混用。</p>
+    </article>
+    <article class="note">
+      <div class="note-num">04</div>
+      <h3>“记录”替换“我的”底栏</h3>
+      <p>第五个槽位给胜冠之试与收藏对局；账户是工具，记录是任务域。这样胜冠不必再埋在“我的”二级页，也不需要把统计/图鉴强行拼成一个页面。</p>
+    </article>
+  </section>
+  <p class="footer-note">本设计稿为静态高保真示意：卡面为 CSS 生成的占位视觉，数据为示例；交互按钮可切换页面与深浅色，用于确认导航层级、断点与页面骨架。</p>
+</div>
+
+<script>
+const state = { screen: 'home', theme: 'light', lastMain: 'home' };
+
+const navItems = [
+  { id: 'home', label: '首页', icon: 'home' },
+  { id: 'rank', label: '排行', icon: 'rank' },
+  { id: 'stats', label: '统计', icon: 'stats' },
+  { id: 'wiki', label: '图鉴', icon: 'wiki' },
+  { id: 'records', label: '记录', icon: 'history' }
+];
+
+const meta = {
+  home: { title: '首页', sub: '段位概览 · 最近对局', label: 'HOME' },
+  rank: { title: '排行', sub: '天梯与巅峰 · 本赛季', label: 'RANK' },
+  stats: { title: '卡牌统计', sub: '个人足迹 · 角色牌 / 行动牌', label: 'STATS' },
+  wiki: { title: '卡牌图鉴', sub: '角色牌 / 行动牌 / 魔物牌', label: 'WIKI' },
+  records: { title: '记录', sub: '胜冠之试 · 收藏对局', label: 'RECORDS' },
+  deck: { title: '组牌器', sub: '独立全屏工作区 · 草稿自动保存', label: 'DECK WORKSPACE' },
+  profile: { title: '我的', sub: '账户 · 资产 · 设置', label: 'PROFILE' }
+};
+
+const cardData = [
+  { name: '玛薇卡', element: '火', tone: 'fire', glyph: '玛', cost: 2, type: '角色牌' },
+  { name: '丽莎', element: '雷', tone: 'thunder', glyph: '丽', cost: 2, type: '角色牌' },
+  { name: '夏沃蕾', element: '火', tone: 'fire', glyph: '夏', cost: 2, type: '角色牌' },
+  { name: '芙宁娜', element: '水', tone: 'water', glyph: '芙', cost: 3, type: '角色牌' },
+  { name: '钟离', element: '岩', tone: 'rock', glyph: '钟', cost: 3, type: '角色牌' },
+  { name: '甘雨', element: '冰', tone: 'ice', glyph: '甘', cost: 3, type: '角色牌' },
+  { name: '纳西妲', element: '草', tone: 'grass', glyph: '纳', cost: 3, type: '角色牌' },
+  { name: '夜兰', element: '水', tone: 'water', glyph: '夜', cost: 2, type: '角色牌' }
+];
+
+function icon(name, cls = '') {
+  return `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+}
+function avatar(text, size = 'md', tone = '') {
+  const tones = [
+    'linear-gradient(145deg,#f7c873,#e07a3f)',
+    'linear-gradient(145deg,#c4b5fd,#7c5fc4)',
+    'linear-gradient(145deg,#93c5fd,#2563eb)',
+    'linear-gradient(145deg,#fca5a5,#dc2626)',
+    'linear-gradient(145deg,#86efac,#15803d)',
+    'linear-gradient(145deg,#fde68a,#b45309)'
+  ];
+  const idx = tone ? tone.charCodeAt(0) % tones.length : text.charCodeAt(0) % tones.length;
+  return `<span class="avatar ${size}" style="--a:${tones[idx]}">${text}</span>`;
+}
+function cardArt(card, extra = '') {
+  return `<div class="card-art tone-${card.tone} ${extra}">
+    <span class="elem">${card.element}</span><span class="cost">${card.cost}</span>
+    <span class="art-glyph">${card.glyph}</span><span class="art-name">${card.name}</span>
+  </div>`;
+}
+function rail() {
+  const items = navItems.map(n => `
+    <button class="rail-item ${state.screen === n.id ? 'active' : ''}" data-nav="${n.id}" aria-label="${n.label}">
+      ${icon(n.icon)}<span>${n.label}</span>
+    </button>`).join('');
+  return `<aside class="rail">
+    <div class="rail-brand">${icon('logo','lg')}</div>
+    <button class="compose-btn" data-action="deck" aria-label="打开组牌器">
+      ${icon('edit')}<span>组牌</span><span class="sub">工作区</span>
+    </button>
+    <nav class="rail-nav" aria-label="主导航">${items}</nav>
+    <div class="rail-foot">
+      <span class="rail-avatar">星</span>
+      <span>v1.0.5</span>
+    </div>
+  </aside>`;
+}
+function topbar(mode) {
+  const m = meta[state.screen];
+  return `<header class="topbar">
+    <div class="title-block"><h2>${m.title}</h2><span class="sub">${m.sub}</span></div>
+    <div class="top-actions">
+      ${mode === 'desktop' ? `<button class="icon-btn" aria-label="搜索">${icon('search')}</button>` : ''}
+      <button class="account-btn" data-action="profile" aria-label="账户与设置">${icon('account')}</button>
+    </div>
+  </header>`;
+}
+function fullTopbar(mode) {
+  const isDeck = state.screen === 'deck';
+  return `<header class="topbar workspace-topbar">
+    <button class="icon-btn" data-action="back" aria-label="返回">${icon('back')}</button>
+    <div class="title-block">
+      <h2>${isDeck ? '组牌器' : '我的'}</h2>
+      <span class="sub">${isDeck ? '独立工作区 · 草稿自动保存' : '账户 · 资产 · 设置'}</span>
+    </div>
+    <div class="top-actions">
+      ${isDeck ? `
+        <button class="text-btn hide-phone">导入</button>
+        <button class="text-btn"><span class="desk-only">分享码</span><span class="phone-only">分享</span></button>
+        <button class="filled-btn">保存</button>
+      ` : `<span class="chip">已登录</span>`}
+    </div>
+  </header>`;
+}
+function bottomNav() {
+  return `<nav class="bottom-nav" aria-label="主导航">
+    ${navItems.map(n => `
+      <button class="bottom-item ${state.screen === n.id ? 'active' : ''}" data-nav="${n.id}" aria-label="${n.label}">
+        <span class="bottom-icon">${icon(n.icon)}</span><span>${n.label}</span>
+      </button>`).join('')}
+  </nav>`;
+}
+function statusbar() {
+  return `<div class="statusbar"><span>9:41</span><span class="status-right">5G <span class="battery"><i></i></span></span></div>`;
+}
+function fab() {
+  return `<button class="fab" data-action="deck">${icon('edit')}<span>组牌</span></button>`;
+}
+function desktopShell() {
+  return `<div class="app desktop">${rail()}<section class="main">${topbar('desktop')}<div class="content">${page('desktop')}</div></section></div>`;
+}
+function phoneShell() {
+  return `<div class="app phone">${statusbar()}${topbar('phone')}<div class="content">${page('phone')}</div>${fab()}${bottomNav()}</div>`;
+}
+function fullShell(mode) {
+  if (mode === 'desktop') {
+    return `<div class="app desktop full"><section class="main">${fullTopbar('desktop')}<div class="content">${page('desktop')}</div></section></div>`;
+  }
+  return `<div class="app phone full">${statusbar()}${fullTopbar('phone')}<div class="content">${page('phone')}</div></div>`;
+}
+function shell(mode) {
+  if (state.screen === 'deck' || state.screen === 'profile') return fullShell(mode);
+  return mode === 'desktop' ? desktopShell() : phoneShell();
+}
+
+/* ===================== 页面 ===================== */
+function homePage(mode) {
+  const matches = [
+    { name: '白露', deck: '雷万班', result: '胜', delta: '+18', time: '2 小时前', tone: 'b' },
+    { name: '三月七', deck: '水草冻结', result: '负', delta: '-12', time: '昨天 22:41', tone: '三' },
+    { name: '丹恒', deck: '风雷快攻', result: '胜', delta: '+21', time: '昨天 20:18', tone: '丹' }
+  ];
+  const rows = matches.map(m => `
+    <div class="match-row">
+      ${avatar(m.name[0], 'md', m.tone)}
+      <div class="match-info">
+        <div class="match-name">${m.name}</div>
+        <div class="match-meta">对手牌组 · ${m.deck}</div>
+      </div>
+      <div class="match-result">
+        <span class="result-badge ${m.result === '胜' ? 'result-win' : 'result-lose'}">${m.result}</span>
+        <span class="${m.result === '胜' ? 'win' : 'lose'}" style="font-size:10px;font-weight:800">${m.delta}</span>
+      </div>
+      <div class="match-time">${m.time}</div>
+    </div>`).join('');
+  return `<section class="page home">
+    <div class="card profile-card">
+      <div class="profile-main">
+        ${avatar('星','xl')}
+        <div class="profile-copy">
+          <div class="name-line"><h3>星穹旅人</h3><span class="pill tier-pill">钻石 III</span></div>
+          <div class="muted small">UID 100123456 · 天空岛 · 牌手等级 42</div>
+        </div>
+        <button class="icon-btn" aria-label="更多">${icon('more')}</button>
+      </div>
+      <div class="score-row">
+        <div class="score-cell"><span class="score-label">天梯积分</span><span class="score-value win">7,842</span><span class="score-delta win">+18 本周</span></div>
+        <div class="score-cell"><span class="score-label">巅峰积分</span><span class="score-value gold">6,915</span><span class="score-delta muted">— 未变化</span></div>
+      </div>
+    </div>
+    <div class="section-row"><h3>最近对局</h3><button class="icon-btn" aria-label="刷新">${icon('refresh')}</button></div>
+    <div class="match-list">${rows}</div>
+  </section>`;
+}
+
+function rankPage(mode) {
+  const rows = [
+    ['1','白露','天空岛 · 钻石 I','8,912','61.2%','b'],
+    ['2','星穹旅人','天空岛 · 钻石 III','7,842','58.6%','星'],
+    ['3','三月七','世界树 · 钻石 II','7,610','57.4%','三'],
+    ['4','丹恒','天空岛 · 翡翠 I','7,208','55.9%','丹'],
+    ['5','姬子','世界树 · 翡翠 II','6,984','54.1%','姬'],
+    ['6','瓦尔特','天空岛 · 翡翠 III','6,742','52.8%','瓦']
+  ].map(r => `<div class="rank-row">
+    <div class="rank-no">${r[0]}</div>${avatar(r[5],'sm',r[5])}
+    <div><div class="rank-name">${r[1]}</div><div class="rank-sub">${r[2]}</div></div>
+    <div class="rank-score">${r[3]}</div><div class="rank-rate">${r[4]}</div>
+  </div>`).join('');
+  return `<section class="page rank">
+    <div class="segmented"><button class="active">天梯</button><button>巅峰</button></div>
+    <div class="section-row"><h3>本赛季排行榜</h3><span class="chip">26年10月</span></div>
+    <div class="rank-list">${rows}</div>
+  </section>`;
+}
+
+function statsPage(mode) {
+  const rows = [
+    ['1','玛薇卡','火','312','58.7%','fire','玛'],
+    ['2','丽莎','雷','287','56.2%','thunder','丽'],
+    ['3','夏沃蕾','火','251','55.1%','fire','夏'],
+    ['4','芙宁娜','水','198','53.8%','water','芙'],
+    ['5','钟离','岩','176','52.4%','rock','钟']
+  ].map(r => `<div class="stats-row">
+    <div class="rank">${r[0]}</div>
+    <div class="stats-name"><span class="mini tone-${r[5]}" style="background:linear-gradient(160deg,var(--art1),var(--art2))"></span><span>${r[1]}</span></div>
+    <div class="num">${r[3]}</div><div class="num">${r[4]}</div>
+  </div>`).join('');
+  return `<section class="page stats">
+    <div class="card footprint-card">
+      ${avatar('星','sm')}
+      <div class="footprint-copy">
+        <div class="footprint-title">个人足迹 <span class="chip">统计口径</span></div>
+        <div class="muted small">本赛季 128 场 · 胜率 58.6% · 最近更新 2 小时前</div>
+      </div>
+      <button class="icon-btn" aria-label="展开个人足迹">${icon('chevron')}</button>
+    </div>
+    <div class="tabs"><button class="tab active">角色牌</button><button class="tab">行动牌</button></div>
+    <div class="stats-table">
+      <div class="stats-head"><span>#</span><span>角色</span><span style="text-align:right">出场</span><span style="text-align:right">胜率</span></div>
+      ${rows}
+    </div>
+  </section>`;
+}
+
+function wikiPage(mode) {
+  const cards = cardData.map(c => `<div class="wiki-card">
+    ${cardArt(c)}<div class="wiki-name">${c.name}</div><div class="wiki-type">${c.type} · ${c.element}</div>
+  </div>`).join('');
+  return `<section class="page wiki">
+    <div class="tabs three"><button class="tab active">角色牌</button><button class="tab">行动牌</button><button class="tab">魔物牌</button></div>
+    <div class="search-row">
+      <div class="search-box">${icon('search','sm')}<span>搜索卡牌名 / 关键词</span></div>
+      <button class="icon-btn" aria-label="筛选">${icon('tune')}</button>
+    </div>
+    <div class="filter-row">
+      <span class="filter-chip">元素 <b>全部</b> ${icon('chevron-down','sm')}</span>
+      <span class="filter-chip">武器 <b>全部</b> ${icon('chevron-down','sm')}</span>
+      <span class="filter-chip">阵营 <b>全部</b> ${icon('chevron-down','sm')}</span>
+      <span class="filter-chip">费用 <b>全部</b> ${icon('chevron-down','sm')}</span>
+    </div>
+    <div class="wiki-meta"><span>共 233 张 · 角色牌</span><span>最近更新 1 小时前</span></div>
+    <div class="card-grid">${cards}</div>
+  </section>`;
+}
+
+function honorCard(c) {
+  return `<div class="honor-card">
+    <div class="mini-art tone-${c.tone}"><span>${c.glyph}</span></div>
+    <div>
+      <div class="honor-name">${c.name}</div>
+      <div class="honor-metrics">
+        <div><span>击破</span><b>${c.kill}</b></div>
+        <div><span>最强一击</span><b>${c.max}</b></div>
+        <div><span>造成伤害</span><b>${c.dmg}</b></div>
+        <div><span>承受伤害</span><b>${c.hurt}</b></div>
+        <div><span>荣誉牌</span><b>${c.crown}</b></div>
+      </div>
+    </div>
+  </div>`;
+}
+function recordsPage(mode) {
+  const schedules = [
+    ['26年10月下','5 胜 · 3 副','active'],
+    ['26年10月上','4 胜 · 2 副',''],
+    ['26年9月下','2 胜 · 1 副',''],
+    ['26年9月上','未参赛',''],
+    ['26年8月下','6 胜 · 4 副','']
+  ].map(s => `<button class="schedule-item ${s[2]}"><span class="t">${s[0]}</span><span class="m">${s[1]}</span></button>`).join('');
+  const honors = [
+    { name:'玛薇卡', tone:'fire', glyph:'玛', kill:0, max:3, dmg:33, hurt:7, crown:2 },
+    { name:'丽莎', tone:'thunder', glyph:'丽', kill:5, max:8, dmg:51, hurt:36, crown:1 },
+    { name:'夏沃蕾', tone:'fire', glyph:'夏', kill:1, max:3, dmg:11, hurt:14, crown:0 }
+  ].map(honorCard).join('');
+  const deckChips = ['雷万班','水草冻结','风雷快攻'].map((d,i)=>`<div class="deck-chip">
+    <div class="avatars">${avatar(['雷','水','风'][i],'xs')}</div>
+    <div class="txt"><b>${d}</b><span>${i===0?'5 胜':i===1?'3 胜':'2 胜'} · 30 张</span></div>
+  </div>`).join('');
+  return `<section class="page records">
+    <div class="subtabs"><button class="active">胜冠之试</button><button>收藏对局</button></div>
+    <div class="records-layout">
+      <aside class="schedule-rail">
+        <div class="schedule-title">旬列表</div>${schedules}
+      </aside>
+      <div class="challenge">
+        <div class="challenge-head">
+          <div><div class="challenge-date">2026-10-01 ~ 2026-10-16</div><h3>胜场 5</h3></div>
+          <span class="chip">26年10月下</span>
+        </div>
+        <div class="section-mini"><h4>参赛卡组</h4><span>3 副</span></div>
+        <div class="deck-strip">${deckChips}</div>
+        <div class="section-mini"><h4>角色荣誉</h4><span>3 位</span></div>
+        <div class="honor-grid">${honors}</div>
+      </div>
+    </div>
+    <div class="schedule-dock">
+      <button class="icon-btn" aria-label="上一旬">${icon('back','sm')}</button>
+      <div class="txt"><b>26年10月下</b><span>5 胜 · 3 副参赛卡组</span></div>
+      <button class="icon-btn" aria-label="下一旬">${icon('chevron','sm')}</button>
+    </div>
+  </section>`;
+}
+
+function deckPage(mode) {
+  const poolCards = cardData.concat([
+    { name:'雷电将军', element:'雷', tone:'thunder', glyph:'雷', cost:3, type:'角色牌' },
+    { name:'胡桃', element:'火', tone:'fire', glyph:'胡', cost:3, type:'角色牌' }
+  ]).map(c => `<div class="pool-card">${cardArt(c)}<span class="add-badge">+</span></div>`).join('');
+  const roles = cardData.slice(0,3).map(c => `<div class="role-mini">${cardArt(c)}<span>${c.name}</span></div>`).join('');
+  const actions = [
+    ['交给我吧','事件 · 0','2','wind'],
+    ['元素共鸣','事件 · 1','2','water'],
+    ['换班时间','事件 · 0','2','thunder'],
+    ['莲花酥','支援 · 1','1','grass']
+  ].map(a => `<div class="action-row">
+    <div class="mini tone-${a[3]}"><span>${a[0][0]}</span></div>
+    <div class="txt"><b>${a[0]}</b><span>${a[1]}</span></div><div class="n">×${a[2]}</div>
+  </div>`).join('');
+  return `<section class="page deck">
+    <div class="deck-layout">
+      <div class="pool">
+        <div class="tabs"><button class="tab active">角色牌</button><button class="tab">行动牌</button></div>
+        <div class="search-row">
+          <div class="search-box">${icon('search','sm')}<span>搜索卡牌名 / 关键词</span></div>
+          <button class="icon-btn" aria-label="筛选">${icon('tune')}</button>
+        </div>
+        <div class="filter-row">
+          <span class="filter-chip">元素 <b>全部</b> ${icon('chevron-down','sm')}</span>
+          <span class="filter-chip">武器 <b>全部</b> ${icon('chevron-down','sm')}</span>
+          <span class="filter-chip">阵营 <b>全部</b> ${icon('chevron-down','sm')}</span>
+        </div>
+        <div class="pool-grid">${poolCards}</div>
+      </div>
+      <aside class="deck-panel">
+        <div class="deck-panel-head"><b>当前牌组</b><span>草稿 · 未命名</span></div>
+        <div class="panel-sub">点击卡牌加入 · 右键减一张</div>
+        <div class="count-row">
+          <div class="count-box"><span>角色</span><b>3 / 3</b></div>
+          <div class="count-box"><span>行动</span><b>27 / 30</b></div>
+        </div>
+        <div class="role-row">${roles}</div>
+        <div class="action-list">${actions}</div>
+        <div class="panel-actions"><button>导入</button><button>分享码</button><button class="primary">保存</button></div>
+        <div class="peek-counts"><span>角色 <b>3/3</b></span><span>行动 <b>27/30</b></span><span>草稿已保存</span></div>
+      </aside>
+    </div>
+  </section>`;
+}
+
+function profilePage(mode) {
+  return `<section class="page profile">
+    <div class="profile-page">
+      <div class="card profile-hero">
+        ${avatar('星','xl')}
+        <div class="copy">
+          <h3>星穹旅人</h3>
+          <div class="muted">UID 100123456 · 天空岛 · 牌手等级 42</div>
+          <div class="profile-hint">组牌已独立为工作区，胜冠之试移至「记录」；这里只保留账户与设置。</div>
+        </div>
+      </div>
+      <div class="card section-card">
+        <div class="section-title">账户</div>
+        <div class="list-row">${avatar('星','sm')}<div class="txt"><b>星穹旅人</b><span>UID 100123456 · 天空岛 · 当前账户</span></div>${icon('check')}</div>
+        <div class="list-row">${icon('add')}<div class="txt"><b>添加账户</b><span>登录另一个米游社账号</span></div>${icon('chevron')}</div>
+        <div class="list-row danger">${icon('logout')}<div class="txt"><b>退出当前账户</b><span>仅删除本机保存的当前凭据</span></div></div>
+      </div>
+      <div class="card section-card">
+        <div class="section-title">我的资产</div>
+        <div class="list-row">${icon('card')}<div class="txt"><b>卡背图鉴</b><span>已收集 36 / 58</span></div><span class="trail">查看</span>${icon('chevron')}</div>
+      </div>
+      <div class="card section-card">
+        <div class="section-title">设置</div>
+        <div class="list-row">${icon('sun')}<div class="txt"><b>外观</b><span>跟随系统 · 浅色 / 深色</span></div><span class="trail">跟随系统</span>${icon('chevron')}</div>
+        <div class="list-row">${icon('info')}<div class="txt"><b>关于 GIGI</b><span>版本 1.0.5 · 开源许可</span></div>${icon('chevron')}</div>
+      </div>
+    </div>
+  </section>`;
+}
+
+function page(mode) {
+  switch (state.screen) {
+    case 'home': return homePage(mode);
+    case 'rank': return rankPage(mode);
+    case 'stats': return statsPage(mode);
+    case 'wiki': return wikiPage(mode);
+    case 'records': return recordsPage(mode);
+    case 'deck': return deckPage(mode);
+    case 'profile': return profilePage(mode);
+    default: return homePage(mode);
+  }
+}
+
+function render() {
+  const desktop = document.getElementById('desktopApp');
+  const phone = document.getElementById('phoneApp');
+  desktop.innerHTML = shell('desktop');
+  phone.innerHTML = shell('phone');
+  document.documentElement.dataset.theme = state.theme;
+  document.querySelectorAll('[data-screen]').forEach(btn => {
+    const on = btn.dataset.screen === state.screen;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  document.getElementById('screenLabel').textContent = `${meta[state.screen].label} · 桌面 / 安卓同步预览`;
+  document.getElementById('themeLabel').textContent = state.theme === 'light' ? '深色' : '浅色';
+  document.getElementById('themeIcon').innerHTML = icon(state.theme === 'light' ? 'moon' : 'sun', 'sm');
+}
+
+function go(screen) {
+  if (screen !== 'deck' && screen !== 'profile') state.lastMain = screen;
+  state.screen = screen;
+  render();
+}
+
+document.addEventListener('click', (event) => {
+  const screenBtn = event.target.closest('[data-screen]');
+  if (screenBtn) { go(screenBtn.dataset.screen); return; }
+  const nav = event.target.closest('[data-nav]');
+  if (nav) { go(nav.dataset.nav); return; }
+  const action = event.target.closest('[data-action]');
+  if (action) {
+    const a = action.dataset.action;
+    if (a === 'deck' || a === 'profile') { go(a); return; }
+    if (a === 'back') { go(state.lastMain || 'home'); return; }
+  }
+  const themeBtn = event.target.closest('[data-theme-toggle]');
+  if (themeBtn) {
+    state.theme = state.theme === 'light' ? 'dark' : 'light';
+    render();
+  }
+});
+
+render();
+</script>
+</body>
+</html>

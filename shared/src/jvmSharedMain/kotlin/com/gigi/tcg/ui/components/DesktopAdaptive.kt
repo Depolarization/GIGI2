@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.cd_refresh
@@ -112,22 +113,26 @@ fun PagerArrows(
 }
 
 /**
- * 宽窗内容列：桌面且窗口够宽时把内容夹到 [DESKTOP_CONTENT_MAX_WIDTH_DP] 并水平居中，
+ * 宽窗内容列：桌面且窗口够宽时把内容夹到 [maxWidth] 并水平居中，
  * 背景（Scaffold / 根容器铺的底色）仍是全宽。
  *
- * 窄窗（手机、以及桌面缩到 1200 以下）时完全等价于「原样渲染」，不引入额外留白。
+ * 默认用全站 1200dp 的宽窗基调；账户页这类「设置列表」按设计稿收窄到 680dp，
+ * 避免每行控件被拉到 1200 时标题与尾注隔得太远。
+ *
+ * 窄窗（手机、以及桌面缩到 maxWidth 以下）时完全等价于「原样渲染」，不引入额外留白。
  */
 @Composable
 fun DesktopContentFrame(
     modifier: Modifier = Modifier,
+    maxWidth: Dp = DESKTOP_CONTENT_MAX_WIDTH_DP.dp,
     content: @Composable () -> Unit,
 ) {
     val desktop = LocalPlatform.current.isDesktop
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Box(
             Modifier
-                // 顺序要紧：widthIn 在外、fillMaxWidth 在内 ⇒ 先夹到 1200，再填满这 1200
-                .then(if (desktop) Modifier.fillMaxHeight().widthIn(max = DESKTOP_CONTENT_MAX_WIDTH_DP.dp) else Modifier)
+                // 顺序要紧：widthIn 在外、fillMaxWidth 在内 ⇒ 先夹到 maxWidth，再填满这段宽
+                .then(if (desktop) Modifier.fillMaxHeight().widthIn(max = maxWidth) else Modifier)
                 .fillMaxWidth(),
         ) {
             content()

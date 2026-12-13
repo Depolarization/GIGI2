@@ -23,6 +23,8 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +74,9 @@ import com.gigi.tcg.ui.components.Avatar
 import com.gigi.tcg.ui.components.DesktopContentFrame
 import com.gigi.tcg.ui.login.LocalAccountActions
 
+// 设计稿 .profile-page 的桌面宽：账户/资产/设置是设置型列表，1200dp 会把行尾摘要甩到屏幕边缘。
+private val PROFILE_CONTENT_MAX_WIDTH = 680.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyRoute(
@@ -110,7 +115,10 @@ fun MyRoute(
     // favouriteMatches 实测恒为 []（未收藏任何一局）⇒ 条数 0 属正常，同样不显示
     // （记录入口已提成底栏任务域，本页不再显示收藏/胜冠摘要）
 
-    DesktopContentFrame(modifier = modifier) {
+    DesktopContentFrame(
+        modifier = modifier,
+        maxWidth = PROFILE_CONTENT_MAX_WIDTH,
+    ) {
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = viewModel::refreshAll,
@@ -146,11 +154,13 @@ fun MyRoute(
                         label = stringResource(Res.string.my_deck_entry),
                         trailing = deckSummary,
                         onClick = onOpenDeck,
+                        leadingIcon = Icons.Outlined.Style,
                     )
                     EntryRow(
                         label = stringResource(Res.string.my_cardback_entry),
                         trailing = cardBackSummary,
                         onClick = onOpenCardBack,
+                        leadingIcon = Icons.Outlined.Wallpaper,
                     )
                 }
             }
@@ -160,7 +170,8 @@ fun MyRoute(
                         label = stringResource(Res.string.profile_about_entry),
                         onClick = onOpenAbout,
                         leadingIcon = Icons.Outlined.Info,
-                    )                }
+                    )
+                }
             }
         }
     }

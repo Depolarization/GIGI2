@@ -1,13 +1,13 @@
-// 主界面导航骨架（设计 §4.1/§4.2/§4.5）：Scaffold + TopAppBar + NavigationBar（宽屏 ≥840dp 换 NavigationRail）。
-// 顶栏 actions：玩家查询 / 服务器切换（Menu 单选）/ 关于 / 退出登录（LocalLogout）。
-// 全局弹窗（PlayerQuery/PlayerDetail/CardCover/About）与 ToastController 统一挂载在本层，四页面共享。
-// 服务器切换：key(server) 整体重建导航图（含各页 ViewModel），对齐 web App.tsx key={server.id} 重挂载语义，
-// 旧服务器数据态不带入新服务器；tabMemory 记住当前 tab，重建后停留原页。
-// 顶栏标题：一级 tab 按一级段（substringBefore('/')），「我的」的四个二级页按**完整 route**
+// 主界面导航骨架（V-navigation-v2）：Scaffold + TopAppBar + NavigationBar（宽屏 ≥840dp 换 NavigationRail）。
+// 底栏 5 个任务域：首页 / 排行 / 统计 / 图鉴 / 记录；账户页不占底栏，由顶栏右上角账户图标进入。
+// 顶栏 actions 只剩两个全局工具：玩家查询（左）+ 账户图标（右）；「关于/登出」已下沉到账户页。
+// 全局弹窗（PlayerQuery/PlayerDetail/CardCover/About）与 ToastController 统一挂载在本层，各页共享。
+// 服务器/账户切换：key(server, sessionUid) 整体重建导航图（含各页 ViewModel），对齐 web App.tsx
+// key={server.id} 重挂载语义，旧数据态不带入新会话；TabMemory 记住最近 Tab，重建后停留原页。
+// 账户页是唯一的非 Tab 一级页：ShellMemory 记住它，切账户重建后由新图 push 回栈顶，不把用户弹回首页。
+// 顶栏标题：一级 tab 用 TAB_TITLES 的完整标题；子页/全屏页按**完整 route** 命中 SHELL_TITLES，
 // 出二级标题并显示返回箭头（V36/2：二级页是独立页面，页面内不再自绘标题行）。
-// V37-F：卡组详情也升成独立路由（my/deck/{deck_index}?deck_name=…）——此前它是页内状态，
-// 主壳出不了牌组名，页内才自绘一行「返回 + 标题」叠成双标题栏。现在牌组名走导航参数进顶栏，
-// 返回同样归主壳（详情 → 卡组列表 → 我的页 逐级弹出），页内只留两个 trailing icon 动作。
+// V37-F：卡组详情是独立路由（my/deck/{deck_index}?deck_name=…），返回逐级弹出，页内不自绘标题栏。
 //
 // 🔴 V39-C：`NavHost(startDestination=…)` 必须在**一张图的生命周期内恒定**，只有换账号/换服
 // （key 变）才允许换新起点。实证：navigation-compose 2.9.8 的 NavHostKt 里图是
@@ -251,6 +251,11 @@ private val RAIL_BREAKPOINT = 840.dp
 // 因此由宿主显式钉宽（Rail 标准宽度 80dp），NavHost 的 weight(1f) 才拿得到剩余宽度。
 private val RAIL_WIDTH = 80.dp
 
+// 手机底栏上方的 Extended FAB 会压住列表最后一行：设计稿给手机内容区留 76px。
+// M3 ExtendedFAB 高 56dp + 默认 16dp 外边距 = 72dp，再加 4dp 呼吸位 ⇒ 76dp。
+// 只在「手机壳 + 有主导航」时生效；桌面 Rail / 全屏子页没有 FAB，不预留。
+private val FAB_CONTENT_CLEARANCE = 76.dp
+
 /**
  * V39-C：「最近一次停留的一级 tab」的纯记录盒 —— **故意**不用 mutableStateOf。
  * 它唯一的用途是：换账号/换服触发 key() 重建时给新图当起点（保留 V35 的「重建后停在原页」语义）。
@@ -260,6 +265,25 @@ private val RAIL_WIDTH = 80.dp
  * 普通 class 的写入不进快照比较 ⇒ 换 tab 只记账、不重组、不动图。
  */
 private class TabMemory(var route: String = ROUTE_HOME)
+
+/**
+ * 顶部「非 Tab 一级页」的位置记录（目前只有账户页）。
+ *
+ * 账户页不占底栏，但切账户会触发 `key(server to sessionUid)` 重建导航树；
+ * [TabMemory] 只会回到最近的 Tab 根页，于是「在账户页里切换账号」会把用户
+ * 无声弹回首页/其它 Tab —— 而账户页正是执行切换的地方，体验上像切换失败。
+ *
+ * 这里只记录**账户页**这个位置：重建后消费一次，由新图把它 push 回栈顶；
+ * Tab 根页仍由 [TabMemory] 负责，两者互不污染。只用普通类（不进重组），
+ * 与 [TabMemory] 同一口径。
+ */
+private class ShellMemory(var topRoute: String? = null) {
+    fun consumeProfileRestore(): Boolean {
+        val restore = topRoute == ROUTE_PROFILE
+        topRoute = null
+        return restore
+    }
+}
 
 /**
  * 子页/全屏页 → 顶栏标题。命中本表 ⇒ 顶栏出返回箭头，页面自身不画标题行。
@@ -348,6 +372,7 @@ fun GigiNavHost(container: GigiContainer) {
     var cardDetailRequest by remember { mutableStateOf<Long?>(null) }
     val toastController = remember { ToastController() }
     val tabMemory = remember { TabMemory() }
+    val shellMemory = remember { ShellMemory() }
 
     // 卡组导出结果的反馈：与统计页导出同一条「成功带『查看』→ openInGallery」链路（V36 已修它的 NEW_TASK 崩溃）。
     // uris 为空（失败 / ≤API 28 拿不到 MediaStore uri）时只出纯文本，action 不挂。
@@ -387,9 +412,10 @@ fun GigiNavHost(container: GigiContainer) {
         },
     ) {
         // ⚠️ N2（**已知产品取舍，本轮只记录不改行为**，已登记待用户裁决）：key 含 sessionUid ⇒
-        // 切账号会整棵导航树重建，停在「我的」二级页时切账户被无声弹回一级页。
+        // 切账号会整棵导航树重建，之前停在账户页会被弹回 Tab 根页。
         // 好处是各页 ViewModel 随账号一起作废、不带上一账户状态；代价是导航位置丢失。
-        // 想保住位置需把 key 收窄到 server，并给各页 ViewModel 加账号归属判定 —— 影响所有 tab。
+        // V-navigation-v2 已用 ShellMemory 只恢复「账户页」这一层（资产二级页仍需先回账户页再切账号）；
+        // 彻底保住任意层级需把 key 收窄到 server，并给各页 ViewModel 加账号归属判定 —— 影响所有 tab。
         // V39-C 复核：**换账号/换服仍重建**（key 变 ⇒ 下方 remember 重算起点），
         // 但**换 tab 不再重建**（起点恒定于本张图创建时那次快照）。
         key(server to sessionUid) {
@@ -411,6 +437,15 @@ fun GigiNavHost(container: GigiContainer) {
             }
             val backStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
+            // 换账号/换服导致本图重建时，若重建前停在账户页，重建后把它推回栈顶：
+            // 新图仍以 Tab 根页为 startDestination（保证 navigateToTab 的 popUpTo 语义不坏），
+            // 再压一层账户页，返回箭头即可回到该 Tab。消费一次后清空，避免每次重组都跳转。
+            val restoreProfile = remember { shellMemory.consumeProfileRestore() }
+            LaunchedEffect(restoreProfile) {
+                if (restoreProfile) {
+                    navController.navigate(ROUTE_PROFILE) { launchSingleTop = true }
+                }
+            }
             // 底栏/Rail 的选中态：只有 5 个任务域的**根路由**才算 tab。
             // 旧实现用 substringBefore('/') 归属父 tab，导致「图鉴里看一张牌 → 详情页仍扛着图鉴选中态」，
             // 且子页与 tab 共享一层导航（V-navigation-v2 的直接动因）。
@@ -438,14 +473,23 @@ fun GigiNavHost(container: GigiContainer) {
             // 「我的」页后改由导航变化驱动，语义不变）。
             // 🔴 V39-C：这里写的只是**记录**（TabMemory，非 State），不再直接或实时喂给 NavHost；
             // 图起点是上面那个只算一次的 remember 快照。
-            LaunchedEffect(tabRoute) {
+            // ShellMemory 另记「账户页」这个非 Tab 一级页，供切账户重建后原路返回。
+            LaunchedEffect(currentRoute, tabRoute) {
                 if (tabRoute != null) {
                     tabMemory.route = tabRoute
+                }
+                if (currentRoute == ROUTE_PROFILE || tabRoute != null) {
+                    shellMemory.topRoute = currentRoute
                 }
             }
 
             BoxWithConstraints {
                 val useRail = maxWidth >= RAIL_BREAKPOINT
+                // 记录页自带常驻的旬列表 BottomSheet dock；再叠一个 FAB 会变成双层底栏，
+                // 且把 NavHost 整体上抬 76dp 会让 dock 悬在底栏上方、FAB 卡在中间。
+                // 因此「记录」Tab 不出组牌 FAB，也不加底部避让；组牌仍可从其它 Tab 的 FAB / 桌面 Rail 进入。
+                val showDeckFab = showNav && tabRoute != ROUTE_RECORDS
+                val fabContentClearance = if (!useRail && showDeckFab) FAB_CONTENT_CLEARANCE else 0.dp
                 // 桌面关掉 NavHost 默认的 700ms 交叉淡入：软件渲染下旧页会以半透明残影停留 1–3s。
                 // 平板/手机仍保留短淡入，避免影响移动端观感。
                 val desktop = LocalPlatform.current.isDesktop
@@ -460,9 +504,8 @@ fun GigiNavHost(container: GigiContainer) {
 
                 Scaffold(
                     topBar = {
-                        // V35：顶栏不再展示个人 ID（账户按钮与菜单已迁入「我的」页 —— 用户拍板：
-                        // 有了「我的」页后底部导航一步可达，顶栏再挂账户名是冗余；
-                        // 账户管理（列表/切换/添加/登出）见 MyRoute 分区①）。
+                        // V-navigation-v2：顶栏不展示个人 ID；账户/服务器切换与登出都收在账户页，
+                        // 顶栏只保留「查询」与「账户」两个语义图标，避免把账户菜单挂成第三个导航层。
                         TopAppBar(
                             title = {
                                 val tabLabel = tabRoute?.let { route -> TAB_TITLES[route] }
@@ -492,9 +535,13 @@ fun GigiNavHost(container: GigiContainer) {
                                     Icon(Icons.Outlined.PersonSearch, contentDescription = stringResource(Res.string.query_title))
                                 }
                                 // 账户语义的 Material 图标（不用头像）→ 账户页；「关于」已下沉到账户页。
+                                // 若账户页已在返回栈里（例如从账户页进了卡组/卡背），先回退到它，
+                                // 不再叠第二张账户页；否则正常 push。
                                 IconButton(
                                     onClick = {
-                                        navController.navigate(ROUTE_PROFILE) { launchSingleTop = true }
+                                        if (!navController.popBackStack(ROUTE_PROFILE, inclusive = false)) {
+                                            navController.navigate(ROUTE_PROFILE) { launchSingleTop = true }
+                                        }
                                     },
                                 ) {
                                     Icon(Icons.Outlined.AccountCircle, contentDescription = stringResource(Res.string.nav_my))
@@ -530,7 +577,7 @@ fun GigiNavHost(container: GigiContainer) {
                     },
                     // 手机侧唯一的高频工具入口：组牌工作区。只在 Tab 根页出现，进子页自动收起。
                     floatingActionButton = {
-                        if (!useRail && showNav) {
+                        if (!useRail && showDeckFab) {
                             ExtendedFloatingActionButton(
                                 onClick = {
                                     navController.navigate(ROUTE_DECK_WORKSPACE) { launchSingleTop = true }
@@ -603,7 +650,10 @@ fun GigiNavHost(container: GigiContainer) {
                         NavHost(
                             navController = navController,
                             startDestination = graphStartDestination,
-                            modifier = Modifier.fillMaxSize().weight(1f),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .weight(1f)
+                                .padding(bottom = fabContentClearance),
                             enterTransition = {
                                 if (desktop) EnterTransition.None else fadeIn(tween(300))
                             },
