@@ -245,7 +245,11 @@ fun MyChallengePage(
                         onOpenDeck = { deckIndex ->
                             scheduleId?.let { onOpenDeck(it, deckIndex, selectedSchedule.name.orEmpty()) }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        // 右侧内容顶部留 16dp：Hero 是圆角卡面，贴到窗口顶边会被切掉圆角；
+                        // 左栏旬列表标题行自带 8dp，右栏取工程内页内距 16dp 作基准。
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 16.dp),
                     )
                 }
             }
@@ -280,7 +284,10 @@ fun MyChallengePage(
                     },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bodyPadding),
+                        .padding(bodyPadding)
+                        // 2026-12-16 七轮：M3 的 bodyPadding 只含 dock peek 的 bottom、top 恒为 0，
+                        // 真机实测 Hero 卡直接贴在 TabRow 下沿（0dp 接顶）。与桌面右栏/收藏对局同取 16dp。
+                        .padding(top = 16.dp),
                 )
             },
         )

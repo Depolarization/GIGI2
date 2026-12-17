@@ -1,7 +1,7 @@
 // 首页路由：移植 web/src/pages/HomePage.tsx（ProfileCard + RecordItem + 双块三态渲染）。
 // 展示逻辑一律走 domain 纯函数（tier/opponent/format），UI 层不重算；
 // 胜负语义色取 LocalSemanticColors（红线 8 固定色，不参与动态取色）；
-// 整页 PullToRefreshBox 下拉触发 refresh()，首屏两块同在加载时只渲染一个 LoadingView（整屏居中）。
+// 整页下拉触发 refresh()（桌面端不下拉，见 PullToRefreshHost），首屏两块同在加载时只渲染一个 LoadingView（整屏居中）。
 // V28：个人信息卡的版式按「层级留白 / 竖向对齐轴 / 表头与数值的字重字号差」重排，
 // 见文件下方 PROFILE_*_DP 常量组说明。
 // V29：移除了「导出最近对局长图」功能（渲染器 RecentRecordsCardRenderer 已删），
@@ -33,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +70,7 @@ import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
 import com.gigi.tcg.ui.components.LocalToast
+import com.gigi.tcg.ui.components.PullToRefreshHost
 import com.gigi.tcg.ui.components.RefreshAction
 import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.ui.components.tierLabel
@@ -152,7 +152,9 @@ fun HomeRoute(
 
     // P2-6：桌面宽窗内容列限宽 + 居中（背景仍全宽）；手机上等价于原样渲染
     DesktopContentFrame(modifier = modifier) {
-    PullToRefreshBox(
+    // 2026-12-16 第五轮：桌面端不挂下拉刷新手势（鼠标滚轮到顶会凭空吐圈），刷新走右上角按钮；
+    // 安卓仍可下拉。分流逻辑统一在 PullToRefreshHost。
+    PullToRefreshHost(
         isRefreshing = isRefreshing,
         onRefresh = viewModel::refresh,
         modifier = Modifier.fillMaxSize(),
@@ -170,7 +172,7 @@ fun HomeRoute(
             profile is Async.Loading && records is Async.Loading -> {
                 // 首屏两块同在加载：整屏居中，与排行榜/图鉴/卡牌统计三页一致。
                 // 不再套外层滚动 Column——CenteredScrollableContainer 内部自带 verticalScroll，
-                // PullToRefreshBox 依然收得到 nestedScroll，下拉刷新不失效。
+                // 下拉刷新窗口（安卓）依然收得到 nestedScroll，下拉刷新不失效。
                 CenteredScrollableContainer { LoadingView(label = stringResource(Res.string.state_home_first_loading)) }
             }
 

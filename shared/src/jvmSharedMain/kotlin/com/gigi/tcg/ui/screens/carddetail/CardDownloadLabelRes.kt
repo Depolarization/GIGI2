@@ -11,6 +11,7 @@ import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.common_unknown
 import com.gigi.tcg.shared.generated.download_dialog_title_cover
 import com.gigi.tcg.shared.generated.download_dialog_title_icon
+import com.gigi.tcg.shared.generated.download_option_avatar
 import com.gigi.tcg.shared.generated.download_option_common
 import com.gigi.tcg.shared.generated.download_option_dynamic
 import com.gigi.tcg.shared.generated.download_option_icon
@@ -21,6 +22,7 @@ import org.jetbrains.compose.resources.stringResource
 fun downloadLabelRes(key: String): StringResource = when (key) {
     DownloadLabelKeys.OPTION_COMMON -> Res.string.download_option_common
     DownloadLabelKeys.OPTION_DYNAMIC -> Res.string.download_option_dynamic
+    DownloadLabelKeys.OPTION_AVATAR -> Res.string.download_option_avatar
     DownloadLabelKeys.OPTION_ICON -> Res.string.download_option_icon
     DownloadLabelKeys.TITLE_COVER -> Res.string.download_dialog_title_cover
     DownloadLabelKeys.TITLE_ICON -> Res.string.download_dialog_title_icon

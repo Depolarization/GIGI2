@@ -229,6 +229,14 @@ class AppContainer(private val appContext: Context) : GigiContainer {
 
     override val cardsquare: CardsquarePort by lazy { CardsquarePortAdapter(cardsquareRepository) }
 
+    override val deckImageImport: com.gigi.tcg.di.DeckImageImportPort by lazy {
+        com.gigi.tcg.domain.deck.image.DeckImageImporter(
+            cardsquare = cardsquare,
+            http = okHttp,
+            cacheDir = appContext.cacheDir.toPath().resolve("deck-image"),
+        )
+    }
+
     override val imageSaver: ImageSaverPort by lazy { AndroidImageSaverPort(appContext) }
 
     override val qrAlbum: QrAlbumPort by lazy { AndroidQrAlbumPort(appContext) }

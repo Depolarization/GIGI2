@@ -29,8 +29,8 @@
     <string name="nav_wiki_short">Wiki</string>
     <string name="nav_records">Records</string>
     <string name="deck_workspace_open">Build</string>
-    <string name="profile_section_settings">Settings</string>
-    <string name="profile_about_entry">About GIGI</string>
+    <string name="profile_section_settings">About</string>
+    <string name="profile_about_entry">Details</string>
     <string name="cd_refresh">Refresh</string>
     <string name="cd_search">Search</string>
     <string name="cd_about">About</string>
@@ -47,6 +47,7 @@
     <!-- My page (V35 P0 skeleton, design doc §3.2/§3.3). V36/2: 分区重排 + 删「个人信息」卡片 -->
     <string name="my_section_accounts">Accounts</string>
     <string name="my_section_assets">My assets</string>
+    <string name="my_section_more">More features</string>
     <string name="my_section_records">Recent matches</string>
     <string name="my_account_subtitle">%1$s · %2$s</string>
     <string name="my_account_current">Current account</string>
@@ -233,6 +234,10 @@
     <!-- Player lookup -->
     <string name="query_title">Player Lookup</string>
     <string name="query_uid_hint">Enter player UID</string>
+    <string name="query_action_search">Search</string>
+    <string name="query_recent_title">Recent lookups</string>
+    <string name="query_recent_empty">Players you look up will show up here</string>
+    <string name="query_delete_record">Delete record</string>
 
     <!-- Player detail -->
     <string name="detail_info_title">Player Info</string>
@@ -308,10 +313,11 @@
     <string name="cardback_name_fallback">Card Back</string>
     <string name="cardback_empty_image">No card back image available</string>
     <string name="cover_empty_format">No card image available</string>
-    <string name="download_dialog_title_cover">Download Card Image</string>
+    <string name="download_dialog_title_cover">Download Assets</string>
     <string name="download_dialog_title_icon">Download Icon</string>
-    <string name="download_option_common">Standard Card</string>
-    <string name="download_option_dynamic">Animated Card</string>
+    <string name="download_option_common">Standard</string>
+    <string name="download_option_dynamic">Animated</string>
+    <string name="download_option_avatar">Avatar</string>
     <string name="download_option_icon">Skill Icon</string>
     <string name="download_action_save">Save</string>
     <string name="cd_download_skill_icon">Download skill icon: %1$s</string>
@@ -393,9 +399,14 @@
     <string name="about_tip_recent">Home shows recent matches; tap a row to see opponent and player details. Player lookup in the top bar accepts a UID.</string>
     <string name="about_tip_library">The card and card-back galleries cover all public cards and card backs. Unowned card backs can still be previewed and downloaded, and card details include both Standard and Automatic Artistry skills.</string>
     <string name="about_tip_stats">Card stats summarize usage rate, win rate, and common decks so you can compare card performance.</string>
-    <string name="about_tip_deckbuilder">The deck builder supports name, pinyin, and initials search; filters and sorting; undo/redo; share-code import/export; and deck image export. Champions\' Trial decks open in read-only mode.</string>
+    <string name="about_tip_deckbuilder">The deck builder supports name, pinyin, and initials search; filters and sorting; undo/redo; share-code and image import; and deck image export. Champions\' Trial decks open in read-only mode.</string>
     <string name="about_tip_challenge">Champions\' Trial shows the best streak, entered decks, and honored characters by period, with read-only deck replay and deck image export.</string>
     <string name="about_tip_multi_account">A newly scanned account is added to the local account list; the accounts already stored on this device are not lost.</string>
+    <string name="about_section_deckbuilder">Deck Builder</string>
+    <string name="about_deckbuilder_select">Tap cards in the pool to add them; use the drawer to remove, undo, or redo. Your draft is saved automatically.</string>
+    <string name="about_deckbuilder_import">Use More in the deck builder to import a deck from a share code or a deck image. Images from GIGI, the official export, and HoYoLAB are supported.</string>
+    <string name="about_deckbuilder_output">Generate a share code once the deck is complete, or export any deck as an image. Champions\' Trial decks are read-only.</string>
+
     <string name="about_section_data">Data Sources &amp; Permissions</string>
     <string name="about_data_statement">Card and card-back image downloads come from public APIs and contain no personal match records; card usage details require login credentials.</string>
     <string name="about_data_bullet_source">All info comes from Genius Invokation tournaments and HoYoLAB; card data plus card and card-back images come from the HoYoLAB TCG Wiki.</string>
@@ -425,7 +436,7 @@
     <string name="about_update_check">Check for updates</string>
     <string name="about_update_checking">Checking…</string>
     <string name="about_no_browser">No browser available, link copied instead</string>
-    <string name="about_bullet_update_check">Update checks and announcements read static files from the public repository via a domestic mirror and never carry account credentials. Update checks run only when you open this page and tap Check for updates; announcements are also read only when this page is open. The app never checks for updates automatically on every launch.</string>
+    <string name="about_bullet_update_check">Update checks and announcements read static files from the public repository via a domestic mirror and never carry account credentials. Update checks run only when you tap Check for updates on the My page; announcements are read only while this page is open. The app never checks for updates automatically on every launch.</string>
     <string name="about_update_status_up_to_date">Up to date (%1$s)</string>
     <string name="about_update_status_failed">Check failed, please try again later</string>
     <string name="about_update_dialog_title">New version available</string>
@@ -448,12 +459,23 @@
     <string name="deckbuilder_action_count">Actions %1$d/%2$d</string>
     <string name="deckbuilder_import">Import</string>
     <string name="deckbuilder_import_title">Import share code</string>
-    <string name="deckbuilder_import_hint">68-character share code</string>
+    <string name="deckbuilder_import_hint">Enter share code</string>
     <string name="deckbuilder_import_done">Deck imported</string>
+    <string name="deckbuilder_import_failed">Import failed</string>
     <string name="deckbuilder_import_done_removed_invalid">Deck imported! (Unavailable cards were removed)</string>
     <string name="deckbuilder_import_done_removed_mismatch">Deck imported! (Cards your characters cannot use were removed)</string>
     <string name="deckbuilder_import_not_recognized">Share code not recognized. Check it and try again</string>
     <string name="deckbuilder_import_invalid">This share code does not contain a valid deck</string>
+    <string name="deckbuilder_import_image">Import image</string>
+    <string name="deckbuilder_import_image_preparing">Preparing recognition…</string>
+    <string name="deckbuilder_import_image_syncing">Syncing official catalog (%1$d/%2$d)</string>
+    <string name="deckbuilder_import_image_recognizing">Recognizing cards…</string>
+    <string name="deckbuilder_import_image_done">Imported from image: %1$d characters / %2$d action cards</string>
+    <string name="deckbuilder_import_image_low_confidence">%1$d cards have low confidence. Please verify them in the deck builder: %2$s</string>
+    <string name="deckbuilder_import_image_incomplete">%1$d slots were not recognized. Please fill them in manually</string>
+    <string name="deckbuilder_import_image_unreadable">Could not read this image. Try another one</string>
+    <string name="deckbuilder_import_image_not_detected">No deck found in this image. Make sure it is a deck export image</string>
+    <string name="deckbuilder_import_image_catalog_failed">Failed to sync the official card catalog. Check your connection and try again</string>
     <string name="deckbuilder_clear">Clear</string>
     <string name="deckbuilder_clear_confirm">Clear all selected cards?</string>
     <string name="deckbuilder_cleared">Cleared</string>

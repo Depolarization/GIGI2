@@ -15,6 +15,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -47,6 +48,9 @@ private const val DECK_EXPORT_JPEG_QUALITY = 95
 
 private const val PLACEHOLDER_TEXT_SIZE_PX = 20
 private const val PLACEHOLDER_BORDER_PX = 2
+
+/** 空位虚线描边（与桌面 DeckImage.kt 同值 1.5px、同段长 8/6） */
+private const val EMPTY_SLOT_BORDER_PX = 1.5f
 
 /** 卡框素材（drawable-nodpi/v38_card_frame.png，300×514，中心透明、边框 ≈7px、顶部尖角在框内） */
 private const val CARD_FRAME_BORDER_PX = 7
@@ -186,6 +190,9 @@ fun renderDeckImageBitmap(
     // 3. 两组牌面（槽位已由纯函数排好，这里只按序贴图 + 叠卡框）
     drawCards(canvas, layout.roleSlots, roleImages, spec.roleCards, assets, fillPaint, strokePaint, imagePaint, placeholderPaint, srcRect, dstRect)
     drawCards(canvas, layout.actionSlots, actionImages, spec.actionCards, assets, fillPaint, strokePaint, imagePaint, placeholderPaint, srcRect, dstRect)
+    // 3b) 补满模板的空位（2026-12-15）：不满 3 角色 / 30 行动时留虚线格，
+    //     与桌面共用 DeckImageLayout.emptySlots，两端出图的"缺几张"位置逐格一致。
+    drawEmptySlots(canvas, layout.emptySlots, strokePaint)
 
     // 4. 页脚：左缘贴卡牌网格左边界（V39，此前用 body padding 15 会比网格少 11 设计 px），
     //    UID/昵称两行左对齐；同一基线的右侧、网格右边界下方画牌组名（只写名字，无说明前缀）。
@@ -352,6 +359,28 @@ private fun drawCards(
             canvas.drawBitmap(frame, srcRect, dstRect, imagePaint)
         }
     }
+}
+
+/** 补满模板的空位：只画一圈虚线（不铺底色，视觉上就是「这里还能放一张」） */
+private fun drawEmptySlots(canvas: Canvas, slots: List<DeckCardSlot>, strokePaint: Paint) {
+    if (slots.isEmpty()) return
+    val dash = DashPathEffect(floatArrayOf(8f, 6f), 0f)
+    strokePaint.color = DECK_COLOR_PLACEHOLDER_BORDER
+    strokePaint.strokeWidth = EMPTY_SLOT_BORDER_PX
+    strokePaint.pathEffect = dash
+    val inset = CARD_FRAME_BORDER_PX.toFloat()
+    slots.forEach { slot ->
+        canvas.drawRect(
+            slot.xPx + inset,
+            slot.yPx + inset,
+            slot.xPx + slot.widthPx - inset,
+            slot.yPx + slot.heightPx - inset,
+            strokePaint,
+        )
+    }
+    // 复原成占位块的实线口径，避免影响后续绘制（本函数是最后一步，复原只为不留脏状态）
+    strokePaint.pathEffect = null
+    strokePaint.strokeWidth = PLACEHOLDER_BORDER_PX.toFloat()
 }
 
 /** 卡图取不到时的兜底：暖色块 + 描边 + 居中牌名（信息不丢，版式不塌） */

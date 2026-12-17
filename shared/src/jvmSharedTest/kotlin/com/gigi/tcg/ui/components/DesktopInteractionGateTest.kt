@@ -95,7 +95,14 @@ class DesktopInteractionGateTest {
         assertEquals("角色池与行动池各一处自适应", 2, Regex("""GridCells\.Fixed\(columns\)""").findAll(pool).count())
         assertTrue("角色池最小格宽常量必须在", pool.contains("ROLE_POOL_MIN_ITEM_WIDTH_DP"))
         assertTrue("行动池最小格宽常量必须在", pool.contains("ACTION_POOL_MIN_ITEM_WIDTH_DP"))
-        assertTrue("卡池上限 12 列", pool.contains("POOL_MAX_COLUMNS = 12"))
+        assertTrue("卡池上限 16 列（全屏只增列不放大）", pool.contains("POOL_MAX_COLUMNS = 16"))
+        // 2026-12-16 用户图1：卡池不许再用图鉴的 160dp 上限（全屏会把卡面放大 2.2 倍发糊）
+        assertTrue("角色池必须用卡池专属上限", pool.contains("ROLE_POOL_MAX_ITEM_WIDTH_DP"))
+        assertTrue("行动池必须用卡池专属上限", pool.contains("ACTION_POOL_MAX_ITEM_WIDTH_DP"))
+        assertFalse(
+            "卡池的两个网格不得再夹 DESKTOP_CARD_MAX_WIDTH_DP",
+            pool.contains("maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP"),
+        )
     }
 
     // ---------- 四个刷新入口 ----------
@@ -111,7 +118,31 @@ class DesktopInteractionGateTest {
         }
 
         val my = code("$screens/my/MyRoute.kt")
-        assertFalse("我的页已移除桌面刷新按钮，只保留下拉刷新", my.contains("DesktopRefreshAction("))
+        assertFalse("我的页已移除桌面刷新按钮", my.contains("DesktopRefreshAction("))
+        // 2026-12-16 用户图4：我的页连下拉刷新也不许有（桌面滚轮误触会吐转圈），本页无任何刷新入口
+        assertFalse("我的页不得再包 PullToRefreshBox", my.contains("PullToRefreshBox("))
+        assertFalse("我的页不得再引用 refreshAll", my.contains("refreshAll"))
+    }
+
+    /**
+     * 2026-12-16 第五轮：桌面端「鼠标滚轮到顶继续滚」会被当成下拉 ⇒ 列表顶部凭空一个刷新圈
+     * （排行榜天梯积分/赛事积分两 tab 共用同一处，卡牌统计、首页同病）。分流统一收在
+     * `PullToRefreshHost`：桌面退化成普通容器，安卓才包下拉刷新框。三处路由不得再直接写。
+     */
+    @Test
+    fun desktop_lists_have_no_pull_to_refresh_gesture() {
+        val host = code("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/components/PullToRefreshHost.kt")
+        assertTrue("分流必须按平台分支", host.contains("LocalPlatform.current.isDesktop"))
+        assertTrue("安卓分支必须仍包下拉刷新框", host.contains("PullToRefreshBox("))
+        listOf(
+            "$screens/home/HomeRoute.kt",
+            "$screens/rank/RankRoute.kt",
+            "$screens/cardstats/CardStatsRoute.kt",
+        ).forEach { path ->
+            val src = code(path)
+            assertTrue("$path 必须走 PullToRefreshHost", src.contains("PullToRefreshHost("))
+            assertFalse("$path 不得再直接包 PullToRefreshBox", src.contains("PullToRefreshBox("))
+        }
     }
 
     // ---------- 桌面导航过渡 ----------

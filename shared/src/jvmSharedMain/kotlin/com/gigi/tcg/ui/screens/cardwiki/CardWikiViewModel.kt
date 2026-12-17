@@ -1,7 +1,7 @@
 // 卡牌图鉴（卡面下载）状态机：移植 web/src/pages/CardWikiPage.tsx。
 // 三分类频道（233 角色牌 / 234 行动牌 / 235 魔物牌）+ 多维筛选（AND）+ 关键词搜索 + 网格。
 // 筛选语义逐字对齐 Web：选中维度子项拼成 "label/sub" 键，卡牌 filterArray 须包含全部选中键；
-// 关键词按去后缀标题不区分大小写包含匹配。列表数据经 repository（内存→磁盘 1h TTL 缓存）。
+// 关键词复用组牌器卡池的 matchesCardQuery：中文子串 + 拼音全拼 / 首字母（kaiya、ky 命中凯亚）。
 // V37-5：装载入口不再无条件打 Loading —— 已有分类就静默替换（见 shouldShowBlockingLoading），
 // 否则内存/磁盘缓存命中也先闪一帧菊花（V37-5 用户实测：切页必闪 progressbar + 正在加载）。
 
@@ -17,6 +17,7 @@ import com.gigi.tcg.domain.parseCardFilters
 import com.gigi.tcg.domain.parseFilterDefs
 import com.gigi.tcg.domain.stripTitleSuffix
 import com.gigi.tcg.i18n.TextKeys
+import com.gigi.tcg.ui.screens.deckbuilder.matchesCardQuery
 import com.gigi.tcg.i18n.apiErrorTextLocalized
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.card_type_action
@@ -90,10 +91,9 @@ data class WikiUiState(
                 val sel = selections[label] ?: ""
                 if (sel.isNotEmpty()) "$label/$sel" else null
             }
-            val kw = keyword.lowercase()
             return category.cards.filter { card ->
                 selectedKeys.all { card.filterArray.contains(it) } &&
-                    (kw.isEmpty() || card.title.lowercase().contains(kw))
+                    matchesCardQuery(card.title, keyword)
             }
         }
 }

@@ -29,10 +29,10 @@
     <string name="nav_stats_short">统计</string>
     <string name="nav_wiki_short">图鉴</string>
     <string name="nav_records">记录</string>
-    <!-- 组牌工作区入口（桌面 Rail / 手机 FAB）与「我的」页设置分区 -->
+    <!-- 组牌工作区入口（我的 → 资产；FAB 与 Rail 按钮已于 2026-12-15 删除）与「我的」页关于分区 -->
     <string name="deck_workspace_open">组牌</string>
-    <string name="profile_section_settings">设置</string>
-    <string name="profile_about_entry">关于 GIGI</string>
+    <string name="profile_section_settings">关于</string>
+    <string name="profile_about_entry">说明</string>
     <string name="cd_refresh">刷新</string>
     <string name="cd_search">搜索</string>
     <string name="cd_about">关于</string>
@@ -50,6 +50,7 @@
          「个人信息」卡片删除（UID/昵称已在账户行展示，牌手等级并入账户副标题） -->
     <string name="my_section_accounts">账户</string>
     <string name="my_section_assets">我的资产</string>
+    <string name="my_section_more">更多功能</string>
     <string name="my_section_records">最近对局</string>
     <string name="my_account_subtitle">%1$s · %2$s</string>
     <string name="my_account_current">当前账户</string>
@@ -236,6 +237,10 @@
     <!-- 玩家查询 -->
     <string name="query_title">玩家查询</string>
     <string name="query_uid_hint">输入玩家UID</string>
+    <string name="query_action_search">查询</string>
+    <string name="query_recent_title">最近查询</string>
+    <string name="query_recent_empty">查询过的玩家会出现在这里</string>
+    <string name="query_delete_record">删除记录</string>
 
     <!-- 玩家详情 -->
     <string name="detail_info_title">玩家信息</string>
@@ -311,10 +316,11 @@
     <string name="cardback_name_fallback">卡背</string>
     <string name="cardback_empty_image">该卡背暂无图片</string>
     <string name="cover_empty_format">暂无卡面图片</string>
-    <string name="download_dialog_title_cover">下载卡面</string>
+    <string name="download_dialog_title_cover">下载素材</string>
     <string name="download_dialog_title_icon">下载图标</string>
-    <string name="download_option_common">普通卡面</string>
-    <string name="download_option_dynamic">动态卡面</string>
+    <string name="download_option_common">普通</string>
+    <string name="download_option_dynamic">动态</string>
+    <string name="download_option_avatar">头像</string>
     <string name="download_option_icon">技能图标</string>
     <string name="download_action_save">保存</string>
     <string name="cd_download_skill_icon">下载技能图标：%1$s</string>
@@ -395,9 +401,14 @@
     <string name="about_tip_recent">首页展示最近对局，点击任意一条可查看对手与玩家信息；顶栏的玩家查询支持手动输入 UID。</string>
     <string name="about_tip_library">卡牌图鉴与卡背图鉴收录公开卡牌、卡背；未获得的卡背也可预览并下载原图，卡牌详情支持标准与自行巧局两套技能。</string>
     <string name="about_tip_stats">卡牌统计提供使用率、胜率与常见卡组等维度，便于查看卡牌表现。</string>
-    <string name="about_tip_deckbuilder">组牌器支持牌名拼音/首字母搜索、筛选排序、撤销重做、分享码导入导出与卡组图导出；胜冠卡组以只读方式回放。</string>
+    <string name="about_tip_deckbuilder">组牌器支持牌名拼音/首字母搜索、筛选排序、撤销重做、分享码与图片导入、卡组图导出；胜冠卡组以只读方式回放。</string>
     <string name="about_tip_challenge">胜冠之试按旬展示最高连胜、参赛卡组与荣誉角色，可进入只读组牌器或导出卡组图。</string>
     <string name="about_tip_multi_account">扫码登录的新账户会加入本机账户列表，已有的其他账户不会丢失。</string>
+    <string name="about_section_deckbuilder">组牌器使用</string>
+    <string name="about_deckbuilder_select">在卡池点选卡牌加入牌组，在抽屉中可减少、撤销或重做，草稿会自动保存。</string>
+    <string name="about_deckbuilder_import">在组牌器「更多」菜单中可通过分享码或卡组导出图导入牌组，图片支持 GIGI、官方与米游社样式。</string>
+    <string name="about_deckbuilder_output">满编后可生成分享码，任意牌组均可导出卡组图；胜冠卡组以只读方式回放。</string>
+
     <string name="about_section_data">数据来源与权限</string>
     <string name="about_data_statement">卡面与卡背下载来自公开接口、不含个人战绩数据；卡牌使用详情需要登录凭据支持。</string>
     <string name="about_data_bullet_source">所有信息均来自七圣赛事与米游社，卡牌数据及卡面、卡背图片来自米游社七圣 Wiki。</string>
@@ -410,7 +421,8 @@
     <string name="about_thanks_body">项目基于米游社公开接口与官方赛事数据构建。感谢所有提供公开数据与接口研究资料的社区贡献者。</string>
     <string name="about_section_feedback">反馈</string>
     <string name="about_feedback_hint">若在使用中遇到任何异常错误，欢迎到 </string>
-    <string name="about_feedback_tail">反馈。</string>
+    <!-- 2026-12-15：用户要求链接两侧对称 ⇒ 尾巴补一个前导空格（链接前那句自带尾空格） -->
+    <string name="about_feedback_tail"> 反馈。</string>
     <string name="about_section_version">版本</string>
     <string name="about_version">版本 %1$s</string>
 
@@ -427,7 +439,7 @@
     <string name="about_update_check">检查更新</string>
     <string name="about_update_checking">检查中…</string>
     <string name="about_no_browser">未找到可用的浏览器，链接已复制</string>
-    <string name="about_bullet_update_check">更新检查与公告只读取公开仓库的静态文件，经国内镜像访问，全程不携带任何账号凭据。更新检查仅在你打开本说明并点击“检查更新”时执行，公告也只在打开本说明时读取；App 不会在每次启动时自动检查更新。</string>
+    <string name="about_bullet_update_check">更新检查与公告只读取公开仓库的静态文件，经国内镜像访问，全程不携带任何账号凭据。更新检查仅在你点击「我的」页的「检查更新」时执行，公告只在打开本说明时读取；App 不会在每次启动时自动检查更新。</string>
     <string name="about_update_status_up_to_date">已是最新版本（%1$s）</string>
     <string name="about_update_status_failed">检查失败，请稍后重试</string>
     <string name="about_update_dialog_title">发现新版本</string>
@@ -449,14 +461,25 @@
     <string name="deckbuilder_role_count">角色牌 %1$d/%2$d</string>
     <string name="deckbuilder_action_count">行动牌 %1$d/%2$d</string>
     <string name="deckbuilder_import">导入</string>
-    <string name="deckbuilder_import_title">导入分享码</string>
-    <string name="deckbuilder_import_hint">68 位分享码</string>
+    <string name="deckbuilder_import_title">分享码导入</string>
+    <string name="deckbuilder_import_hint">输入分享码</string>
     <string name="deckbuilder_import_done">导入成功</string>
+    <string name="deckbuilder_import_failed">导入失败</string>
     <!-- 两条剔除提示照官方牌组工具文案：服务端 decode 的 filter_type 为 FT_INVALID_ITEM / FT_INVALID_GROUP -->
     <string name="deckbuilder_import_done_removed_invalid">导入成功！（已剔除失效的卡牌）</string>
     <string name="deckbuilder_import_done_removed_mismatch">导入成功！（已剔除不符合要求的卡牌）</string>
     <string name="deckbuilder_import_not_recognized">无法识别该分享码，请检查后重试</string>
     <string name="deckbuilder_import_invalid">分享码内容不是一副合法牌组</string>
+    <string name="deckbuilder_import_image">图片导入</string>
+    <string name="deckbuilder_import_image_preparing">正在准备识别…</string>
+    <string name="deckbuilder_import_image_syncing">正在同步官方图鉴（%1$d/%2$d）</string>
+    <string name="deckbuilder_import_image_recognizing">正在识别卡牌…</string>
+    <string name="deckbuilder_import_image_done">已从图片导入 %1$d 名角色 / %2$d 张行动牌</string>
+    <string name="deckbuilder_import_image_low_confidence">有 %1$d 张卡牌置信度较低，请在组牌器中核对：%2$s</string>
+    <string name="deckbuilder_import_image_incomplete">还有 %1$d 个位置未识别，请手动补全</string>
+    <string name="deckbuilder_import_image_unreadable">无法读取该图片，请换一张</string>
+    <string name="deckbuilder_import_image_not_detected">未在图片中识别到卡组，请确认是卡组导出图</string>
+    <string name="deckbuilder_import_image_catalog_failed">同步官方卡牌图鉴失败，请检查网络后重试</string>
     <string name="deckbuilder_clear">清空</string>
     <string name="deckbuilder_clear_confirm">是否清空所有已选卡牌？</string>
     <string name="deckbuilder_cleared">已清空</string>

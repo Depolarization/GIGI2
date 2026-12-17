@@ -179,12 +179,15 @@ class CardStatsTabsTest {
      */
     @Test
     fun headerAndTabsLiveOutsideThePagerWithNestedScrollCollapse() {
-        val pull = routeCode.indexOf("PullToRefreshBox(")
+        val pull = routeCode.indexOf("PullToRefreshHost(")
         val nested = routeCode.indexOf("nestedScroll(")
         val pager = routeCode.indexOf("HorizontalPager(state = pagerState")
-        assertTrue("必须有 PullToRefreshBox（下拉刷新仍可用）", pull >= 0)
+        // 2026-12-16 第五轮：桌面端不再挂下拉手势（鼠标滚轮到顶会吐圈），改用平台分流容器；
+        // 安卓端仍是 PullToRefreshBox（下拉刷新照旧可用）。
+        assertTrue("必须用 PullToRefreshHost（安卓=下拉刷新，桌面=普通容器）", pull >= 0)
+        assertFalse("路由内不得再直接写 PullToRefreshBox（分流统一在组件里）", routeCode.contains("PullToRefreshBox("))
         assertTrue("折叠连接必须走 nestedScroll", nested >= 0)
-        assertTrue("pager 必须在 PullToRefreshBox 的 content 内（RankRoute 同层级）", pager > pull)
+        assertTrue("pager 必须在刷新容器的 content 内（RankRoute 同层级）", pager > pull)
         assertTrue("折叠连接必须在 pager 之外（P2R 内、pager 前）", nested in pull until pager)
 
         // ① pager 的 lambda body 里不得再出现头部 —— 上一轮的病根（头部进页内 ⇒ 翻页横移）

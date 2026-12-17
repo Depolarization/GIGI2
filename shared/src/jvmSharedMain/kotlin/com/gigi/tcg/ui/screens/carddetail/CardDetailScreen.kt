@@ -103,10 +103,12 @@ fun CardDetailScreen(
         }
     }
 
-    val detail = (state as? CardDetailUiState.Content)?.detail
+    val content = state as? CardDetailUiState.Content
+    val detail = content?.detail
     // 同一张卡的标准卡面只构造一次；标准 / 自巧两页共用同一个对话框状态。
-    val coverDialog = remember(detail?.info) {
-        detail?.let { CardDownloads.coverDialog(it.info) }
+    // 头像选项仅角色牌传入；行动牌（事件牌）没有头像（VM 侧也不会解析）。
+    val coverDialog = remember(detail?.info, content?.avatarUrl) {
+        detail?.let { CardDownloads.coverDialog(it.info, avatarUrl = if (it.isAction) null else content?.avatarUrl) }
     }
 
     Column(modifier = modifier.fillMaxSize()) {

@@ -5,6 +5,7 @@
 package com.gigi.tcg.ui.screens.carddetail
 
 import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.download_option_avatar
 import com.gigi.tcg.shared.generated.download_option_common
 import com.gigi.tcg.shared.generated.download_option_dynamic
 import com.gigi.tcg.shared.generated.download_option_icon
@@ -120,5 +121,43 @@ class DownloadOptionsTest {
         assertTrue(
             CardDownloads.coverOptions(info("c.png", "g.gif")).all { it.dir == DownloadDir.AlbumRoot },
         )
+    }
+
+    @Test
+    fun `有头像时普通动态头像依次排列且头像用圆形预览`() {
+        val options = CardDownloads.coverOptions(info("c.png", "g.gif"), avatarUrl = "a.png")
+
+        assertEquals(3, options.size)
+        assertEquals(Res.string.download_option_common, downloadLabelRes(options[0].labelKey))
+        assertEquals(Res.string.download_option_dynamic, downloadLabelRes(options[1].labelKey))
+        assertEquals(Res.string.download_option_avatar, downloadLabelRes(options[2].labelKey))
+        assertEquals(DownloadPreview.Cover, options[0].preview)
+        assertEquals(DownloadPreview.Cover, options[1].preview)
+        assertEquals(DownloadPreview.Avatar, options[2].preview)
+        assertEquals(DownloadDir.Avatar, options[2].dir)
+        assertEquals("png", options[2].extension)
+        assertEquals("image/png", options[2].mimeType)
+
+        val dialog = CardDownloads.coverDialog(info("c.png", "g.gif"), avatarUrl = "a.png")!!
+        assertEquals(3, dialog.options.size)
+        assertEquals(DownloadLabelKeys.TITLE_COVER, dialog.titleKey)
+    }
+
+    @Test
+    fun `事件牌不传头像则没有头像选项`() {
+        val options = CardDownloads.coverOptions(info("c.png", "g.gif"), avatarUrl = null)
+
+        assertEquals(2, options.size)
+        assertTrue(options.none { it.labelKey == DownloadLabelKeys.OPTION_AVATAR })
+        assertTrue(options.none { it.preview == DownloadPreview.Avatar })
+    }
+
+    @Test
+    fun `只有头像时仍可打开对话框且预览头像是第一项`() {
+        val dialog = CardDownloads.coverDialog(info(null, null), avatarUrl = "a.png")!!
+
+        assertEquals(1, dialog.options.size)
+        assertEquals(DownloadPreview.Avatar, dialog.preview)
+        assertEquals("a.png", dialog.previewUrl)
     }
 }

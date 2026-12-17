@@ -14,16 +14,17 @@ import com.gigi.tcg.domain.CardSkill
 import com.gigi.tcg.ui.dialogs.cardcover.imageExtensionFromUrl
 import com.gigi.tcg.ui.dialogs.cardcover.imageMimeType
 
-/** 落盘目标：卡面沿用旧行为落相册根；技能图标落 Pictures/GIGI/技能图标/<UID>/ */
-enum class DownloadDir { AlbumRoot, SkillIcon }
+/** 落盘目标：卡面沿用旧行为落相册根；角色头像同样落相册根（文件名用基础角色名）；技能图标落 Pictures/GIGI/技能图标/<UID>/ */
+enum class DownloadDir { AlbumRoot, Avatar, SkillIcon }
 
-/** 对话框预览形态：卡面 117×200（7:12），图标 96×96 */
-enum class DownloadPreview { Cover, Icon }
+/** 对话框预览形态：卡面 117×200（7:12），图标 96×96，头像 96×96 圆形 */
+enum class DownloadPreview { Cover, Icon, Avatar }
 
 /** 下载对话框 / 选项用到的字符串键（app 侧 CardDownloadLabelRes.kt 按它查 R.string） */
 object DownloadLabelKeys {
     const val OPTION_COMMON: String = "download_option_common"
     const val OPTION_DYNAMIC: String = "download_option_dynamic"
+    const val OPTION_AVATAR: String = "download_option_avatar"
     const val OPTION_ICON: String = "download_option_icon"
     const val TITLE_COVER: String = "download_dialog_title_cover"
     const val TITLE_ICON: String = "download_dialog_title_icon"
@@ -40,6 +41,8 @@ data class DownloadOption(
     val extension: String,
     val mimeType: String,
     val dir: DownloadDir = DownloadDir.AlbumRoot,
+    /** 选中该项时预览框的形态；默认卡面 */
+    val preview: DownloadPreview = DownloadPreview.Cover,
 )
 
 /** 打开中的下载对话框：预览 + （可选）格式选择 + 保存/取消 */
@@ -52,13 +55,26 @@ data class DownloadDialogState(
 
 object CardDownloads {
 
-    /** 卡面选项：普通（common_img）在前、动态（gold_img）在后；空串视同缺失 */
-    fun coverOptions(info: CardBasicInfo): List<DownloadOption> = buildList {
+    /** 卡面选项：普通（common_img）在前、动态（gold_img）居中、头像（icon_small）在最后；空串视同缺失 */
+    fun coverOptions(info: CardBasicInfo, avatarUrl: String? = null): List<DownloadOption> = buildList {
         info.commonImg?.takeIf { it.isNotBlank() }?.let { url ->
             add(DownloadOption(DownloadLabelKeys.OPTION_COMMON, url, "png", "image/png"))
         }
         info.goldImg?.takeIf { it.isNotBlank() }?.let { url ->
             add(DownloadOption(DownloadLabelKeys.OPTION_DYNAMIC, url, "gif", "image/gif"))
+        }
+        avatarUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            val extension = imageExtensionFromUrl(url)
+            add(
+                DownloadOption(
+                    labelKey = DownloadLabelKeys.OPTION_AVATAR,
+                    url = url,
+                    extension = extension,
+                    mimeType = imageMimeType(extension),
+                    dir = DownloadDir.Avatar,
+                    preview = DownloadPreview.Avatar,
+                ),
+            )
         }
     }
 
@@ -72,18 +88,19 @@ object CardDownloads {
             extension = extension,
             mimeType = imageMimeType(extension),
             dir = DownloadDir.SkillIcon,
+            preview = DownloadPreview.Icon,
         )
     }
 
-    /** 卡面对话框；两种格式都没有 ⇒ null（下载按钮禁用，不打开对话框） */
-    fun coverDialog(info: CardBasicInfo): DownloadDialogState? {
-        val options = coverOptions(info)
+    /** 卡面对话框；卡面与头像都没有 ⇒ null（下载按钮禁用，不打开对话框）；行动牌无头像不传 avatarUrl */
+    fun coverDialog(info: CardBasicInfo, avatarUrl: String? = null): DownloadDialogState? {
+        val options = coverOptions(info, avatarUrl)
         if (options.isEmpty()) return null
         return DownloadDialogState(
             titleKey = DownloadLabelKeys.TITLE_COVER,
             previewUrl = options.first().url,
             options = options,
-            preview = DownloadPreview.Cover,
+            preview = options.first().preview,
         )
     }
 

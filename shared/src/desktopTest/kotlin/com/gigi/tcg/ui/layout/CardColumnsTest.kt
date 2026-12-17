@@ -6,6 +6,9 @@
 //     而不是把同样多的大卡挤小（反例：按 minItem 求列 + 抬高上限会得到 1463 下 13 列 × 105dp，比 8 列 × 160dp 更小）。
 package com.gigi.tcg.ui.layout
 
+import com.gigi.tcg.ui.screens.deckbuilder.ACTION_POOL_MAX_ITEM_WIDTH_DP
+import com.gigi.tcg.ui.screens.deckbuilder.POOL_MAX_COLUMNS
+import com.gigi.tcg.ui.screens.deckbuilder.ROLE_POOL_MAX_ITEM_WIDTH_DP
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,11 +18,15 @@ class CardColumnsTest {
     /** 图鉴口径：min=100、gap=8、maxCols=16，卡宽上限 [DESKTOP_CARD_MAX_WIDTH_DP] */
     private fun wiki(W: Float) = cardColumns(W, 100f, DESKTOP_CARD_MAX_WIDTH_DP, 8f, 16)
 
-    /** 角色池口径：min=62、gap=6、maxCols=12 */
-    private fun rolePool(W: Float) = cardColumns(W, 62f, DESKTOP_CARD_MAX_WIDTH_DP, 6f, 12)
+    /** 角色池口径：min=62、gap=6、卡宽上限与列数上限取生产常量（DeckPool，卡池专属 68dp/16 列） */
+    private fun rolePool(W: Float) = cardColumns(
+        W, 62f, ROLE_POOL_MAX_ITEM_WIDTH_DP, 6f, POOL_MAX_COLUMNS,
+    )
 
-    /** 行动池口径：min=50、gap=6、maxCols=12 */
-    private fun actionPool(W: Float) = cardColumns(W, 50f, DESKTOP_CARD_MAX_WIDTH_DP, 6f, 12)
+    /** 行动池口径：min=50、gap=6、上限取生产常量（54dp/16 列） */
+    private fun actionPool(W: Float) = cardColumns(
+        W, 50f, ACTION_POOL_MAX_ITEM_WIDTH_DP, 6f, POOL_MAX_COLUMNS,
+    )
 
     /** 抽屉行动格口径：min=44、gap=6、maxCols=6 */
     private fun drawer(W: Float) = cardColumns(W, 44f, DESKTOP_CARD_MAX_WIDTH_DP, 6f, 6)
@@ -74,9 +81,33 @@ class CardColumnsTest {
     @Test
     fun `列数受 maxColumns 封顶`() {
         assertEquals(16, wiki(2560f))
-        assertEquals(12, rolePool(2560f))
+        assertEquals(16, rolePool(2560f))
         assertEquals(6, drawer(2560f))
         assertEquals(12, deck(2560f))
+    }
+
+    @Test
+    fun `卡池全屏与正常窗口卡面尺寸一致（只增列不放大）`() {
+        // 2026-12-16 用户图1：全屏 1463dp 窗口、抽屉 420dp ⇒ 卡池内宽约 1035dp；
+        // 正常窗口约 1086dp 窗口、抽屉约 347dp ⇒ 卡池内宽约 740dp。两档卡宽必须基本齐平。
+        fun roleCell(W: Float) = cardItemWidthDp(W, rolePool(W), 62f, ROLE_POOL_MAX_ITEM_WIDTH_DP, 6f)
+        val fullscreen = roleCell(1035f)
+        val windowed = roleCell(740f)
+        assertEquals(15, rolePool(1035f))
+        assertTrue("全屏卡宽 $fullscreen 必须 ≤ 68dp 上限", fullscreen <= ROLE_POOL_MAX_ITEM_WIDTH_DP)
+        assertTrue(
+            "全屏 $fullscreen 与窗口 $windowed 卡宽差不得超过 6dp（旧口径是 150dp vs 68dp）",
+            kotlin.math.abs(fullscreen - windowed) <= 6f,
+        )
+        // 旧口径对照：160dp 上限下 1035dp 只排 7 列、单格 ~143dp ⇒ 卡面放大 2 倍以上（发糊的根因）
+        assertEquals(7, cardColumns(1035f, 62f, DESKTOP_CARD_MAX_WIDTH_DP, 6f, 12))
+        val legacyCell = cardItemWidthDp(1035f, 7, 62f, DESKTOP_CARD_MAX_WIDTH_DP, 6f)
+        assertTrue("旧口径确实会放大到 $legacyCell", legacyCell > fullscreen * 2f)
+        // 行动池同口径：全屏 16 列封顶、单格不得超 54dp 太多
+        val actionFull = cardItemWidthDp(
+            1035f, actionPool(1035f), 50f, ACTION_POOL_MAX_ITEM_WIDTH_DP, 6f,
+        )
+        assertTrue("行动池全屏卡宽 $actionFull 应接近 54dp", actionFull in 50f..60f)
     }
 
     @Test

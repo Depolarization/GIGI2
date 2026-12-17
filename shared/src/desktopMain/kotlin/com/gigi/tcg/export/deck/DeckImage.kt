@@ -3,13 +3,15 @@
 // 版式全部来自 :shared 的纯模型 DeckImageModel.kt（同一份常量、同一个 computeDeckImageLayout），
 // 本文件只负责「把矩形画出来」——纸面背景、四角云纹、分区标题、卡框牌阵、页脚。
 //
-// 🔴 与 Android 的差异（均为桌面 1080 定宽 + 用户 P2-2 要求）：
-//   1. 画布宽 750 → 1080（等比 1.44，网格 138×6 + 20×5 = 928，居中 76..1004）；
-//   2. 页脚在 UID/昵称 + 卡组名 两列之下**再加一行品牌**：`GIGI 1.0.5（6） · 七圣召唤 · 2026-12-12`，
-//      上方一条分隔线（复用统计图那条 export_divider）——页脚因此比 Android 高约 40px；
-//   3. 页脚两列的**墨迹**仍贴网格左右缘（参考图 750 档实测 52 / 697，缩放后 75 / 1004，误差 ≤1px）：
-//      Skia 用 `Font.measureText(text)` 取墨迹包围盒，反推 origin，与 Android 的
-//      `footerTextOriginX/Right` 同一套算术（同一纯函数，见 DeckImageModel.kt）。
+// 🔴 与 Android 的关系（2026-12-15 起严格对齐）：
+//   1. 画布宽与 Android 同为 750（[DECK_DESKTOP_CANVAS_WIDTH_PX] 已改指设计基准档），
+//      字号、描边、间距因此逐像素同源 —— 此前桌面是 1080，两端并排看比例对不上；
+//   2. 卡面贴图改为**整图铺满槽位**（与 app/DeckImageRenderer.drawCards 同一写法），
+//      不再是 center-crop；
+//   3. 页脚默认不画品牌行（footerBrandLine 默认空串），两列墨迹贴网格左右缘；
+//   4. 不满 3 角色 / 30 行动时，缺的格子画虚线空位（[DeckImageLayout.emptySlots]），
+//      与 Android 同一份版式模型。
+//   唯一保留的差异是编码格式：桌面写 PNG（无损），Android 写 JPEG q95 —— 像素内容一致。
 // 🔴 单张卡图取不到（404 / 解码失败 / URL 为空）⇒ 画暖色占位块 + 居中牌名，绝不空白、绝不掀翻整次导出。
 
 package com.gigi.tcg.export.deck
@@ -21,11 +23,11 @@ import com.gigi.tcg.ui.export.DECK_COLOR_PANEL_BORDER_INNER
 import com.gigi.tcg.ui.export.DECK_COLOR_PAPER_BG
 import com.gigi.tcg.ui.export.DECK_COLOR_PLACEHOLDER_BG
 import com.gigi.tcg.ui.export.DECK_COLOR_PLACEHOLDER_BORDER
+import com.gigi.tcg.ui.export.DECK_COLOR_PILL_TEXT
 import com.gigi.tcg.ui.export.DECK_COLOR_SECTION_TITLE
 import com.gigi.tcg.ui.export.DeckCardSlot
 import com.gigi.tcg.ui.export.DeckImageLayout
 import com.gigi.tcg.ui.export.DeckImageSpec
-import com.gigi.tcg.ui.export.centerCropSrcRect
 import com.gigi.tcg.ui.export.deckFooterLines
 import com.gigi.tcg.ui.export.deckFooterTextOriginX
 import com.gigi.tcg.ui.export.deckFooterTextOriginXRight
@@ -40,6 +42,7 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.Path
+import org.jetbrains.skia.PathEffect
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 
@@ -51,6 +54,9 @@ private const val CARD_FRAME_BORDER_BASE_PX = 7f
 private const val CARD_FRAME_REFERENCE_WIDTH_PX = 120f
 
 private const val PLACEHOLDER_BORDER_PX = 2f
+
+/** 空位虚线描边宽度（与 Android 同值；750 档下 1.5px 够细，放大也不会变成实线） */
+private const val EMPTY_SLOT_BORDER_PX = 1.5f
 private const val FOOTER_LINE_GAP_PX = 16f
 
 /** 参考图资源：卡框 + 官方纸面（任一解不出来就退化成占位色块 / 程序化纸面） */
@@ -160,16 +166,17 @@ fun renderDeckImage(
         val border = (CARD_FRAME_BORDER_BASE_PX * slot.widthPx / CARD_FRAME_REFERENCE_WIDTH_PX)
             .roundToInt().coerceAtLeast(2)
         if (image != null && image.width > 0 && image.height > 0) {
-            // S4：贴图等比 center-crop——先按槽位比例裁源图（中心对称，不整图硬拉），
-            // 再画进边框内缩后的槽位；源/槽比例差异在裁切矩形内吸收，不出现横向压扁。
+            // 2026-12-15 对齐 Android：**整图铺满槽位**（不裁切、不保比例）。
+            // 此前这里是 center-crop，安卓是整图拉伸 ⇒ 同一副牌两端出图卡面构图不同；
+            // 用户要求严格对齐安卓，故与 app/DeckImageRenderer.drawCards 同一条写法：
+            // srcRect = (0,0,srcW,srcH) → dstRect = 边框内缩后的槽位。
             val dst = Rect.makeLTRB(
                 (slot.xPx + border).toFloat(), (slot.yPx + border).toFloat(),
                 (slot.xPx + slot.widthPx - border).toFloat(), (slot.yPx + slot.heightPx - border).toFloat(),
             )
-            val src = centerCropSrcRect(image.width, image.height, dst.width.toInt(), dst.height.toInt())
             canvas.drawImageRect(
                 image,
-                Rect.makeLTRB(src.srcLeft.toFloat(), src.srcTop.toFloat(), src.srcRight.toFloat(), src.srcBottom.toFloat()),
+                Rect.makeWH(image.width.toFloat(), image.height.toFloat()),
                 dst,
             )
             drawn++
@@ -190,6 +197,13 @@ fun renderDeckImage(
     }
     layout.actionSlots.forEachIndexed { index, slot ->
         drawSlot(slot, actionImages.getOrNull(index), spec.actionCards.getOrNull(index)?.name)
+    }
+    // 3b) 补满模板的空位：不满 3 角色 / 30 行动时画虚线框，把「这套牌还缺几张」摆明白。
+    //     不画牌名（没有牌）、不下底色（保持纸面），只留一个 1.5px 的虚线圈。
+    layout.emptySlots.forEach { slot ->
+        val border = (CARD_FRAME_BORDER_BASE_PX * slot.widthPx / CARD_FRAME_REFERENCE_WIDTH_PX)
+            .roundToInt().coerceAtLeast(2)
+        drawEmptySlot(canvas, slot, border, stroke)
     }
 
     // 4) 页脚：左列 UID / 昵称（墨迹贴网格左缘），右列卡组名（墨迹贴网格右缘，同一基线）
@@ -285,6 +299,20 @@ private fun drawSectionTitle(
     canvas.drawString(label, (width - textWidth) / 2f, baseline, font, paint)
 }
 
+/** 补满模板的空位：只画一圈虚线（纸面不留底色，视觉上就是「这里还能放一张」） */
+private fun drawEmptySlot(canvas: Canvas, slot: DeckCardSlot, insetPx: Int, stroke: Paint) {
+    val left = (slot.xPx + insetPx).toFloat()
+    val top = (slot.yPx + insetPx).toFloat()
+    val right = (slot.xPx + slot.widthPx - insetPx).toFloat()
+    val bottom = (slot.yPx + slot.heightPx - insetPx).toFloat()
+    stroke.color = DECK_COLOR_PLACEHOLDER_BORDER
+    stroke.strokeWidth = EMPTY_SLOT_BORDER_PX
+    // 短划线 8px / 间隙 6px：小槽位（96×160@750）也能数清段数，不糊成实线
+    stroke.pathEffect = PathEffect.makeDash(floatArrayOf(8f, 6f), 0f)
+    canvas.drawRect(Rect.makeLTRB(left, top, right, bottom), stroke)
+    stroke.pathEffect = null
+}
+
 /** 卡图取不到时的兜底：暖色块 + 描边 + 居中牌名（信息不丢，版式不塌） */
 private fun drawCardPlaceholder(
     canvas: Canvas,
@@ -306,7 +334,8 @@ private fun drawCardPlaceholder(
     canvas.drawRect(Rect.makeLTRB(left, top, right, bottom), stroke)
     if (name.isBlank()) return
     val text = ellipsize(name, (right - left - 8f).coerceAtLeast(0f)) { font.measureTextWidth(it) }
-    paint.color = DECK_COLOR_FOOTER_TEXT
+    // 牌名颜色与 Android 占位块一致（DECK_COLOR_PILL_TEXT），此前用页脚色，两端深浅不同
+    paint.color = DECK_COLOR_PILL_TEXT
     val textWidth = font.measureTextWidth(text)
     val baseline = (top + bottom) / 2f - (font.metrics.ascent + font.metrics.descent) / 2f
     canvas.drawString(text, (left + right) / 2f - textWidth / 2f, baseline, font, paint)

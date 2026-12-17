@@ -94,7 +94,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -146,8 +145,28 @@ import com.gigi.tcg.shared.generated.deck_context_view_detail
 private const val ROLE_POOL_MIN_ITEM_WIDTH_DP = 62f
 private const val ACTION_POOL_MIN_ITEM_WIDTH_DP = 50f
 
-/** 桌面宽窗上限：卡池最多 12 列，卡面宽度仍夹在 [DESKTOP_CARD_MAX_WIDTH_DP] 内 */
-private const val POOL_MAX_COLUMNS = 12
+/**
+ * 卡池专属卡宽上限（dp）：**不能用 [DESKTOP_CARD_MAX_WIDTH_DP]=160**。
+ *
+ * 2026-12-16 用户图1：全屏（1463dp 宽，卡池可用约 1035dp）以前落进桌面档，按 160dp 上限只排 7 列、
+ * 单格 ~150dp，卡面被放大到原生位图的 ~2.2 倍，肉眼就是「糊掉」；而正常窗口（约 1086dp 宽，
+ * 卡池约 740dp）落在手机档，12 列 × ~66dp 反而清晰。同机同 DPI 下两种档位差 2.2 倍 = 拉伸。
+ *
+ * 所以卡池按**卡面原生位图 1:1 附近**定上限（正常窗口实测 66dp / 行动牌 55dp 左右），
+ * 到上限后**只增列**（[POOL_MAX_COLUMNS]=16），全屏与窗口的卡面尺寸因此一致，不再靠放大填充空宽。
+ */
+internal const val ROLE_POOL_MAX_ITEM_WIDTH_DP = 68f
+internal const val ACTION_POOL_MAX_ITEM_WIDTH_DP = 54f
+
+/**
+ * 卡池列数上限：16。全屏卡池 1035dp 时角色 15 列（单格 ~63dp）、行动 16 列（单格 ~59dp），
+ * 与正常窗口的 66dp / 50dp 基本齐平；再宽（>1463dp）也只会被卡宽上限夹住、由
+ * `widthIn(max = gridMaxDp)` 居中留白，不会重新放大。
+ *
+ * 两个上限的取值还顺手抹平了 840dp 断点：840dp 前是手机档（角色 12 列 × 65.5dp、行动 15 列 × 50dp），
+ * 刚过断点是 12 列 × 66.5dp / 15 列 × 50.4dp —— 卡面尺寸连续，不会在断点处突然变大变小。
+ */
+internal const val POOL_MAX_COLUMNS = 16
 private val POOL_CONTENT_PADDING = 12.dp
 private val POOL_ITEM_SPACING = 6.dp
 
@@ -541,7 +560,7 @@ internal fun DeckPool(
             when {
                 state.poolFailed && unfilteredEmpty ->
                     PoolErrorState(onRetry = onRetry, modifier = Modifier.fillMaxSize())
-                currentCount == 0 && !state.poolLoading -> {
+                currentCount == 0 && !state.poolLoading && !state.imageImporting -> {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -658,14 +677,7 @@ internal fun DeckPool(
                                     .clearAndSetSemantics {},
                             )
                         }
-                        if (state.poolLoading) {
-                            LinearProgressIndicator(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.TopCenter),
-                            )
                         }
-                    }
                 }
             }
         }
@@ -763,12 +775,12 @@ private fun RolePoolGrid(
     val detailLabel = stringResource(Res.string.deck_context_view_detail)
     BoxWithConstraints(modifier = modifier) {
         // 🔴 LazyVerticalGrid(Fixed(n)) 把 item 约束成 minWidth=maxWidth=格子宽，item 上的 width/widthIn
-        // 会被夹回格子宽 ⇒ 上限靠缩容器落地：网格夹到 n·cell+(n-1)·gap+2·padding，格子天然 ≤160dp。
+        // 会被夹回格子宽 ⇒ 上限靠缩容器落地：网格夹到 n·cell+(n-1)·gap+2·padding，格子天然 ≤ 卡池上限。
         val innerWidthDp = maxWidth.value - POOL_CONTENT_PADDING.value * 2
         val columns = cardColumns(
             availableWidthDp = innerWidthDp,
             minItemWidthDp = ROLE_POOL_MIN_ITEM_WIDTH_DP,
-            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            maxItemWidthDp = ROLE_POOL_MAX_ITEM_WIDTH_DP,
             gapDp = POOL_ITEM_SPACING.value,
             maxColumns = POOL_MAX_COLUMNS,
         )
@@ -776,7 +788,7 @@ private fun RolePoolGrid(
             availableWidthDp = innerWidthDp,
             columns = columns,
             minItemWidthDp = ROLE_POOL_MIN_ITEM_WIDTH_DP,
-            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            maxItemWidthDp = ROLE_POOL_MAX_ITEM_WIDTH_DP,
             gapDp = POOL_ITEM_SPACING.value,
         )
         val gridMaxDp = columns * cellDp + (columns - 1) * POOL_ITEM_SPACING.value + POOL_CONTENT_PADDING.value * 2
@@ -859,12 +871,12 @@ private fun ActionPoolGrid(
     val removeOneLabel = stringResource(Res.string.deck_context_remove_one)
     val detailLabel = stringResource(Res.string.deck_context_view_detail)
     BoxWithConstraints(modifier = modifier) {
-        // 🔴 同角色池：缩容器落地 160dp 上限（LazyVerticalGrid 会把 item 约束成格子宽）。
+        // 🔴 同角色池：缩容器落地卡池上限（LazyVerticalGrid 会把 item 约束成格子宽）。
         val innerWidthDp = maxWidth.value - POOL_CONTENT_PADDING.value * 2
         val columns = cardColumns(
             availableWidthDp = innerWidthDp,
             minItemWidthDp = ACTION_POOL_MIN_ITEM_WIDTH_DP,
-            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            maxItemWidthDp = ACTION_POOL_MAX_ITEM_WIDTH_DP,
             gapDp = POOL_ITEM_SPACING.value,
             maxColumns = POOL_MAX_COLUMNS,
         )
@@ -872,7 +884,7 @@ private fun ActionPoolGrid(
             availableWidthDp = innerWidthDp,
             columns = columns,
             minItemWidthDp = ACTION_POOL_MIN_ITEM_WIDTH_DP,
-            maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
+            maxItemWidthDp = ACTION_POOL_MAX_ITEM_WIDTH_DP,
             gapDp = POOL_ITEM_SPACING.value,
         )
         val gridMaxDp = columns * cellDp + (columns - 1) * POOL_ITEM_SPACING.value + POOL_CONTENT_PADDING.value * 2

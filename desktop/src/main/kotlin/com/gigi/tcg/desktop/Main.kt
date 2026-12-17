@@ -1,6 +1,8 @@
 package com.gigi.tcg.desktop
 
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -16,6 +18,7 @@ import java.nio.file.Files
 import java.nio.file.Paths
 import javax.swing.JOptionPane
 import kotlin.system.exitProcess
+import org.jetbrains.skia.Image as SkiaImage
 
 // P1-4c：桌面入口只负责窗口装配；壳根（AppGate + GigiNavHost + DesktopGigiContainer）
 // 在 :shared 的 desktopMain（com.gigi.tcg.desktop.DesktopAppRoot）——与 Android 同一份页面。
@@ -94,6 +97,10 @@ fun main(args: Array<String>) {
             },
             state = rememberWindowState(size = defaultWindowSize()),
             title = GIGI_WINDOW_TITLE,
+            // 窗口 + 任务栏图标：绿色包此前只有 exe 图标（jpackage 写进 PE 资源），
+            // 运行时窗口是 Compose 建的 ⇒ 不给 icon 就只有 Java 默认咖啡杯。
+            // 图与 exe 图标同源（scripts/make_icon.py 一并产出），读不到就退回默认，不拦启动。
+            icon = remember { loadWindowIcon() },
         ) {
             // 桌面 WindowState 无 min/max ⇒ 最小尺寸落到 AWT 窗口（CMP 1.8.2 语义：裸 dp 整数值直接当 AWT 单位）。
             window.minimumSize = Dimension(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
@@ -102,6 +109,18 @@ fun main(args: Array<String>) {
         }
     }
 }
+
+/**
+ * 读 classpath 里的窗口图标（`desktop/src/main/resources/icon/gigi-window.png`，由
+ * scripts/make_icon.py 与 exe 的 gigi.ico 同源产出）。读不到返回 null = 用 Java 默认图标，
+ * 不允许因为一张图把启动拦下来。
+ */
+private fun loadWindowIcon(): BitmapPainter? = runCatching {
+    val stream = object {}.javaClass.getResourceAsStream("/icon/gigi-window.png")
+        ?: return@runCatching null
+    val bytes = stream.use { it.readBytes() }
+    BitmapPainter(SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap())
+}.getOrNull()
 
 /** 有导出/下载在跑时问一句；Yes 才关窗。必须在 EDT 调用。 */
 private fun askExitOnEdt(labels: List<String>): Boolean {

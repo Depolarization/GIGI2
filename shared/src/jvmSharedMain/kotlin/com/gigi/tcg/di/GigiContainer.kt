@@ -60,6 +60,9 @@ interface GigiContainer {
     /** 卡牌广场公开目录 + 分享码编解码 */
     val cardsquare: CardsquarePort
 
+    /** 组牌器图片导入：本地卡组图识别（官方目录特征索引按需同步） */
+    val deckImageImport: DeckImageImportPort
+
     /** 组牌草稿持久化 */
     val deckDraftStore: DeckDraftPort
 

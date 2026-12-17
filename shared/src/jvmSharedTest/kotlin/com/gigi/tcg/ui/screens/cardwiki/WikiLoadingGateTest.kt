@@ -7,6 +7,7 @@ package com.gigi.tcg.ui.screens.cardwiki
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.card_type_character
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,6 +62,37 @@ class WikiLoadingGateTest {
         assertTrue("分类存在即有内容（与筛出多少张无关）", filteredOut.hasContent)
         assertFalse(shouldShowBlockingLoading(filteredOut.hasContent))
         assertTrue("当前分类经筛选后确实没牌（走 EmptyState，不是 Loading）", filteredOut.filteredCards.isEmpty())
+    }
+
+    @Test
+    fun `图鉴列表关键词复用拼音与首字母匹配`() {
+        val roleCat = CategoryVm(
+            id = CATEGORY_HERO_ID,
+            titleRes = Res.string.card_type_character,
+            filterDefs = emptyList(),
+            cards = listOf(
+                CardVm(contentId = 1L, title = "凯亚", icon = "", filterArray = emptyList()),
+                CardVm(contentId = 2L, title = "安柏", icon = "", filterArray = emptyList()),
+            ),
+        )
+        val actionCat = CategoryVm(
+            id = 234,
+            titleRes = Res.string.card_type_character,
+            filterDefs = emptyList(),
+            cards = listOf(
+                CardVm(contentId = 3L, title = "交给我吧！", icon = "", filterArray = emptyList()),
+                CardVm(contentId = 4L, title = "重光临晨", icon = "", filterArray = emptyList()),
+            ),
+        )
+        val state = WikiUiState(loading = false, categories = listOf(roleCat, actionCat))
+
+        assertEquals(listOf("凯亚"), state.copy(keyword = "kaiya").filteredCards.map { it.title })
+        assertEquals(listOf("凯亚"), state.copy(keyword = "ky").filteredCards.map { it.title })
+        assertEquals(listOf("凯亚"), state.copy(keyword = "KY").filteredCards.map { it.title })
+        assertEquals(
+            listOf("交给我吧！"),
+            state.copy(activeCatId = 234, keyword = "jgw").filteredCards.map { it.title },
+        )
     }
 
     // ---- 源文件级不变量（旧写法不得复活） ----

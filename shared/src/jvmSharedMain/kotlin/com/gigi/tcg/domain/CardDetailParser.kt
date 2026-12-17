@@ -59,6 +59,12 @@ data class CardDetail(
     val effect: CardEffect?,
     /** 自行巧局第二套；null = 该卡没有自巧数据（隐藏页签） */
     val autoChess: CardModeDetail? = null,
+    /**
+     * 基础角色牌名（用于匹配组牌目录的角色头像）：
+     * 优先取「天赋牌」模块官方规则句「牌组中包含 X，才能加入牌组/卡组」里的 X，
+     * 这样焚尽的炽炎魔女 → 女士、芙宁娜·荒/芒 → 芙宁娜；无天赋牌时回落卡牌标题。
+     */
+    val baseName: String? = null,
 ) {
     /** 无技能、只有效果 ⇒ 行动牌；Tab 文案换成「效果」 */
     val isAction: Boolean get() = skills.isEmpty() && effect != null
@@ -69,9 +75,14 @@ object CardDetailParser {
     const val BASIC_INFO_MODULE = "基础信息"
     const val SKILL_MODULE = "卡牌技能"
     const val EFFECT_MODULE = "效果描述"
+    const val TALENT_MODULE = "天赋牌"
 
     /** 官方占位技能名：63 张仅作展示的「第二套」会用它，不能当成真技能 */
     private const val PLACEHOLDER_SKILL_NAME = "默认标题"
+
+    private val HTML_TAG = Regex("<[^>]*>", RegexOption.DOT_MATCHES_ALL)
+    private val WHITESPACE = Regex("[\\s\\u00A0]+")
+    private val TALENT_BASE_NAME = Regex("牌组中包含[「『]?(.{1,60}?)[」』]?，才能加入(?:牌组|卡组)")
 
     /**
      * 解析 entry_page：基础信息失败返回 null（现有 Error 态）；
@@ -96,8 +107,53 @@ object CardDetailParser {
             skills = skills,
             effect = effect,
             autoChess = autoChess,
+            baseName = baseNameOf(data.page?.name, info, modules),
         )
     }
+
+    /** 基础角色牌名：天赋牌规则句优先，无该模块时回落图鉴标题（去【角色牌】后缀） */
+    fun baseNameOf(
+        pageName: String?,
+        info: CardBasicInfo,
+        modules: List<EntryPageModule>,
+    ): String? {
+        parseTalentBaseName(modules)?.let { return it }
+        val title = pageName?.let { stripTitleSuffix(it) }?.trim()
+        if (!title.isNullOrEmpty()) return title
+        return info.name?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * 从「天赋牌」模块的 desc HTML 里提取「牌组中包含 X，才能加入牌组/卡组」的 X。
+     * 文本可能夹 HTML 标签/换行，且措辞有「牌组 / 卡组」两种，先剥标签去空白再匹配。
+     */
+    internal fun parseTalentBaseName(modules: List<EntryPageModule>): String? {
+        val raw = modules
+            .firstOrNull { it.name == TALENT_MODULE }
+            ?.components
+            ?.firstOrNull()
+            ?.data
+            ?: return null
+        val plain = raw
+            .replace("\\\"", "\"")
+            .replace("\\n", "")
+            .replace("\\u003c", "<")
+            .replace("\\u003e", ">")
+            .replace(HTML_TAG, "")
+            .replace(WHITESPACE, "")
+        val name = TALENT_BASE_NAME.find(plain)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.trim()
+            ?.trim('「', '」')
+            ?: return null
+        return name.takeIf { it.isNotBlank() }
+    }
+
+    /** 角色名比对键：去引号/间隔号/空白，保证「女士」与「「女士」」、异体分隔符都能命中 */
+    fun roleNameKey(name: String?): String? = name
+        ?.replace(Regex("[「」『』·・\\s\\u00A0]+"), "")
+        ?.takeIf { it.isNotEmpty() }
 
     private fun parseBasicInfoAt(
         json: Json,

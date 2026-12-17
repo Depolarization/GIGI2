@@ -21,6 +21,7 @@ tools/.agent_monitor/
 .task/
 .task-shots/
 __pycache__/
+.py-deps/
 
 # AI 协作元数据（工作日志 / 记忆 / 派单记录），不属于产品源码，不入开源仓库
 .workbuddy-ai/

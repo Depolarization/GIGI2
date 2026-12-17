@@ -17,7 +17,8 @@ import com.gigi.tcg.shared.generated.deckbuilder_cards_unavailable
 import com.gigi.tcg.shared.generated.deckbuilder_clear
 import com.gigi.tcg.shared.generated.deckbuilder_export_image
 import com.gigi.tcg.shared.generated.deckbuilder_generate_code
-import com.gigi.tcg.shared.generated.deckbuilder_import
+import com.gigi.tcg.shared.generated.deckbuilder_import_image
+import com.gigi.tcg.shared.generated.deckbuilder_import_title
 import com.gigi.tcg.shared.generated.deckbuilder_more_actions
 import com.gigi.tcg.shared.generated.deckbuilder_redo
 import com.gigi.tcg.shared.generated.deckbuilder_removed_after_role
@@ -141,6 +142,8 @@ internal data class DeckDrawerUiState(
     val busy: Boolean,
     val isBlank: Boolean,
     val canProduce: Boolean,
+    /** 导出图片门槛（有牌即可，不必满编）；缺省跟 [canProduce] 同值，只读卡组这类满编场景不受影响 */
+    val canExportImage: Boolean = canProduce,
     val readOnly: Boolean = false,
 )
 
@@ -156,6 +159,7 @@ internal fun DeckDrawer(
     scrollResetToken: Int = 0,
     onExpand: (() -> Unit)? = null,
     onImport: () -> Unit,
+    onPickImage: () -> Unit,
     onClear: () -> Unit,
     onGenerateCode: () -> Unit,
     onExportImage: () -> Unit,
@@ -186,6 +190,7 @@ internal fun DeckDrawer(
             exporting = exporting,
             onExpand = onExpand,
             onImport = onImport,
+            onPickImage = onPickImage,
             onClear = onClear,
             onGenerateCode = onGenerateCode,
             onExportImage = onExportImage,
@@ -264,6 +269,7 @@ private fun DrawerTitleRow(
     exporting: Boolean,
     onExpand: (() -> Unit)?,
     onImport: () -> Unit,
+    onPickImage: () -> Unit,
     onClear: () -> Unit,
     onGenerateCode: () -> Unit,
     onExportImage: () -> Unit,
@@ -275,6 +281,9 @@ private fun DrawerTitleRow(
     val roleCount = draft.roleIds.size
     val actionCount = draft.actionIds.size
     val canProduce = state.canProduce
+    // 导出图片与生成分享码门槛不同：图只要草稿里有一张牌就能导（缺的格子画虚线），
+    // 分享码必须满编（服务端校验）。两个开关分别喂给下方两个菜单项。
+    val canExportImage = state.canExportImage
     val busy = state.busy
     val canClear = !state.isBlank
     val canUndo = state.canUndo && !busy && !state.resolving
@@ -358,12 +367,20 @@ private fun DrawerTitleRow(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.deckbuilder_import)) },
+                        text = { Text(stringResource(Res.string.deckbuilder_import_title)) },
                         onClick = {
                             menuOpen = false
                             onImport()
                         },
                         // 只读态保留入口，但导入会覆盖战绩卡组：可见不可用
+                        enabled = !state.readOnly && !busy,
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.deckbuilder_import_image)) },
+                        onClick = {
+                            menuOpen = false
+                            onPickImage()
+                        },
                         enabled = !state.readOnly && !busy,
                     )
                     DropdownMenuItem(
@@ -380,7 +397,7 @@ private fun DrawerTitleRow(
                             menuOpen = false
                             onExportImage()
                         },
-                        enabled = canProduce && !busy && !exporting,
+                        enabled = canExportImage && !busy && !exporting,
                     )
                     DropdownMenuItem(
                         // 勾选态与排序菜单统一：只留底色，不加勾选图标
@@ -553,7 +570,8 @@ private fun RoleSlot(
                     .fillMaxWidth()
                     .padding(top = 1.dp),
             )
-        }    }
+        }
+    }
 }
 
 /** 行动牌聚合：按 id 升序（与分享码内顺序一致），每格一张卡 + 张数角标 */
@@ -586,27 +604,30 @@ private fun ActionStackGrid(
                 maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
                 gapDp = DRAWER_ACTION_GAP.value,
             )
-            stacks.chunked(columns).forEach { rowStacks ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(DRAWER_ACTION_GAP, Alignment.CenterHorizontally),
-                ) {
-                    rowStacks.forEach { stack ->
-                        SlotCell(
-                            id = stack.id,
-                            count = stack.count,
-                            cards = cards,
-                            readOnly = readOnly,
-                            onOpenCard = onOpenCard,
-                            onRemoveOne = onRemoveOne,
-                            onRemoveAll = onRemoveAll,
-                            modifier = Modifier
-                                .width(perItemDp.dp)
-                                .cardFaceAspectRatio(),
-                        )
+            // 🔴 必须是 Column：BoxWithConstraints 的 scope 是 BoxScope，直接塞多个 Row 会全部
+            // 叠在同一个原点上（只有 1 行时看不出来，行动牌 3 列 8~10 行时就是一片糊）。
+            Column(verticalArrangement = Arrangement.spacedBy(DRAWER_ACTION_GAP)) {
+                stacks.chunked(columns).forEach { rowStacks ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(DRAWER_ACTION_GAP, Alignment.CenterHorizontally),
+                    ) {
+                        rowStacks.forEach { stack ->
+                            SlotCell(
+                                id = stack.id,
+                                count = stack.count,
+                                cards = cards,
+                                readOnly = readOnly,
+                                onOpenCard = onOpenCard,
+                                onRemoveOne = onRemoveOne,
+                                onRemoveAll = onRemoveAll,
+                                modifier = Modifier
+                                    .width(perItemDp.dp)
+                                    .cardFaceAspectRatio(),
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(DRAWER_ACTION_GAP))
             }
         }
     }
@@ -644,25 +665,27 @@ private fun ActionTileGrid(
                 maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
                 gapDp = DRAWER_ACTION_GAP.value,
             )
-            tiles.chunked(columns).forEach { rowTiles ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(DRAWER_ACTION_GAP, Alignment.CenterHorizontally),
-                ) {
-                    rowTiles.forEach { id ->
-                        SlotCell(
-                            id = id,
-                            cards = cards,
-                            readOnly = readOnly,
-                            onOpenCard = onOpenCard,
-                            onRemoveOne = onRemoveOne,
-                            modifier = Modifier
-                                .width(perItemDp.dp)
-                                .cardFaceAspectRatio(),
-                        )
+            // 同 ActionStackGrid：BoxScope 里多行会叠在原点，必须包 Column。
+            Column(verticalArrangement = Arrangement.spacedBy(DRAWER_ACTION_GAP)) {
+                tiles.chunked(columns).forEach { rowTiles ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(DRAWER_ACTION_GAP, Alignment.CenterHorizontally),
+                    ) {
+                        rowTiles.forEach { id ->
+                            SlotCell(
+                                id = id,
+                                cards = cards,
+                                readOnly = readOnly,
+                                onOpenCard = onOpenCard,
+                                onRemoveOne = onRemoveOne,
+                                modifier = Modifier
+                                    .width(perItemDp.dp)
+                                    .cardFaceAspectRatio(),
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(DRAWER_ACTION_GAP))
             }
         }
     }

@@ -10,12 +10,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.domain.deck.DECK_ACTION_LIMIT
+import com.gigi.tcg.domain.deck.DECK_ROLE_LIMIT
 import com.gigi.tcg.domain.deck.DeckDraft
 import com.gigi.tcg.domain.deck.DeckHistory
 import com.gigi.tcg.domain.deck.DeckImportInvalid
 import com.gigi.tcg.domain.deck.DeckImportResult
+import com.gigi.tcg.domain.deck.ImportCard
 import com.gigi.tcg.domain.deck.actionCount
 import com.gigi.tcg.domain.deck.cycleAction
+import com.gigi.tcg.domain.deck.importDeck
+import com.gigi.tcg.domain.deck.image.DeckImageRecognitionResult
 import com.gigi.tcg.domain.deck.reconcileActions
 import com.gigi.tcg.domain.deck.removeAllOfAction
 import com.gigi.tcg.domain.deck.removeOneAction
@@ -45,8 +49,10 @@ data class DeckBuilderUiState(
     val cards: Map<Int, DeckCard> = emptyMap(),
     /** V72：胜冠战绩注入的只读态；所有编辑入口在 VM 层直接拒绝 */
     val readOnly: Boolean = false,
-    /** 分享码解码在途 */
+    /** 分享码解码 / 图片识别在途 */
     val busy: Boolean = false,
+    /** 图片导入在途（组牌器顶部横向加载条据此显示） */
+    val imageImporting: Boolean = false,
     /** 草稿恢复后补卡面资料在途 */
     val resolving: Boolean = false,
     /** 卡面资料没拿全（目录请求失败）：抽屉里给重试 */
@@ -94,6 +100,16 @@ data class DeckBuilderUiState(
     /** V59：能否产出（生成分享码 / 导出卡组图）——3 角色 + 30 张 + 每种不超上限 */
     val canProduce: Boolean get() = canProduceDeck(draft, cards)
 
+    /**
+     * 导出**图片**的门槛（2026-12-15 用户口径）：只要草稿里至少有 1 张牌就行，
+     * 不满 3 角色 / 30 行动也允许导出（缺的格子画虚线占位，见 `DeckImageLayout.emptySlots`）。
+     * 与 [canProduce] 分开：分享码仍要求满编合法卡组（服务端不认半成品）。
+     */
+    val canExportImage: Boolean get() = hasCards(draft)
+
+    /** 生成分享码的门槛：与 [canProduce] 同义，语义化别名让调用点读得懂「为什么禁用」 */
+    val canProduceCode: Boolean get() = canProduce
+
     val hasRoleFilter: Boolean
         get() = elementFilters.isNotEmpty() || weaponFilters.isNotEmpty() || campFilters.isNotEmpty() || roleOnlySelected
 
@@ -112,6 +128,12 @@ sealed interface DeckNotice {
 
     /** 导入被拒：[reason] = null 表示无法识别；否则是本地牌组校验的具体原因 */
     data class ImportRejected(val reason: DeckImportInvalid? = null) : DeckNotice
+
+    /** 图片导入成功（已写入组牌器草稿）；UI 只给简洁成功提示 */
+    data object ImageImported : DeckNotice
+
+    /** 图片导入失败（无法读取 / 未检出卡组 / 官方目录同步失败 / 牌组合法性校验不通过） */
+    data object ImageImportFailed : DeckNotice
 
     data class Failed(val throwable: Throwable) : DeckNotice
 
@@ -237,6 +259,56 @@ class DeckBuilderViewModel(
                 )
             } finally {
                 _uiState.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    /**
+     * 通过图片导入牌组：本地解码识别（官方目录特征索引按需同步并缓存）→ 复用 [importDeck] 校验 →
+     * 与 [importCode] 相同的落盘与后处理（mergeCards / setDraft / reloadActionsForRoles）。
+     * 允许不满编草稿；结果只通过 [DeckNotice.ImageImported] / [DeckNotice.ImageImportFailed] 回报。
+     */
+    fun importImage(bytes: ByteArray) {
+        if (readOnly) return
+        if (_uiState.value.busy) return
+        _uiState.update { it.copy(busy = true, imageImporting = true) }
+        viewModelScope.launch {
+            try {
+                if (bytes.isEmpty()) {
+                    _notices.tryEmit(DeckNotice.ImageImportFailed)
+                    return@launch
+                }
+                val outcome = container.deckImageImport.recognize(bytes) {}
+                when (outcome) {
+                    is DeckImageRecognitionResult.Failure -> {
+                        _notices.tryEmit(DeckNotice.ImageImportFailed)
+                    }
+                    is DeckImageRecognitionResult.Success -> {
+                        val cards = outcome.roles.mapNotNull { it.role?.toDeckCard() } +
+                            outcome.actions.mapNotNull { it.action?.toDeckCard() }
+                        val result = importDeck(
+                            roleIds = outcome.roles.map { it.id },
+                            actionCards = outcome.actions.map { ImportCard(id = it.id, maxCount = it.maxCount) },
+                        )
+                        when (result) {
+                            is DeckImportResult.Ok -> {
+                                mergeCards(cards)
+                                setDraft(result.draft)
+                                _uiState.update { it.copy(resolveFailed = false) }
+                                reloadActionsForRoles(result.draft.roleIds, showAutoRemoved = false)
+                                _notices.tryEmit(DeckNotice.ImageImported)
+                            }
+                            is DeckImportResult.Invalid, DeckImportResult.NotRecognized ->
+                                _notices.tryEmit(DeckNotice.ImageImportFailed)
+                        }
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                _notices.tryEmit(DeckNotice.ImageImportFailed)
+            } finally {
+                _uiState.update { it.copy(busy = false, imageImporting = false) }
             }
         }
     }

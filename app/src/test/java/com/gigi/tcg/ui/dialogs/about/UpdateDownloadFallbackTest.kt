@@ -18,7 +18,10 @@ import org.junit.Test
 class UpdateDownloadFallbackTest {
 
     private val resRoot = "src/main/res/"
-    private val dialogSrc: String = sourceText("src/main/java/com/gigi/tcg/ui/dialogs/about/AboutDialog.kt")
+    // 2026-12-15：更新检查逻辑从 AboutDialog 拆到 UpdateCheckHost（说明对话框只剩说明），
+    // 下载通道的纪律不变，锁定对象跟着搬家 —— 用 app 口径的路径，sourceFile 会自动探到 :shared。
+    private val dialogSrc: String =
+        sourceText("src/main/java/com/gigi/tcg/ui/dialogs/about/UpdateCheckHost.kt")
 
     @Test
     fun downloadUsesSystemDownloaderFirst() {

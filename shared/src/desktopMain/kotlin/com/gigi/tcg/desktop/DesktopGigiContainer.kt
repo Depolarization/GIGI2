@@ -117,6 +117,14 @@ class DesktopGigiContainer(private val desktop: DesktopAppContainer) : GigiConta
 
     override val cardsquare: CardsquarePort = CardsquarePortAdapter(cardsquareRepository)
 
+    override val deckImageImport: com.gigi.tcg.di.DeckImageImportPort by lazy {
+        com.gigi.tcg.domain.deck.image.DeckImageImporter(
+            cardsquare = cardsquare,
+            http = desktop.http,
+            cacheDir = dataDir.resolve("cache/deck-image"),
+        )
+    }
+
     override val deckDraftStore: DeckDraftPort = DesktopDeckDraftStore(dataDir)
 
     // ===== 会话/账户内存态：与 AppContainer 同一套语义（planAccountRefresh 兜底脏 activeUid） =====

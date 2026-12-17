@@ -7,7 +7,7 @@
 // verticalScroll Column，HorizontalPager 在无限高约束下算不出自身高度，滑动时新页首帧高度
 // 塌成 0 ⇒ 白屏（实测只有行动牌页会白，因为它的页更高、塌陷更明显）。现回退成 RankRoute
 // （ui/screens/rank/RankRoute.kt:128-182）的成熟结构：
-//   Column(fillMaxSize) { 固定头部（信息卡 + TabRow）; PullToRefreshBox(fillMaxSize) { HorizontalPager(fillMaxSize) { 页内 LazyColumn } } }
+//   Column(fillMaxSize) { 固定头部（信息卡 + TabRow）; 刷新容器（桌面端为普通 Box / 安卓端为下拉刷新框）(fillMaxSize) { HorizontalPager(fillMaxSize) { 页内 LazyColumn } } }
 // 取舍：**顶部固定、列表区自己滚**，放弃 V28-C 的"一体共同滚动"。理由是那种做法本身不成立
 // （pager 与无限高约束冲突，是白屏根因），回退后与排行榜/图鉴页同一套结构，下拉刷新也仍在
 // pager 外层（RankRoute 同层级），手势链由页内 LazyColumn 的 nestedScroll 正常上抛。
@@ -31,9 +31,9 @@
 // 空间），头部改**折叠式**：容器层挂 nestedScroll 连接 —— 列表上滑先折信息卡、折满才滚
 // 列表；到顶下拉反向展开；tab 行常驻、不折叠、不随翻页横移。两个页内 LazyColumn 顺带
 // 删掉头部 item，只剩 排序/筛选行 → 列名(sticky, 用户点名保留) → 数据行。
-// 🔴 白屏病根防线一个没动：PullToRefreshBox 仍包着 pager、weight(1f) 拿到的仍是**有界**高
+// 🔴 白屏病根防线一个没动：PullToRefreshHost（安卓端即下拉刷新容器）仍包着 pager、weight(1f) 拿到的仍是**有界**高
 // （V29 病根＝pager 在无限高约束下翻页首帧塌成 0），全页仍不得出现 verticalScroll。
-// 🔴 折叠连接挂在 PullToRefreshBox 内、pager 外，而不是最外层 Column：nestedScroll 的
+// 🔴 折叠连接挂在刷新容器内、pager 外，而不是最外层 Column：nestedScroll 的
 // onPostScroll 按「由内向外」派发，刷新盒在更内层且空闲会把到顶下拉的正余量全额吃掉
 // （已按 material3 1.3.2 字节码核实：consumeAvailableOffset 无阈值即刻消费）⇒ 挂外层时
 // 「到顶下拉回展」永远拿不到余量、成死代码；挂内层后先回展、展开完才轮到下拉圈。
@@ -90,7 +90,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
@@ -177,6 +177,7 @@ import com.gigi.tcg.ui.components.EmptyState
 import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
 import com.gigi.tcg.ui.components.PagerArrows
+import com.gigi.tcg.ui.components.PullToRefreshHost
 import com.gigi.tcg.ui.theme.Motion
 import com.gigi.tcg.ui.theme.tierColor
 import kotlinx.coroutines.launch
@@ -423,7 +424,9 @@ private fun CardStatsContent(
         }
         // tab 行常驻：不折叠、不进 pager ⇒ 翻页时纹丝不动（用户报的病根就是它跟着横滑）
         StatsTabRowItem(pagerState, refreshing = refreshing, onRefresh = viewModel::refresh)
-        PullToRefreshBox(
+        // 2026-12-16 第五轮：桌面端不挂下拉刷新手势（鼠标滚轮到顶会凭空吐圈），刷新走 Tab 行右端的按钮；
+        // 安卓仍可下拉。分流统一在 PullToRefreshHost，weight(1f) 照传。
+        PullToRefreshHost(
             isRefreshing = refreshing,
             onRefresh = viewModel::refresh,
             // V37-1 任务 E-1：列表区吃满剩余高度用 weight(1f)。🔴 本棒折叠头占的是同一
@@ -532,7 +535,7 @@ private fun CollapsibleHeaderContainer(
 
 /**
  * 折叠手势链（V40-A 提出；**V45 重写上界来源**）：上滑先折信息卡，折尽后余量才轮到列表滚；
- * 列表到顶后下拉反向展开，展平后才把正余量继续外抛给 PullToRefreshBox 去拉刷新圈。
+ * 列表到顶后下拉反向展开，展平后才把正余量继续外抛给刷新容器去拉刷新圈（仅安卓）。
  *
  * 🔴 **V45 修掉的两个用户实测 bug（K30 截图取证）**：
  * ① 「**下方列表滑动时 tab 顶部不会接顶**」—— V44 把折叠停在 84~88px 残留，
@@ -795,7 +798,7 @@ private fun CharStatsPage(
     viewModel: CardStatsViewModel,
 ) {
     // 页内自己滚（LazyColumn + fillMaxSize，照 RankRoute:214 的榜一列表写法）：
-    // pager 在有界高里给出确定页高，LazyColumn 的 nestedScroll 把下拉手势上抛给 PullToRefreshBox。
+    // pager 在有界高里给出确定页高，LazyColumn 的 nestedScroll 把下拉手势上抛给刷新容器（仅安卓）。
     // key 带下标 ⇒ 天然唯一（牌名可能重复，不能只按名做 key）。
     // V40-A：信息卡 + tab 行已上移出 pager（本页不再有头部 item），只剩
     // 排序行 → 列名(sticky) → 数据行；头部的折叠/展开由外层容器统一负责。
@@ -1255,3 +1258,4 @@ private fun DetailGroup(titleRes: StringResource, rows: List<DetailRow>) {
         }
     }
 }
+

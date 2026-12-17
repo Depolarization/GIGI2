@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +43,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,6 +98,15 @@ private const val DECK_MIN_ITEM_WIDTH_DP = 100f
 private val DECK_GRID_GAP = 8.dp
 
 /**
+ * 「我的卡组」列表双列的起始内容宽。
+ *
+ * 外层 [MySubpageScaffold] 在桌面已把内容夹到 1200dp ⇒ 门槛放在 1000dp：
+ * 窗口宽到这个份上，单列每行会被拉成一长条、右侧空掉半屏，两列（约 490dp 一列）刚好能放下
+ * 封面 + 名字 + 摘要 + 箭头而不折行。窄窗/手机保持单列，观感与原先一致。
+ */
+private val DECK_LIST_TWO_COLUMN_MIN_WIDTH = 1000.dp
+
+/**
  * 牌组列表页。点击某副牌 ⇒ 交宿主导航到详情路由（带上标号与该副牌的名字，
  * 名字进导航参数只为让主壳顶栏立刻出动态标题，不参与数据查找）。
  */
@@ -125,15 +136,38 @@ fun MyDecksPage(
                 EmptyState(title = stringResource(Res.string.my_empty_decks))
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // 牌组 id 实测 1..11 不连续、可缺失也可重复 ⇒ 复合下标（见 stableItemKey）
-                itemsIndexed(decks, key = { index, item -> stableItemKey(item.id, index) }) { index, item ->
-                    val title = deckDisplayName(item)
-                    DeckRow(deck = item, title = title, onClick = { onOpenDeckDetail(index, title) })
+            // 宽屏双列（2026-12-15）：牌组行是横版（封面 + 名字 + 摘要 + 箭头），单列在 1200dp
+            // 内容宽下会被拉成一条很长的线、右侧大片留白。≥1200dp 起两列，窄窗回落单列。
+            // 两列不做「左列表右详情」的双窗格：详情已经是路由（返回栈要保留滚动位置），
+            // 强行塞进右栏就要另造一套导航，收益不抵成本。
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val twoColumn = maxWidth >= DECK_LIST_TWO_COLUMN_MIN_WIDTH
+                val padding = PaddingValues(16.dp)
+                if (twoColumn) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = padding,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // 牌组 id 实测 1..11 不连续、可缺失也可重复 ⇒ 复合下标（见 stableItemKey）
+                        gridItemsIndexed(decks, key = { index, item -> stableItemKey(item.id, index) }) { index, item ->
+                            val title = deckDisplayName(item)
+                            DeckRow(deck = item, title = title, onClick = { onOpenDeckDetail(index, title) })
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = padding,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(decks, key = { index, item -> stableItemKey(item.id, index) }) { index, item ->
+                            val title = deckDisplayName(item)
+                            DeckRow(deck = item, title = title, onClick = { onOpenDeckDetail(index, title) })
+                        }
+                    }
                 }
             }
         }
@@ -408,22 +442,24 @@ private fun CardGroup(
             maxItemWidthDp = DESKTOP_CARD_MAX_WIDTH_DP,
             gapDp = DECK_GRID_GAP.value,
         )
-        cards.chunked(columns).forEach { rowCards ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DECK_GRID_GAP, Alignment.CenterHorizontally),
-            ) {
-                rowCards.forEach { card ->
-                    Box(Modifier.width(perItemDp.dp)) {
-                        DeckCardTile(
-                            card = card,
-                            showCount = showCount,
-                            onClick = { onCardClick(card) },
-                        )
+        // 同组牌抽屉：BoxScope 里直接塞多行会全部叠在原点，行动牌 4~5 行时整块糊成一张。
+        Column(verticalArrangement = Arrangement.spacedBy(DECK_GRID_GAP)) {
+            cards.chunked(columns).forEach { rowCards ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(DECK_GRID_GAP, Alignment.CenterHorizontally),
+                ) {
+                    rowCards.forEach { card ->
+                        Box(Modifier.width(perItemDp.dp)) {
+                            DeckCardTile(
+                                card = card,
+                                showCount = showCount,
+                                onClick = { onCardClick(card) },
+                            )
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(DECK_GRID_GAP))
         }
     }
 }

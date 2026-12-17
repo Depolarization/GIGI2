@@ -40,7 +40,11 @@ import com.gigi.tcg.shared.generated.about_feedback_tail
 import com.gigi.tcg.shared.generated.about_label_separator
 import com.gigi.tcg.shared.generated.about_link_bilibili_home
 import com.gigi.tcg.shared.generated.about_no_browser
+import com.gigi.tcg.shared.generated.about_deckbuilder_import
+import com.gigi.tcg.shared.generated.about_deckbuilder_output
+import com.gigi.tcg.shared.generated.about_deckbuilder_select
 import com.gigi.tcg.shared.generated.about_section_data
+import com.gigi.tcg.shared.generated.about_section_deckbuilder
 import com.gigi.tcg.shared.generated.about_section_feedback
 import com.gigi.tcg.shared.generated.about_section_software
 import com.gigi.tcg.shared.generated.about_section_thanks
@@ -59,7 +63,7 @@ import com.gigi.tcg.shared.generated.about_tip_recent
 import com.gigi.tcg.shared.generated.about_tip_restart
 import com.gigi.tcg.shared.generated.about_tip_stats
 import com.gigi.tcg.shared.generated.about_value_project
-import com.gigi.tcg.shared.generated.about_version_line
+import com.gigi.tcg.shared.generated.about_version
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -114,6 +118,12 @@ private val USAGE_TIP_IDS = listOf(
     Res.string.about_tip_challenge,
     // V28-D：多账户共存说明从登录页撤到这里——它是「怎么用」的行为说明，不是权限声明
     Res.string.about_tip_multi_account,
+)
+
+private val DECKBUILDER_TIP_IDS = listOf(
+    Res.string.about_deckbuilder_select,
+    Res.string.about_deckbuilder_import,
+    Res.string.about_deckbuilder_output,
 )
 
 private val DATA_SOURCE_BULLET_IDS = listOf(
@@ -176,10 +186,10 @@ fun AboutScreen(
         }
 
         SectionTitle(stringResource(Res.string.about_section_version))
+        // 2026-12-15：正文不再展示版本码（用户要求「无需版本码」），只留版本名。
         val versionLine = stringResource(
-            Res.string.about_version_line,
+            Res.string.about_version,
             LocalContainer.current.appVersionName,
-            LocalContainer.current.appVersionCode,
         )
         val repoLabel = stringResource(Res.string.about_bullet_repo)
         val licenseLabel = stringResource(Res.string.about_bullet_license)
@@ -201,6 +211,12 @@ fun AboutScreen(
         SectionTitle(stringResource(Res.string.about_section_tips))
         // AboutParagraph 的 lambda 不是 Composable scope，stringResource 一律先在组合内解析
         USAGE_TIP_IDS.forEach { tipId ->
+            val tip = stringResource(tipId)
+            AboutParagraph { append("$bullet$tip") }
+        }
+
+        SectionTitle(stringResource(Res.string.about_section_deckbuilder))
+        DECKBUILDER_TIP_IDS.forEach { tipId ->
             val tip = stringResource(tipId)
             AboutParagraph { append("$bullet$tip") }
         }

@@ -31,7 +31,11 @@ import kotlinx.coroutines.launch
 sealed interface CardDetailUiState {
     data object Loading : CardDetailUiState
 
-    data class Content(val detail: CardDetail) : CardDetailUiState
+    data class Content(
+        val detail: CardDetail,
+        /** 角色头像 URL（组牌目录 roles.basic.icon_small）；行动牌/未匹配到角色时为 null */
+        val avatarUrl: String? = null,
+    ) : CardDetailUiState
 
     data class Error(val message: String) : CardDetailUiState
 }
@@ -53,6 +57,7 @@ class CardDetailViewModel(
     private var generation = 0
     private var loadJob: Job? = null
     private var downloadJob: Job? = null
+    private var avatarJob: Job? = null
 
     init {
         load()
@@ -77,6 +82,7 @@ class CardDetailViewModel(
             try {
                 val name = when (option.dir) {
                     DownloadDir.AlbumRoot -> detail.info.name
+                    DownloadDir.Avatar -> detail.baseName ?: detail.info.name
                     DownloadDir.SkillIcon -> (
                         detail.skills + detail.autoChess?.skills.orEmpty()
                     ).firstOrNull { it.iconUrl == option.url }?.name
@@ -87,11 +93,11 @@ class CardDetailViewModel(
                     extension = option.extension,
                     mimeType = option.mimeType,
                     subDir = when (option.dir) {
-                        DownloadDir.AlbumRoot -> null
+                        DownloadDir.AlbumRoot, DownloadDir.Avatar -> null
                         DownloadDir.SkillIcon -> TextKeys.text(TextKeys.EXPORT_DIR_SKILL_ICON)
                     },
                     accountUid = when (option.dir) {
-                        DownloadDir.AlbumRoot -> null
+                        DownloadDir.AlbumRoot, DownloadDir.Avatar -> null
                         DownloadDir.SkillIcon -> container.activeAccountUid.value
                     },
                 )
@@ -117,9 +123,11 @@ class CardDetailViewModel(
      */
     private fun load() {
         val gen = ++generation
+        avatarJob?.cancel()
         val cacheKey = "${LocaleStrings.currentLanguage().apiLangParam()}:$contentId"
         container.cardDetailCache.get(cacheKey)?.let { cached ->
             _uiState.value = CardDetailUiState.Content(cached)
+            loadAvatar(gen, cached)
             return
         }
         _uiState.value = CardDetailUiState.Loading
@@ -138,6 +146,7 @@ class CardDetailViewModel(
                 } else {
                     container.cardDetailCache.put(cacheKey, detail)
                     _uiState.value = CardDetailUiState.Content(detail)
+                    loadAvatar(gen, detail)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -146,6 +155,33 @@ class CardDetailViewModel(
                     // retcode/网络归因集中在数据层，本层经 apiErrorTextLocalized 转文案（设计红线 2）
                     _uiState.value = CardDetailUiState.Error(apiErrorTextLocalized(e))
                 }
+            }
+        }
+    }
+
+    /**
+     * 角色头像：行动牌不解析头像；按基础角色名匹配组牌公开目录 roles 的 basic.icon_small。
+     * 失败一律静默（详情页与卡面下载不受影响，只是对话框不出现「头像」选项）。
+     */
+    private fun loadAvatar(gen: Int, detail: CardDetail) {
+        if (detail.isAction) return
+        val key = CardDetailParser.roleNameKey(detail.baseName) ?: return
+        avatarJob = viewModelScope.launch {
+            val url = try {
+                container.cardsquare.roles().data.roles.orEmpty()
+                    .firstOrNull { CardDetailParser.roleNameKey(it.basic?.name) == key }
+                    ?.basic
+                    ?.iconSmall
+                    ?.takeIf { it.isNotBlank() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (gen != generation) return@launch
+            val content = _uiState.value as? CardDetailUiState.Content ?: return@launch
+            if (content.detail === detail) {
+                _uiState.value = content.copy(avatarUrl = url)
             }
         }
     }

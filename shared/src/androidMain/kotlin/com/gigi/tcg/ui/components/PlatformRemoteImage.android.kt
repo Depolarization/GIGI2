@@ -12,7 +12,7 @@ package com.gigi.tcg.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -58,5 +58,7 @@ actual fun PlatformRemoteImage(
         is AsyncImagePainter.State.Error -> RemoteImagePhase.Error
         else -> RemoteImagePhase.Loading
     }
-    LaunchedEffect(phase) { onPhase(phase) }
+    // 每次重组都同步一次当前相位（SideEffect 在提交后执行，安全写入调用方状态）。
+    // 不用只监听相位变化的一次性 effect：同相位不重发时调用方被重置的 Loading 会永远收不到 Success。
+    SideEffect { onPhase(phase) }
 }

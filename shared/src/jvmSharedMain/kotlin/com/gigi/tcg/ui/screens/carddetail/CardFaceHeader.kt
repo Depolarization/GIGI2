@@ -1,7 +1,8 @@
 // 详情页每页顶部的卡面头部（v69）：标准 / 自行巧局两页共用同一张标准卡面。
 // 视觉与技能图标下载角标同语言：28dp 圆 + surface 底 + 1dp outline + 16dp Download；
 // 外层 48dp 触控区。下载事件由 CardDetailContent 注入，和旧卡面页共用同一个 coverDialog。
-// 🔴 卡面主体与右下角标都要触发同一个下载事件；主体点击的 ripple 必须被卡面圆角裁切。
+// 🔴 与技能图标一致：右下角下载角标只是装饰（自身不挂点击事件），点击事件只挂在卡面主体 Box 上；
+// 主体点击的 ripple 必须被卡面圆角裁切。
 
 package com.gigi.tcg.ui.screens.carddetail
 
@@ -68,10 +69,12 @@ internal fun CardFaceHeader(
                 .clip(MaterialTheme.shapes.medium)
                 .then(
                     if (canDownload) {
-                        Modifier.clickable(
-                            onClickLabel = downloadLabel,
-                            onClick = { onDownload?.invoke() },
-                        )
+                        Modifier
+                            .clickable(
+                                onClickLabel = downloadLabel,
+                                onClick = { onDownload?.invoke() },
+                            )
+                            .semantics { contentDescription = downloadLabel }
                     } else {
                         Modifier
                     },
@@ -93,12 +96,11 @@ internal fun CardFaceHeader(
             }
 
             if (canDownload) {
+                // 参考技能图标：角标仅作下载指示，自身不挂 clickable/semantics
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .size(DOWNLOAD_TOUCH_SIZE)
-                        .clickable(onClick = { onDownload?.invoke() })
-                        .semantics { contentDescription = downloadLabel },
+                        .size(DOWNLOAD_TOUCH_SIZE),
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(

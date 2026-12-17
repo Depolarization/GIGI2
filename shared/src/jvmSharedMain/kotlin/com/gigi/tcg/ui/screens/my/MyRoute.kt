@@ -16,24 +16,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.about_update_check
 import com.gigi.tcg.shared.generated.account_add
 import com.gigi.tcg.shared.generated.account_logout_confirm_title
 import com.gigi.tcg.shared.generated.account_logout_item
@@ -56,6 +61,7 @@ import com.gigi.tcg.shared.generated.account_logout_message
 import com.gigi.tcg.shared.generated.action_cancel
 import com.gigi.tcg.shared.generated.action_logout
 import com.gigi.tcg.shared.generated.cd_avatar
+import com.gigi.tcg.shared.generated.deckbuilder_entry
 import com.gigi.tcg.shared.generated.my_account_current
 import com.gigi.tcg.shared.generated.my_account_subtitle
 import com.gigi.tcg.shared.generated.my_cardback_count
@@ -64,14 +70,19 @@ import com.gigi.tcg.shared.generated.my_deck_entry
 import com.gigi.tcg.shared.generated.my_profile_level
 import com.gigi.tcg.shared.generated.my_section_accounts
 import com.gigi.tcg.shared.generated.my_section_assets
+import com.gigi.tcg.shared.generated.my_section_more
+import com.gigi.tcg.shared.generated.query_title
 import com.gigi.tcg.shared.generated.my_summary_decks
 import com.gigi.tcg.shared.generated.profile_about_entry
 import com.gigi.tcg.shared.generated.profile_section_settings
 import org.jetbrains.compose.resources.stringResource
 import com.gigi.tcg.data.auth.StoredAccount
 import com.gigi.tcg.i18n.displayShortName
+import com.gigi.tcg.ui.about.UpdateState
+import com.gigi.tcg.ui.about.rememberAboutViewModel
 import com.gigi.tcg.ui.components.Avatar
 import com.gigi.tcg.ui.components.DesktopContentFrame
+import com.gigi.tcg.ui.dialogs.about.UpdateCheckHost
 import com.gigi.tcg.ui.login.LocalAccountActions
 
 // 设计稿 .profile-page 的桌面宽：账户/资产/设置是设置型列表，1200dp 会把行尾摘要甩到屏幕边缘。
@@ -83,10 +94,16 @@ fun MyRoute(
     container: GigiContainer,
     onOpenDeck: () -> Unit,
     onOpenCardBack: () -> Unit,
+    onOpenDeckWorkspace: () -> Unit,
+    onOpenPlayerQuery: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: MyViewModel = viewModel(key = "my", factory = MyViewModel.factory(container))
+    // 更新检查：与「说明」对话框共用同一个 VM（Activity 作用域），结果弹窗由 UpdateCheckHost 托管。
+    val aboutViewModel = rememberAboutViewModel(container)
+    val updateState by aboutViewModel.updateState.collectAsStateWithLifecycle()
+    val checkingUpdate = updateState is UpdateState.Checking
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val activeUid by viewModel.activeUid.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
@@ -101,9 +118,9 @@ fun MyRoute(
     // 页面重入（离开 Composition 后 LaunchedEffect 重启）静默替换缓存值，数字不再闪（用户第 12 项）。
     LaunchedEffect(activeUid) { viewModel.loadAllStaggered() }
 
-    // 下拉刷新指示器：只由用户主动下拉（VM.refreshing）驱动，不从「是否在装载」派生 ——
-    // 首屏/切页装载走 loadAllStaggered(force=false)，不置位 ⇒ 顶部圈不与内容同转（口径同 HomeRoute）。
-    val isRefreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    // 🔴 本页没有任何刷新入口（2026-12-16 用户图4）：桌面滚轮会把页面轻微下拉，旧的下拉刷新手势区
+    // 就会吐一个转圈；而我的页本来也不需要刷新语义（账户/资产/更多功能/关于都是进出即拉、
+    // 切换账户自动重载）。所以这里只留一个普通滚动列表，刷新相关的 VM 字段本页一律不碰。
 
     // 摘要口径：数据没到 / 列表为空 ⇒ 整段不显示（显示 0 会把「还没拉到」误报成「真的没有」）
     val deckSummary = deckList?.deckList?.size?.takeIf { it > 0 }
@@ -119,14 +136,8 @@ fun MyRoute(
         modifier = modifier,
         maxWidth = PROFILE_CONTENT_MAX_WIDTH,
     ) {
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = viewModel::refreshAll,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        // LazyColumn 自己就是嵌套滚动的发起方（与 HomeRoute 里的 verticalScroll Column 同一角色），
-        // 外层没有第二个滚动容器 ⇒ 下拉手势收得到，嵌套滚动不失效。路由 modifier 只给外层，
-        // 内层改填 PullToRefreshBox 的内容区（StateViews 那类把 fillMaxWidth 写在后面的坑不在这条路径上）。
+        // 单个 LazyColumn 就是唯一滚动容器：路由 modifier 只给外层（StateViews 那类把 fillMaxWidth
+        // 写在后面的坑不在这条路径上），页面不再包裹任何下拉刷新手势区。
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -164,8 +175,43 @@ fun MyRoute(
                     )
                 }
             }
+            // 更多功能（2026-12-15 二轮）：组牌器 + 玩家查询。两者都不是「当前屏幕的创建动作」，
+            // 不做跨页常驻 FAB / Rail 按钮，统一从这里进独立全屏页。
+            item(key = "more") {
+                SectionCard(title = stringResource(Res.string.my_section_more)) {
+                    EntryRow(
+                        label = stringResource(Res.string.deckbuilder_entry),
+                        onClick = onOpenDeckWorkspace,
+                        leadingIcon = Icons.Outlined.Edit,
+                    )
+                    EntryRow(
+                        label = stringResource(Res.string.query_title),
+                        onClick = onOpenPlayerQuery,
+                        leadingIcon = Icons.Outlined.PersonSearch,
+                    )
+                }
+            }
             item(key = "settings") {
                 SectionCard(title = stringResource(Res.string.profile_section_settings)) {
+                    // 检查更新（2026-12-15 从「说明」对话框拆出）：动作条目，不出 chevron；
+                    // 不挂版本号副标题（版本名/版本码对检查动作没有信息量，二轮按用户要求去掉）。
+                    EntryRow(
+                        label = stringResource(Res.string.about_update_check),
+                        onClick = aboutViewModel::checkUpdate,
+                        leadingIcon = Icons.Outlined.SystemUpdate,
+                        showChevron = false,
+                        enabled = !checkingUpdate,
+                        trailingContent = if (checkingUpdate) {
+                            {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
                     EntryRow(
                         label = stringResource(Res.string.profile_about_entry),
                         onClick = onOpenAbout,
@@ -174,7 +220,7 @@ fun MyRoute(
                 }
             }
         }
-    }
+        UpdateCheckHost(container = container, viewModel = aboutViewModel)
     }
 
     // 登出确认（与既有顶栏菜单同款对话框，触发点随账号管理迁入本页）
@@ -336,9 +382,15 @@ private fun LogoutRow(onClick: () -> Unit) {
 }
 
 /**
- * 二级页入口行：文案 + 弱化摘要（可空）+ 尾部 chevron。
+ * 二级页入口行：文案（可带副标题）+ 弱化摘要（可空）+ 尾部 chevron。
  * 摘要为 null（数据未就绪 / 列表为空）时整段不渲染，行退化成纯文案 —— 一级页不因缺数据出现「0 组」。
  * internal：四个二级页的行组件同源，放开给它们复用（此前 private 导致各页手搓一份）。
+ *
+ * 2026-12-15 扩展（「检查更新」条目需要）：
+ * - [subtitle]：标题下一行的弱化说明（版本名这类「行内属性」，不是行尾摘要）。
+ * - [showChevron]：动作用条目不出箭头（「进入某页」才出）。
+ * - [trailingContent]：行尾自定义内容槽（检查中转圈），与 [trailing] 互斥使用。
+ * - [enabled]：动作进行中禁点（视觉走 disabled 色，不隐藏）。
  */
 @Composable
 internal fun EntryRow(
@@ -346,11 +398,20 @@ internal fun EntryRow(
     onClick: () -> Unit,
     trailing: String? = null,
     leadingIcon: ImageVector? = null,
+    subtitle: String? = null,
+    showChevron: Boolean = true,
+    enabled: Boolean = true,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
+    val contentColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = MyRowHorizontalPadding, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -361,13 +422,24 @@ internal fun EntryRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
+        Column(
             modifier = Modifier
                 .weight(1f)
                 .padding(start = if (leadingIcon != null) 12.dp else 0.dp),
-        )
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = contentColor,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (trailing != null) {
             Text(
                 trailing,
@@ -378,10 +450,13 @@ internal fun EntryRow(
                 modifier = Modifier.padding(end = 8.dp),
             )
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        trailingContent?.invoke()
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

@@ -136,9 +136,16 @@ class DeckBuilderSourceGateTest {
         val drawer = code("DeckDrawer.kt")
         assertTrue("抽屉必须有生成分享码按钮", drawer.contains("Res.string.deckbuilder_generate_code"))
         assertTrue("抽屉必须有导出卡组图按钮", drawer.contains("Res.string.deckbuilder_export_image"))
-        // 两个按钮各一处 ⇒ 计数必须 ≥ 2（只删一个按钮的把关时，闸门要红）
-        val gatedCount = Regex("enabled = canProduce && !busy && !exporting").findAll(drawer).count()
-        assertTrue("两个产出按钮都必须由 canProduce 把关（实际 $gatedCount 处）", gatedCount >= 2)
+        // 2026-12-15 门槛拆分：生成分享码仍要求满编（canProduce），导出图片只要有牌（canExportImage）。
+        // 两个按钮各一处 ⇒ 两种把关各查一次；只删其中一个按钮的把关时，闸门要红。
+        assertTrue(
+            "生成分享码必须由 canProduce 把关",
+            drawer.contains("enabled = canProduce && !busy && !exporting"),
+        )
+        assertTrue(
+            "导出图片必须由 canExportImage 把关（不满编也允许导出）",
+            drawer.contains("enabled = canExportImage && !busy && !exporting"),
+        )
         val route = code("DeckBuilderRoute.kt")
         // V61/P2-6：导出结果回到主壳底部 Snackbar +「查看」，不再由 Route 自己维护顶部 banner
         assertTrue("导出插槽必须把主壳出口当回调传下去", route.contains("LocalDeckExporter.current(") && route.contains("onShowExportResult,"))
@@ -189,23 +196,31 @@ class DeckBuilderSourceGateTest {
     }
 
     @Test
-    fun `deck workspace entry lives in the shell as a tool, not under the profile page`() {
+    fun `deck workspace entry lives in the profile more-features card, not as a global fab`() {
         val nav = sourceText("src/main/java/com/gigi/tcg/ui/navigation/GigiNavHost.kt")
-        // 手机：底栏上方 Extended FAB；桌面：Rail 顶部 RailComposeButton。两处都只在 Tab 根页出现。
-        assertTrue("手机必须有 FAB 入口", nav.contains("ExtendedFloatingActionButton("))
-        assertTrue("FAB 与 Raid 顶部按钮都要 navigate 到工作区", nav.contains("navController.navigate(ROUTE_DECK_WORKSPACE)"))
-        assertTrue("桌面必须有 Rail 顶部入口", nav.contains("RailComposeButton("))
+        // 2026-12-15 二轮：组牌器与 UID 查询都不能是「顶栏一个、FAB 一个」的常驻按钮。
+        // 现状 = 两个入口都进「我的 → 更多功能」，壳层不再有任何组牌 FAB / Rail / 顶栏查询按钮。
+        assertFalse("壳层不得保留组牌 FAB", nav.contains("ExtendedFloatingActionButton("))
+        assertFalse("壳层不得保留 Rail 顶部组牌按钮", nav.contains("RailComposeButton("))
+        assertTrue(
+            "「我的」页通过回调打开组牌器",
+            nav.contains("onOpenDeckWorkspace ="),
+        )
 
         val my = listOf(
             File("src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt"),
             File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyRoute.kt"),
         ).first { it.exists() }.readText()
-        // 账户页收窄成账户 + 资产 + 设置：组牌器入口与胜冠/收藏分区都不许回流。
-        assertFalse("组牌入口不许回流账户页", my.contains("deckbuilder_entry"))
+        // 账户页 = 账户 + 我的资产 + 更多功能 + 关于；组牌器与玩家查询同属「更多功能」，胜冠/收藏仍不许回流。
+        assertTrue("组牌入口必须在更多功能卡里", my.contains("deckbuilder_entry"))
+        assertTrue("玩家查询入口必须在同一更多功能卡", my.contains("Res.string.query_title"))
+        assertTrue("更多功能分区必须存在", my.contains("my_section_more"))
         assertFalse("胜冠/收藏不许回流账户页", my.contains("my_section_records"))
         assertTrue("账户页保留卡组入口", my.contains("label = stringResource(Res.string.my_deck_entry)"))
         assertTrue("账户页保留卡背入口", my.contains("label = stringResource(Res.string.my_cardback_entry)"))
-        assertTrue("设置分区承载关于", my.contains("Res.string.profile_section_settings"))
+        assertTrue("关于分区承载说明", my.contains("Res.string.profile_section_settings"))
+        // 二轮：检查更新条目不再挂版本名副标题（版本码本就不展示）。
+        assertFalse("检查更新行不得再带版本号副标题", my.contains("subtitle = container.appVersionName"))
     }
 
     // ---- V64 视觉收口闸门（用户第二轮截图反馈 + 子代理复审缺口） ----
@@ -352,12 +367,48 @@ class DeckBuilderSourceGateTest {
     }
 
     @Test
-    fun `import dialog has no paste affordance and no floating label`() {
+    fun `share code dialog stays minimal with no warning error or help text`() {
         val dialog = code("DeckImportDialog.kt")
         assertFalse("导入框不得再读剪贴板", dialog.contains("ContentPaste") || dialog.contains("Clipboard"))
-        assertFalse("占位符取代浮动 label，避免与标题/错误重复", dialog.contains("label = {"))
-        assertTrue("占位符要写清长度要求", dialog.contains("placeholder = { Text(hint) }"))
-        assertTrue("错误只在尝试提交后出现", dialog.contains("attempted && text.isNotBlank()"))
+        assertFalse("不得使用浮动 label", dialog.contains("label = {"))
+        assertTrue("输入框保留简短 prompt", dialog.contains("placeholder = { Text(stringResource(Res.string.deckbuilder_import_hint)) }"))
+        assertFalse("不得保留支持/错误文本", dialog.contains("supportingText") || dialog.contains("isError"))
+        assertFalse("不得保留覆盖警告", dialog.contains("overwrite_hint"))
+        assertFalse("对话框不得再内嵌图片导入按钮", dialog.contains("onPickImage") || dialog.contains("deckbuilder_import_image"))
+        assertTrue("标题必须是分享码导入", dialog.contains("Res.string.deckbuilder_import_title"))
+    }
+
+    @Test
+    fun `drawer more menu has adjacent share code and image import entries`() {
+        val drawer = code("DeckDrawer.kt")
+        val codeIdx = drawer.indexOf("Res.string.deckbuilder_import_title")
+        val imageIdx = drawer.indexOf("Res.string.deckbuilder_import_image")
+        assertTrue("抽屉菜单必须有分享码导入", codeIdx >= 0)
+        assertTrue("抽屉菜单必须有图片导入", imageIdx >= 0)
+        assertTrue("图片导入必须与分享码导入并列且紧随其后", imageIdx > codeIdx)
+        val route = code("DeckBuilderRoute.kt")
+        assertTrue("图片导入必须直接调起选图器", route.contains("onPickImage = { startImageImport() }"))
+        assertTrue("图片导入先收起抽屉露出已有顶部加载条", route.contains("if (!desktop) scope.launch { sheetState.partialExpand() }"))
+        assertTrue("组牌器把加载态同步给主壳顶栏", route.contains("onTopBarLoadingChange") && route.contains("state.poolLoading || state.imageImporting"))
+        val pool = code("DeckPool.kt")
+        assertFalse("卡池顶部不得再保留横向进度条", pool.contains("LinearProgressIndicator"))
+        val nav = sourceText("src/main/java/com/gigi/tcg/ui/navigation/GigiNavHost.kt")
+        assertTrue("组牌器顶栏右侧改为圆形加载进度条", nav.contains("currentRoute == ROUTE_DECK_WORKSPACE") && nav.contains("CircularProgressIndicator("))
+        assertTrue("圆形加载进度条尺寸符合工程规范（48dp 槽内 24dp、2dp 描边）", nav.contains(".size(24.dp)") && nav.contains("Modifier.size(48.dp)") && nav.contains("strokeWidth = 2.dp"))
+        assertTrue("加载进度条出现/消失带透明度动画", nav.contains("animateFloatAsState(") && nav.contains(".alpha(loadingAlpha)"))
+        assertFalse("不得给 dock / 抽屉额外接图片导入进度条", drawer.contains("state.resolving || state.imageImporting"))
+        assertFalse("图片导入不再经过对话框", route.contains("imageProgressText") || route.contains("onPickImage = { launchDeckImagePicker() },\n            onDismiss"))
+    }
+
+    @Test
+    fun `import results use plain bottom snackbar text only`() {
+        val route = code("DeckBuilderRoute.kt")
+        assertTrue("分享码导入成功用简洁 Snackbar", route.contains("showToast(importSuccessText)"))
+        assertTrue("分享码 / 图片导入失败用简洁 Snackbar", route.contains("showToast(importFailedText)"))
+        assertFalse("不再拼接低置信 / 缺失等数量说明", route.contains("lowConfidenceNames") || route.contains("missingRoles"))
+        val values = File("../shared/src/commonMain/composeResources/values/strings.xml").readText()
+        assertTrue("成功文案为导入成功", values.contains("name=\"deckbuilder_import_done\">导入成功<"))
+        assertTrue("失败文案为导入失败", values.contains("name=\"deckbuilder_import_failed\">导入失败<"))
     }
 
     @Test

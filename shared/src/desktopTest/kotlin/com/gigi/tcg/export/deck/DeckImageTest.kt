@@ -1,9 +1,9 @@
 // P2-2：卡组图渲染（桌面 Skia）单测。
 //
-// 覆盖派单要求：1080 宽、三档（完整 3+30 / 缺卡 / 长名）不崩、页脚墨迹位置（≤1px）、
-// 缺图占位、PNG 魔数；S2 起桌面不画品牌行，高度走与 Android 同一无品牌行 else 分支。
-// 页脚/网格的「与 Android 750 档同源」由 :app 既有 DeckImageExportTest
-// （750 档常量与版式断言）与本文件的 750/1080 对照共同锁定。
+// 2026-12-15：桌面画布宽由 1080 改为与 Android 同档 750（用户要求严格对齐安卓版），
+// 因此本文件现在断言「桌面 == Android 750」同一套几何。
+// 覆盖：750 宽、三档（完整 3+30 / 缺卡 / 长名）不崩、页脚墨迹位置（≤1px）、
+// 缺图占位、PNG 魔数；桌面不画品牌行，高度走与 Android 同一无品牌行 else 分支。
 package com.gigi.tcg.export.deck
 
 import com.gigi.tcg.data.model.GcgDeck
@@ -71,14 +71,14 @@ class DeckImageTest {
     )
 
     @Test
-    fun fullDeckRendersAt1080() {
+    fun fullDeckRendersAt750() {
         val s = spec()
         val layout = computeDeckImageLayout(s, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
-        assertEquals(1080, layout.widthPx)
+        assertEquals(750, layout.widthPx)
         assertEquals(3, layout.roleSlots.size)
         assertEquals(30, layout.actionSlots.size)
         val (png, report) = renderDeckImage(s, layout, assets)
-        assertEquals(1080, report.width)
+        assertEquals(750, report.width)
         assertEquals(layout.heightPx, report.height)
         assertEquals(33, report.cardsDrawn + report.placeholders)
         // 没有传图 ⇒ 全部占位，但一张都不能空白
@@ -121,31 +121,30 @@ class DeckImageTest {
         val layout = computeDeckImageLayout(s, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
         val (_, report) = renderDeckImage(s, layout, assets)
         // 参考图 750 档实测：UID 墨迹左缘 52 == 网格左缘，卡组名墨迹右缘 697 == 网格右缘。
-        // 1080 档（×1.44）等比推得 75 / 1004；网格块宽 138×6+20×5=928 居中后落在 76..1004，
-        // 与参考图换算值最多差 1px（居中取整），墨迹精确贴网格边缘（0px）。
+        // 桌面现在也是 750 档 ⇒ 直接与同一组参考值对表（此前是 1080 档换算的 75/1004）。
         val gridLeft = layout.actionSlots.minOf { it.xPx }
         val gridRight = layout.actionSlots.maxOf { it.xPx + it.widthPx }
         assertEquals(gridLeft, report.footerInkLeftPx)
         assertEquals(gridRight, report.footerInkRightPx)
-        assertTrue(abs(gridLeft - 75) <= 1, "网格左缘 $gridLeft vs 参考图换算 75")
-        assertTrue(abs(gridRight - 1004) <= 1, "网格右缘 $gridRight vs 参考图换算 1004")
+        assertTrue(abs(gridLeft - 52) <= 1, "网格左缘 $gridLeft vs 参考图 52")
+        assertTrue(abs(gridRight - 698) <= 1, "网格右缘 $gridRight vs 参考图 698")
     }
 
     @Test
-    fun desktop1080HasNoBrandLineAndUsesLegacyFooterHeight() {
+    fun desktopHasNoBrandLineAndUsesLegacyFooterHeight() {
         // S2：桌面导出与 Android 同口径——不画品牌行，总高走无品牌行 else 分支：
         // heightPx = footerTopPx + footerHeightPx（品牌行分隔线 / 基线均回落为 0）。
         val s = spec()
         assertTrue(s.footerBrandLine.isEmpty(), "桌面 spec 不带品牌串")
         val layout = computeDeckImageLayout(s, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
-        assertEquals(1080, layout.widthPx)
+        assertEquals(750, layout.widthPx)
         // else 分支高度口径：页脚顶 + 页脚预留高；空品牌串不得仍占一行品牌行高度
         assertEquals(layout.footerTopPx + layout.footerHeightPx, layout.heightPx)
         assertEquals(layout.footerHeightPx, layout.heightPx - layout.footerTopPx)
         assertEquals(0, layout.footerDividerTopPx)
         assertEquals(0, layout.footerBrandBaselinePx)
         val (_, report) = renderDeckImage(s, layout, assets)
-        assertFalse(report.brandDrawn, "桌面 1080 档不得画出品牌行")
+        assertFalse(report.brandDrawn, "桌面导出不得画出品牌行")
     }
 
     @Test
@@ -175,7 +174,7 @@ class DeckImageTest {
         val (png, report) = renderDeckImage(s, layout, assets)
         assertTrue(png.isNotEmpty())
         assertEquals(0, report.placeholders)
-        assertEquals(1080, report.width)
+        assertEquals(750, report.width)
     }
 
     @Test
@@ -187,6 +186,6 @@ class DeckImageTest {
         val (_, report) = renderDeckImage(s, layout, assets)
         assertEquals(layout.roleSlots.size + layout.actionSlots.size, report.placeholders)
         assertTrue(report.placeholders > 0)
-        assertEquals(1080, report.width)
+        assertEquals(750, report.width)
     }
 }

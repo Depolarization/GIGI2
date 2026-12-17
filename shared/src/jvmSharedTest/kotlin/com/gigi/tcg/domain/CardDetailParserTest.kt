@@ -90,6 +90,45 @@ class CardDetailParserTest {
     )
 
     @Test
+    fun `天赋牌规则句提取基础角色名`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val signora = page(
+            module("基础信息", """{"name":"焚尽的炽炎魔女","common_img":"c.png"}"""),
+            module("卡牌技能", characterSkills),
+            module("天赋牌", """{"list":[{"desc":{"value":["<p>（牌组中包含「<strong>女士</strong>」，才能加入牌组）</p>"]}}]}"""),
+        ).let { it.copy(page = it.page?.copy(name = "焚尽的炽炎魔女【角色牌】")) }
+        val furina = page(
+            module("基础信息", """{"name":"不休独舞·芙宁娜","common_img":"c.png"}"""),
+            module("卡牌技能", characterSkills),
+            module("天赋牌", """{"list":[{"desc":{"value":["<p>（牌组中包含芙宁娜，才能加入牌组）</p>"]}}]}"""),
+        ).let { it.copy(page = it.page?.copy(name = "芙宁娜·荒【角色牌】")) }
+        val brokenPhrase = page(
+            module("基础信息", """{"name":"铁甲熔火帝皇","common_img":"c.png"}"""),
+            module("卡牌技能", characterSkills),
+            module(
+                "天赋牌",
+                """{"list":[{"desc":{"value":["<p>（牌组中包含<span>\n铁甲</span><strong>熔火帝皇</strong>，才能加入卡组）</p>"]}}]}""",
+            ),
+        )
+        val noTalent = page(
+            module("基础信息", """{"name":"焚夜以炎·玛薇卡","common_img":"c.png"}"""),
+            module("卡牌技能", characterSkills),
+        ).let { it.copy(page = it.page?.copy(name = "玛薇卡【角色牌】")) }
+
+        assertEquals("女士", CardDetailParser.parse(json, signora)?.baseName)
+        assertEquals("芙宁娜", CardDetailParser.parse(json, furina)?.baseName)
+        assertEquals("铁甲熔火帝皇", CardDetailParser.parse(json, brokenPhrase)?.baseName)
+        assertEquals("玛薇卡", CardDetailParser.parse(json, noTalent)?.baseName)
+    }
+
+    @Test
+    fun `角色名比对键忽略引号间隔号与空白`() {
+        assertEquals(CardDetailParser.roleNameKey("「女士」"), CardDetailParser.roleNameKey("女士"))
+        assertEquals(CardDetailParser.roleNameKey("芙宁娜·荒"), "芙宁娜荒")
+        assertNull(CardDetailParser.roleNameKey("   "))
+    }
+
+    @Test
     fun `角色牌解析技能列表与费用`() {
         val detail = CardDetailParser.parse(json, characterPage())
         assertNotNull(detail)

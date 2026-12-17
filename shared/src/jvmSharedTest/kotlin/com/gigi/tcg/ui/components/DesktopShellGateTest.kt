@@ -44,13 +44,16 @@ class DesktopShellGateTest {
     }
 
     @Test
-    fun `两个对话框都有 Enter 提交与 Esc 关闭`() {
+    fun `UID 查询页与导入对话框都有 Enter 提交与 Esc 清空`() {
+        // 2026-12-15：UID 查询从对话框改成独立页面（playerdetail/PlayerQueryDialog.kt 已删），
+        // 键盘语义随之搬到 PlayerQueryRoute —— Enter 提交查询、Esc 清空输入框。
         val query = code(
-            "src/jvmSharedMain/kotlin/com/gigi/tcg/ui/dialogs/playerdetail/PlayerQueryDialog.kt",
+            "src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/playerquery/PlayerQueryRoute.kt",
         )
         assertTrue("UID 框要挂键盘修饰符", query.contains("desktopKeyHandling("))
-        assertTrue("Enter 必须走既有 submit()", query.contains("onSubmit = { submit() }"))
-        assertTrue("Esc 必须走既有 onClose()", query.contains("onClose()"))
+        assertTrue("Enter 必须走 submit()", query.contains("onSubmit = submit"))
+        assertTrue("Esc 必须清空输入", query.contains("onClear ="))
+        assertFalse("旧对话框不得复活", File("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/dialogs/playerdetail/PlayerQueryDialog.kt").isFile)
 
         val import = code("src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/deckbuilder/DeckImportDialog.kt")
         assertTrue("导入框要挂键盘修饰符", import.contains("desktopKeyHandling("))

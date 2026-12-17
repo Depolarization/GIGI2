@@ -475,4 +475,5 @@ data class EntryPageData(
 @Serializable
 data class EntryPage(
     @SerialName("modules") val modules: List<EntryPageModule>? = null,
+    @SerialName("name") val name: String? = null,
 )

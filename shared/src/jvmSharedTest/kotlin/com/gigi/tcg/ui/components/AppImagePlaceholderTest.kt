@@ -41,4 +41,22 @@ class AppImagePlaceholderTest {
         assertTrue("应调用 PlatformRemoteImage", callPos >= 0)
         assertTrue("应先无条件调用平台实现，再叠占位", whenPos > callPos)
     }
+
+    /** 不变量 4：换 model 时平台侧必须随 key 重建，避免缓存命中时 Success→Success 漏报导致卡 Loading 闪烁 */
+    @Test
+    fun platformImageIsKeyedByModel() {
+        val keyPos = src.indexOf("key(model)")
+        val callPos = src.indexOf("PlatformRemoteImage(")
+        assertTrue("应使用 key(model) 包住平台取图", keyPos >= 0)
+        assertTrue("key(model) 必须在 PlatformRemoteImage 调用之前", keyPos < callPos)
+    }
+
+    /** 不变量 5：shimmer 亮带必须与底色合成成不透明色，避免透出底层卡图造成闪烁观感 */
+    @Test
+    fun shimmerBandIsOpaque() {
+        assertTrue("亮带必须 compositeOver(base) 保持不透明", src.contains("compositeOver(base)"))
+        assertTrue("不得直接把半透明 onSurface 放进渐变", !src.lines().any {
+            it.contains("val highlight") && it.contains("copy(alpha") && !it.contains("compositeOver")
+        })
+    }
 }

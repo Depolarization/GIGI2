@@ -188,9 +188,13 @@ class CardDetailEntryGateTest {
         val face = code("ui/screens/carddetail/CardFaceHeader.kt")
         assertTrue("主体点击要带下载语义标签", face.contains("onClickLabel = downloadLabel"))
         assertEquals(
-            "卡面主体与右下角标必须各自挂一次、且都走同一个 onDownload",
-            2,
+            "下载事件只挂在卡面主体一次；右下角标参考技能图标只作装饰、不单独挂点击",
+            1,
             Regex("onClick = \\{ onDownload\\?\\.invoke\\(\\) \\}").findAll(face).count(),
+        )
+        assertFalse(
+            "右下角标不得再单独挂 clickable",
+            face.substringAfter("Alignment.BottomEnd").substringBefore("Surface(").contains("clickable"),
         )
     }
 }

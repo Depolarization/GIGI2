@@ -40,6 +40,7 @@
     <!-- My page (V35 P0 skeleton, design doc §3.2/§3.3). V36/2: 分区重排 + 删「个人信息」卡片 -->
     <string name="my_section_accounts">Accounts</string>
     <string name="my_section_assets">My assets</string>
+    <string name="my_section_more">More features</string>
     <string name="my_section_records">Recent matches</string>
     <string name="my_account_subtitle">%1$s · %2$s</string>
     <string name="my_account_current">Current account</string>
@@ -301,10 +302,11 @@
     <string name="cardback_name_fallback">Card Back</string>
     <string name="cardback_empty_image">No card back image available</string>
     <string name="cover_empty_format">No card image available</string>
-    <string name="download_dialog_title_cover">Download Card Image</string>
+    <string name="download_dialog_title_cover">Download Assets</string>
     <string name="download_dialog_title_icon">Download Icon</string>
-    <string name="download_option_common">Standard Card</string>
-    <string name="download_option_dynamic">Animated Card</string>
+    <string name="download_option_common">Standard</string>
+    <string name="download_option_dynamic">Animated</string>
+    <string name="download_option_avatar">Avatar</string>
     <string name="download_option_icon">Skill Icon</string>
     <string name="download_action_save">Save</string>
     <string name="cd_download_skill_icon">Download skill icon: %1$s</string>
@@ -386,7 +388,7 @@
     <string name="about_tip_recent">Home shows recent matches; tap a row to see opponent and player details. Player lookup in the top bar accepts a UID.</string>
     <string name="about_tip_library">The card and card-back galleries cover all public cards and card backs. Unowned card backs can still be previewed and downloaded, and card details include both Standard and Automatic Artistry skills.</string>
     <string name="about_tip_stats">Card stats summarize usage rate, win rate, and common decks so you can compare card performance.</string>
-    <string name="about_tip_deckbuilder">The deck builder supports name, pinyin, and initials search; filters and sorting; undo/redo; share-code import/export; and deck image export. Champions\' Trial decks open in read-only mode.</string>
+    <string name="about_tip_deckbuilder">The deck builder supports name, pinyin, and initials search; filters and sorting; undo/redo; share-code and image import; and deck image export. Champions\' Trial decks open in read-only mode.</string>
     <string name="about_tip_challenge">Champions\' Trial shows the best streak, entered decks, and honored characters by period, with read-only deck replay and deck image export.</string>
     <string name="about_tip_multi_account">A newly scanned account is added to the local account list; the accounts already stored on this device are not lost.</string>
     <string name="about_section_data">Data Sources &amp; Permissions</string>
@@ -401,7 +403,7 @@
     <string name="about_thanks_body">Built on public HoYoLAB APIs and official tournament data. Thanks to every community contributor who shared public data and API research.</string>
     <string name="about_section_feedback">Feedback</string>
     <string name="about_feedback_hint">"If you run into any errors while using the app, feel free to report them on my "</string>
-    <string name="about_feedback_tail">". "</string>
+    <string name="about_feedback_tail">. </string>
     <string name="about_section_version">Version</string>
     <string name="about_version">Version %1$s</string>
 
@@ -418,7 +420,7 @@
     <string name="about_update_check">Check for updates</string>
     <string name="about_update_checking">Checking…</string>
     <string name="about_no_browser">No browser available, link copied instead</string>
-    <string name="about_bullet_update_check">Update checks and announcements read static files from the public repository via a domestic mirror and never carry account credentials. Update checks run only when you open this page and tap Check for updates; announcements are also read only when this page is open. The app never checks for updates automatically on every launch.</string>
+    <string name="about_bullet_update_check">Update checks and announcements read static files from the public repository via a domestic mirror and never carry account credentials. Update checks run only when you tap Check for updates on the My page; announcements are read only while this page is open. The app never checks for updates automatically on every launch.</string>
     <string name="about_update_status_up_to_date">Up to date (%1$s)</string>
     <string name="about_update_status_failed">Check failed, please try again later</string>
     <string name="about_update_dialog_title">New version available</string>
@@ -441,7 +443,7 @@
     <string name="deckbuilder_action_count">Actions %1$d/%2$d</string>
     <string name="deckbuilder_import">Import</string>
     <string name="deckbuilder_import_title">Import share code</string>
-    <string name="deckbuilder_import_hint">68-character share code</string>
+    <string name="deckbuilder_import_hint">Enter share code</string>
     <string name="deckbuilder_import_done">Deck imported</string>
     <string name="deckbuilder_import_done_removed_invalid">Deck imported! (Unavailable cards were removed)</string>
     <string name="deckbuilder_import_done_removed_mismatch">Deck imported! (Cards your characters cannot use were removed)</string>

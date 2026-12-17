@@ -87,6 +87,11 @@ import com.gigi.tcg.ui.theme.tierColor
 data class PlayerDetailTarget(
     val uid: String,
     val avatarUrl: String? = null,
+    /**
+     * 是否来自「玩家查询」页的手动查询。
+     * 2026-12-15：只有手动查询命中才写「最近查询」——从排行榜/对局点进来的详情不该污染历史。
+     */
+    val fromQuery: Boolean = false,
 )
 
 @Composable
@@ -96,6 +101,8 @@ fun PlayerDetailDialog(
     onClose: () -> Unit,
     /** 点「展示角色」→ 打开卡牌详情（先收弹窗再导航） */
     onOpenCard: (Long) -> Unit = {},
+    /** 详情真的拿到数据时回调一次（查询页据此写「最近查询」，失败/查无此人不写） */
+    onContentLoaded: (DetailUiState.Content) -> Unit = {},
 ) {
     if (target == null) return
     val uid = target.uid
@@ -108,6 +115,12 @@ fun PlayerDetailDialog(
     val semantic = LocalSemanticColors.current
 
     LaunchedEffect(uid) { viewModel.openPlayerDetail(uid) }
+
+    // 成功回调：按 uid 去重，重试成功也只报一次
+    val loaded = (state as? DetailUiState.Content)?.takeIf { it.uid == uid }
+    LaunchedEffect(loaded?.uid) {
+        loaded?.let(onContentLoaded)
+    }
 
     // 角色名解析出 contentId 后：先收弹窗（它盖在导航之上），再进详情
     val openCardId by viewModel.openCardId.collectAsStateWithLifecycle()

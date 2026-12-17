@@ -222,6 +222,12 @@ class MyChallengeDockTest {
     fun `body frame is fixed and resets scroll on period switch`() {
         val src = pageSource()
         assertTrue("主体外框由 dock peek 预留，尺寸恒定", src.contains("padding(bodyPadding)"))
+        // 2026-12-16 七轮：M3 的 bodyPadding top 恒为 0，真机上 Hero 卡贴死 TabRow 下沿（0dp）；
+        // 手机分支补 16dp 顶距，与桌面右栏 / 收藏对局对齐。
+        assertTrue(
+            "手机分支主内容必须补 16dp 顶距（防贴死页签下沿）",
+            Regex("""padding\(bodyPadding\)[\s\S]{0,400}?\.padding\(top = 16\.dp\)""").containsMatchIn(src),
+        )
         assertTrue("切旬必须把主体滚动复位到顶部", src.contains("scrollState.scrollTo(0)"))
         assertTrue("复位按旬 id 触发", src.contains("LaunchedEffect(scheduleId)"))
         assertTrue("主体内部自滚", src.contains("verticalScroll(scrollState)"))

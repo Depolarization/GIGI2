@@ -80,4 +80,11 @@ class AppImageDrawOrderTest {
         assertTrue("不得再 import coil.*（coil2），实际=$coil2", coil2 == 0)
         assertTrue("应 import coil3.*", src.contains("import coil3."))
     }
+
+    /** 不变量 7：相位必须在每次重组后同步（SideEffect），不能只靠相位变化触发的一次性 LaunchedEffect */
+    @Test
+    fun phaseIsSyncedEveryComposition() {
+        assertTrue("应使用 SideEffect 同步 onPhase", src.contains("SideEffect { onPhase(phase) }"))
+        assertTrue("不得退回只上报变化的 LaunchedEffect(phase)", !src.contains("LaunchedEffect(phase)"))
+    }
 }

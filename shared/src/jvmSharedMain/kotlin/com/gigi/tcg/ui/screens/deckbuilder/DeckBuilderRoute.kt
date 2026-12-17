@@ -8,20 +8,18 @@ package com.gigi.tcg.ui.screens.deckbuilder
 
 import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.di.UiPrefsPort
-import com.gigi.tcg.i18n.TextKeys
 import com.gigi.tcg.ui.export.DeckExportRequest
 import com.gigi.tcg.ui.export.LocalDeckExporter
 import com.gigi.tcg.ui.platform.PlatformBackHandler
+import com.gigi.tcg.ui.platform.rememberDeckImagePicker
 
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.action_cancel
 import com.gigi.tcg.shared.generated.deckbuilder_clear
 import com.gigi.tcg.shared.generated.deckbuilder_clear_confirm
 import com.gigi.tcg.shared.generated.deckbuilder_entry
-import com.gigi.tcg.shared.generated.deckbuilder_import_not_recognized
-import com.gigi.tcg.shared.generated.deckbuilder_import_too_many_actions
-import com.gigi.tcg.shared.generated.deckbuilder_import_too_many_copies
-import com.gigi.tcg.shared.generated.deckbuilder_import_too_many_roles
+import com.gigi.tcg.shared.generated.deckbuilder_import_done
+import com.gigi.tcg.shared.generated.deckbuilder_import_failed
 import com.gigi.tcg.shared.generated.my_challenge_deck_title
 import com.gigi.tcg.shared.generated.my_challenge_entry
 import org.jetbrains.compose.resources.stringResource
@@ -46,12 +44,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.gigi.tcg.domain.deck.DeckImportInvalid
 import com.gigi.tcg.i18n.apiErrorTextLocalized
 import com.gigi.tcg.ui.components.LocalToast
 import com.gigi.tcg.ui.platform.LocalPlatform
@@ -80,6 +79,8 @@ internal fun DeckBuilderRoute(
     modifier: Modifier = Modifier,
     /** 胜冠战绩回放：非空 = 只读标准组牌器（卡池可浏览，所有编辑入口收起） */
     readOnlySeed: ReadOnlyDeckSeed? = null,
+    /** 把卡池加载 / 图片导入中的状态同步给主壳顶栏，由顶栏右侧圆形进度条展示 */
+    onTopBarLoadingChange: (Boolean) -> Unit = {},
 ) {
     val viewModel: DeckBuilderViewModel = viewModel(
         factory = if (readOnlySeed != null) {
@@ -89,31 +90,53 @@ internal fun DeckBuilderRoute(
         },
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val topBarLoading = state.poolLoading || state.imageImporting
+    val latestOnTopBarLoadingChange = rememberUpdatedState(onTopBarLoadingChange)
+    DisposableEffect(topBarLoading) {
+        latestOnTopBarLoadingChange.value(topBarLoading)
+        onDispose {
+            if (topBarLoading) latestOnTopBarLoadingChange.value(false)
+        }
+    }
     val showToast = LocalToast.current
     val scope = rememberCoroutineScope()
     var importOpen by rememberSaveable { mutableStateOf(false) }
-    var importError by remember { mutableStateOf<String?>(null) }
     var clearOpen by rememberSaveable { mutableStateOf(false) }
     var shareCode by rememberSaveable { mutableStateOf<String?>(null) }
     var drawerScrollReset by remember { mutableIntStateOf(0) }
     var expandAfterImport by remember { mutableStateOf(false) }
 
-    // 一次性提示：导入成功只在 UI 上关对话框 / 展开抽屉，不弹任何文案；失败留在对话框内联。
+    val importSuccessText = stringResource(Res.string.deckbuilder_import_done)
+    val importFailedText = stringResource(Res.string.deckbuilder_import_failed)
+
+    // 系统选图器：选中后在本地识别（不上传），与分享码导入共用同一套导入结果提示
+    val launchDeckImagePicker = rememberDeckImagePicker { bytes ->
+        viewModel.importImage(bytes)
+    }
+
+    // 一次性提示：导入成功展开抽屉，成功 / 失败均在底部给一条简洁 Snackbar
     LaunchedEffect(Unit) {
         viewModel.notices.collect { notice ->
             when (notice) {
                 is DeckNotice.CodeReady -> shareCode = notice.code
                 is DeckNotice.Imported -> {
                     importOpen = false
-                    importError = null
                     expandAfterImport = true
+                    showToast(importSuccessText)
                 }
+                is DeckNotice.ImageImported -> {
+                    expandAfterImport = true
+                    showToast(importSuccessText)
+                }
+                is DeckNotice.ImageImportFailed -> showToast(importFailedText)
                 is DeckNotice.ImportRejected -> {
-                    if (importOpen) importError = importErrorText(notice.reason)
+                    importOpen = false
+                    showToast(importFailedText)
                 }
                 is DeckNotice.Failed -> {
                     if (importOpen) {
-                        importError = apiErrorTextLocalized(notice.throwable)
+                        importOpen = false
+                        showToast(importFailedText)
                     } else {
                         showToast(apiErrorTextLocalized(notice.throwable))
                     }
@@ -129,6 +152,11 @@ internal fun DeckBuilderRoute(
         skipHiddenState = true,
     )
     val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
+    // 图片导入：手机上先收起抽屉，让卡池空态/结果直接可见；加载态由顶栏圆形进度条展示
+    val startImageImport = {
+        if (!desktop) scope.launch { sheetState.partialExpand() }
+        launchDeckImagePicker()
+    }
     LaunchedEffect(expandAfterImport) {
         if (expandAfterImport) {
             drawerScrollReset++
@@ -163,6 +191,7 @@ internal fun DeckBuilderRoute(
         state.busy,
         state.isBlank,
         state.canProduce,
+        state.canExportImage,
         state.readOnly,
     ) {
         DeckDrawerUiState(
@@ -177,6 +206,7 @@ internal fun DeckBuilderRoute(
             busy = state.busy,
             isBlank = state.isBlank,
             canProduce = state.canProduce,
+            canExportImage = state.canExportImage,
             readOnly = state.readOnly,
         )
     }
@@ -208,7 +238,8 @@ internal fun DeckBuilderRoute(
             uid = viewModel.sessionUid(),
             label = deckLabel,
             footerTitleLines = footerTitleLines,
-            enabled = state.canProduce && !state.busy,
+            // 导出图门槛：草稿里有牌就能导（不满 3+30 时缺位画虚线），不再要求满编
+            enabled = state.canExportImage && !state.busy,
         ),
         onShowExportResult,
     )
@@ -246,6 +277,7 @@ internal fun DeckBuilderRoute(
                         scrollResetToken = drawerScrollReset,
                         onExpand = null,
                         onImport = { importOpen = true },
+                        onPickImage = { startImageImport() },
                         onClear = { clearOpen = true },
                         onGenerateCode = viewModel::generateShareCode,
                         onExportImage = exporter.run,
@@ -295,6 +327,7 @@ internal fun DeckBuilderRoute(
                             scrollResetToken = drawerScrollReset,
                             onExpand = { scope.launch { sheetState.expand() } },
                             onImport = { importOpen = true },
+                            onPickImage = { startImageImport() },
                             onClear = { clearOpen = true },
                             onGenerateCode = viewModel::generateShareCode,
                             onExportImage = exporter.run,
@@ -320,15 +353,16 @@ internal fun DeckBuilderRoute(
 
     if (importOpen) {
         DeckImportDialog(
-            existingRoleCount = state.draft.roleIds.size,
-            existingActionCount = state.draft.actionIds.size,
-            errorText = importError,
             importing = state.busy,
-            onTextChange = { importError = null },
             onDismiss = { importOpen = false },
-            onConfirm = { code ->
-                importError = null
-                viewModel.importCode(code)
+            onConfirm = { raw ->
+                val code = normalizeShareCode(raw)
+                if (code == null) {
+                    importOpen = false
+                    showToast(importFailedText)
+                } else {
+                    viewModel.importCode(code)
+                }
             },
         )
     }
@@ -444,6 +478,7 @@ private fun DeckDrawerPane(
     scrollResetToken: Int,
     onExpand: (() -> Unit)?,
     onImport: () -> Unit,
+    onPickImage: () -> Unit,
     onClear: () -> Unit,
     onGenerateCode: () -> Unit,
     onExportImage: () -> Unit,
@@ -460,6 +495,7 @@ private fun DeckDrawerPane(
         scrollResetToken = scrollResetToken,
         onExpand = onExpand,
         onImport = onImport,
+        onPickImage = onPickImage,
         onClear = onClear,
         onGenerateCode = onGenerateCode,
         onExportImage = onExportImage,
@@ -475,17 +511,3 @@ private fun DeckDrawerPane(
 
 private fun storedActionLayout(prefs: UiPrefsPort): String =
     if (prefs.get("action_card_layout") == "merged") "merged" else "flat"
-
-
-/**
- * 导入失败原因 → 文案（P1-4c）：协程里调用，走 [TextKeys] 的负合成 id 通道
- * （Android 解析回 strings.xml 里的键，桌面回落简中原文），与迁移前的 getString 结果一致。
- */
-private fun importErrorText(reason: DeckImportInvalid?): String = TextKeys.text(
-    when (reason) {
-        DeckImportInvalid.TOO_MANY_ROLES -> TextKeys.DECK_IMPORT_TOO_MANY_ROLES
-        DeckImportInvalid.TOO_MANY_ACTIONS -> TextKeys.DECK_IMPORT_TOO_MANY_ACTIONS
-        DeckImportInvalid.TOO_MANY_COPIES -> TextKeys.DECK_IMPORT_TOO_MANY_COPIES
-        null -> TextKeys.DECK_IMPORT_NOT_RECOGNIZED
-    },
-)

@@ -25,8 +25,14 @@ const val DECK_DESIGN_CANVAS_WIDTH_PX = 750
 /** Android 卡组图宽（与 [DECK_DESIGN_CANVAS_WIDTH_PX] 同值，保留旧名字给 app 调用点） */
 const val DECK_CANVAS_WIDTH_PX = DECK_DESIGN_CANVAS_WIDTH_PX
 
-/** 桌面卡组图宽（P2-2 交付口径） */
-const val DECK_DESKTOP_CANVAS_WIDTH_PX = 1080
+/**
+ * 桌面卡组图宽。
+ *
+ * 🔴 2026-12-15 用户要求「Windows 导出图严格对齐安卓版」：此前桌面是 1080（×1.44），
+ * 与 Android 750 出图并排看字号/描边/占位比例都对不上。这里直接取同一档 750，
+ * 两端从此逐像素同源（差异只剩编码格式，见 DesktopDeckExport 的落盘注释）。
+ */
+const val DECK_DESKTOP_CANVAS_WIDTH_PX = DECK_DESIGN_CANVAS_WIDTH_PX
 
 // ---- 分区与网格（750 基准档） ----
 
@@ -162,6 +168,14 @@ data class DeckImageLayout(
     val footerBrandBaselinePx: Int,
     /** 品牌行上方分隔线的 y（相对画布顶）；0 = 不画 */
     val footerDividerTopPx: Int,
+    /**
+     * 补满模板的**空位**：不满 3 张角色 / 30 张行动时，缺的格子在图上画虚线框
+     * （2026-12-15 用户口径：「完整占位模板，留虚线绘制」）。
+     *
+     * 版式上这些格子与 [roleSlots] / [actionSlots] 同一套网格坐标，只是不带牌面：
+     * 满编卡组（3+30）时恒为空列表，因此对既有出图零影响。
+     */
+    val emptySlots: List<DeckCardSlot> = emptyList(),
 )
 
 /** 角色牌张数判据：恒钳制到 [0, 3] */
@@ -216,35 +230,23 @@ fun computeDeckImageLayout(
     }
     val descTopPx = y
 
-    y = d(DECK_TOP_MARGIN_PX)
+    // 角色 / 行动牌两段网格的纯几何（不依赖 TextMeasurer）：渲染与图片识别共用同一份计算，
+    // 以后调整卡牌尺寸 / 间距 / 顶部偏移时，识别槽位自动跟随，不会各写一套导致漂移。
     val roleCount = characterCardCount(spec.roleCards.size)
-    val hasRole = roleCount > 0
-    val roleLabelTopPx = if (hasRole) y else null
-    if (hasRole) y += sectionTitleBox + titleToCards
-    val roleSlots = centeredDeckGrid(
-        count = roleCount,
-        topPx = y,
-        cardWidthPx = roleCardWidthPx,
-        cardHeightPx = roleCardHeightPx,
-        columns = roleCount.coerceAtLeast(1),
-        gapPx = gridGap,
-        canvasWidthPx = canvasWidthPx,
-    )
-
-    y = roleSlots.lastOrNull()?.let { it.yPx + it.heightPx } ?: d(DECK_TOP_MARGIN_PX)
-    if (hasRole) y += d(DECK_ROLE_TO_ACTION_GAP_PX)
     val hasAction = spec.actionCards.isNotEmpty()
-    val actionLabelTopPx = if (hasAction) y else null
-    if (hasAction) y += sectionTitleBox + titleToCards
-    val actionSlots = centeredDeckGrid(
-        count = spec.actionCards.size,
-        topPx = y,
-        cardWidthPx = actionCardWidthPx,
-        cardHeightPx = actionCardHeightPx,
-        columns = DECK_ACTION_GRID_COLUMNS,
-        gapPx = gridGap,
+    val grid = computeDeckCardGrid(
         canvasWidthPx = canvasWidthPx,
+        roleCount = roleCount,
+        actionCount = spec.actionCards.size,
     )
+    val roleLabelTopPx = grid.roleLabelTopPx
+    val roleCells = grid.roleCells
+    val roleSlots = grid.roleSlots
+
+    val actionLabelTopPx = grid.actionLabelTopPx
+    val actionCells = grid.actionCells
+    val actionSlots = grid.actionSlots
+    val emptySlots = roleCells.drop(roleCount) + actionCells.drop(spec.actionCards.size)
 
     // 画布高度按合法卡组的 5 行算（3+30 规则），不满 30 时末行留空占位
     val actionRows = maxOf(actionGridRows(spec.actionCards.size), actionGridRows(DECK_ACTION_FULL_DECK_COUNT))
@@ -307,6 +309,97 @@ fun computeDeckImageLayout(
         footerHeightPx = footerHeightPx,
         footerBrandBaselinePx = brandBaselineRel,
         footerDividerTopPx = brandDividerTop,
+        emptySlots = emptySlots,
+    )
+}
+
+/** 角色 / 行动牌两段网格的纯几何（不依赖 TextMeasurer；渲染与卡组图识别共用） */
+data class DeckCardGrid(
+    val roleCardWidthPx: Int,
+    val roleCardHeightPx: Int,
+    val actionCardWidthPx: Int,
+    val actionCardHeightPx: Int,
+    val roleLabelTopPx: Int?,
+    /** 角色模板格（固定 3 格，含空位） */
+    val roleCells: List<DeckCardSlot>,
+    /** 实际角色牌槽位（取前 [roleCount] 格） */
+    val roleSlots: List<DeckCardSlot>,
+    val actionLabelTopPx: Int?,
+    /** 行动牌模板格（满编按 30 格铺，含空位） */
+    val actionCells: List<DeckCardSlot>,
+    /** 实际行动牌槽位（取前 [actionCount] 格） */
+    val actionSlots: List<DeckCardSlot>,
+)
+
+/**
+ * 与 [computeDeckImageLayout] 同源的纯槽位几何。
+ * 750 档满编（3+30）时与导出图逐像素对齐（角色 x=181 起每 134、y=64；行动 x=52 起每 110、y=360）。
+ * 图片识别直接用本函数算固定版式槽位，不另抄一份常量。
+ */
+fun computeDeckCardGrid(
+    canvasWidthPx: Int = DECK_CANVAS_WIDTH_PX,
+    roleCount: Int = DECK_ROLE_CARD_COUNT,
+    actionCount: Int = DECK_ACTION_FULL_DECK_COUNT,
+): DeckCardGrid {
+    val s = canvasWidthPx.toFloat() / DECK_DESIGN_CANVAS_WIDTH_PX
+    fun d(base: Int): Int = (base * s).roundToInt()
+    val roleCardWidthPx = d(DECK_ROLE_CARD_WIDTH_PX)
+    val roleCardHeightPx = d(DECK_ROLE_CARD_HEIGHT_PX)
+    val actionCardWidthPx = d(DECK_ACTION_CARD_WIDTH_PX)
+    val actionCardHeightPx = d(DECK_ACTION_CARD_HEIGHT_PX)
+    val gridGap = d(DECK_CARD_GRID_GAP_PX)
+    val sectionTitleBox = d(DECK_GROUP_LABEL_HEIGHT_PX)
+    val titleToCards = d(DECK_TITLE_TO_CARDS_GAP_PX)
+
+    val safeRoleCount = roleCount.coerceIn(0, DECK_ROLE_CARD_COUNT)
+    val safeActionCount = actionCount.coerceAtLeast(0)
+    val hasRole = safeRoleCount > 0
+    val hasAction = safeActionCount > 0
+
+    var y = d(DECK_TOP_MARGIN_PX)
+    val roleLabelTopPx = if (hasRole) y else null
+    if (hasRole) y += sectionTitleBox + titleToCards
+    val roleCells = if (hasRole) {
+        centeredDeckGrid(
+            count = DECK_ROLE_CARD_COUNT,
+            topPx = y,
+            cardWidthPx = roleCardWidthPx,
+            cardHeightPx = roleCardHeightPx,
+            columns = DECK_ROLE_CARD_COUNT,
+            gapPx = gridGap,
+            canvasWidthPx = canvasWidthPx,
+        )
+    } else {
+        emptyList()
+    }
+    val roleSlots = roleCells.take(safeRoleCount)
+
+    y = roleCells.lastOrNull()?.let { it.yPx + it.heightPx } ?: d(DECK_TOP_MARGIN_PX)
+    if (hasRole) y += d(DECK_ROLE_TO_ACTION_GAP_PX)
+    val actionLabelTopPx = if (hasAction) y else null
+    if (hasAction) y += sectionTitleBox + titleToCards
+    val actionCellCount = if (hasAction) maxOf(safeActionCount, DECK_ACTION_FULL_DECK_COUNT) else 0
+    val actionCells = centeredDeckGrid(
+        count = actionCellCount,
+        topPx = y,
+        cardWidthPx = actionCardWidthPx,
+        cardHeightPx = actionCardHeightPx,
+        columns = DECK_ACTION_GRID_COLUMNS,
+        gapPx = gridGap,
+        canvasWidthPx = canvasWidthPx,
+    )
+    val actionSlots = actionCells.take(safeActionCount)
+    return DeckCardGrid(
+        roleCardWidthPx = roleCardWidthPx,
+        roleCardHeightPx = roleCardHeightPx,
+        actionCardWidthPx = actionCardWidthPx,
+        actionCardHeightPx = actionCardHeightPx,
+        roleLabelTopPx = roleLabelTopPx,
+        roleCells = roleCells,
+        roleSlots = roleSlots,
+        actionLabelTopPx = actionLabelTopPx,
+        actionCells = actionCells,
+        actionSlots = actionSlots,
     )
 }
 
@@ -382,49 +475,6 @@ fun expandActionCardsByCount(cards: List<GcgDeckCard>): List<DeckCardFace> =
         val copies = (card.num ?: 1).coerceAtLeast(1)
         List(copies) { DeckCardFace(card.name, card.image) }
     }
-
-/**
- * center-crop 后源图上要截取的矩形（Int 像素，LTRB）。
- *
- * 算法：目标槽位比例 `dstRatio = dstW / dstH`，源图比例 `srcRatio = srcW / srcH`。
- * - 源更宽（`srcRatio > dstRatio`）：左右对称裁掉，高度全留，`keepW = srcH · dstRatio`；
- * - 源更高或等比：上下对称裁掉，宽度全留，`keepH = srcW / dstRatio`；
- * - 非法尺寸（≤0）退化为整图矩形，不抛异常。
- *
- * 截出的矩形宽高比与槽位比例一致（取整误差 <1px），绘制时**整图不硬拉**；
- * 溢出部分按中心对称裁除，不做拉伸变形。
- */
-data class ImageCropRect(
-    val srcLeft: Int,
-    val srcTop: Int,
-    val srcRight: Int,
-    val srcBottom: Int,
-)
-
-/**
- * 算 center-crop 源矩形（见 [ImageCropRect]）。
- *
- * @param srcW 源图像素宽（>0 才参与裁切）
- * @param srcH 源图像素高（>0 才参与裁切）
- * @param dstW 槽位像素宽
- * @param dstH 槽位像素高
- */
-fun centerCropSrcRect(srcW: Int, srcH: Int, dstW: Int, dstH: Int): ImageCropRect {
-    if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) {
-        return ImageCropRect(0, 0, srcW.coerceAtLeast(0), srcH.coerceAtLeast(0))
-    }
-    val srcRatio = srcW.toFloat() / srcH
-    val dstRatio = dstW.toFloat() / dstH
-    return if (srcRatio > dstRatio) {
-        val keepW = (srcH * dstRatio).roundToInt().coerceAtMost(srcW)
-        val left = ((srcW - keepW) / 2f).roundToInt().coerceIn(0, (srcW - keepW).coerceAtLeast(0))
-        ImageCropRect(left, 0, left + keepW, srcH)
-    } else {
-        val keepH = (srcW / dstRatio).roundToInt().coerceAtMost(srcH)
-        val top = ((srcH - keepH) / 2f).roundToInt().coerceIn(0, (srcH - keepH).coerceAtLeast(0))
-        ImageCropRect(0, top, srcW, top + keepH)
-    }
-}
 
 /**
  * 页脚两行：`UID:<id>` + 昵称（昵称取 authorText 去掉「分享人：」前缀后的值）。

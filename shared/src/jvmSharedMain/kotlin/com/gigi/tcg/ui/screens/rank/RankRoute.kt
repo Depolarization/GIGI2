@@ -1,6 +1,6 @@
 // 积分排行榜页：移植 web/src/pages/RankPage.tsx（设计 §5.5）。
 // 巅峰/赛事两 Tab（TabRow 指示器 + HorizontalPager 左右滑动）+ 分页 LazyColumn
-// （首屏 60 条，滚到底自动追加）+ 下拉刷新当前 Tab（PullToRefreshBox → viewModel.retry，
+// （首屏 60 条，滚到底自动追加）+ 刷新当前 Tab（桌面走右上角按钮；安卓可下拉，见 PullToRefreshHost，
 // Loading/Error/Empty 三态同样可下拉）；
 // 名次 = 下标 + 1，前三名是金/银/铜奖牌色；V39-H2 起**随主题取浅/深两档**（口径见 medalArgb 上方注释表），
 // 第 1 名直接吃 LocalSemanticColors.gold（H 棒已按 Card/surface 双档验过），不再跨档引用 GoldColor 常量；
@@ -27,12 +27,13 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,13 +42,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -76,6 +76,7 @@ import com.gigi.tcg.ui.components.ErrorState
 import com.gigi.tcg.ui.components.LoadingView
 import com.gigi.tcg.ui.components.LocalToast
 import com.gigi.tcg.ui.components.PagerArrows
+import com.gigi.tcg.ui.components.PullToRefreshHost
 import com.gigi.tcg.ui.platform.LocalPlatform
 import com.gigi.tcg.ui.theme.ContrastUtils
 import com.gigi.tcg.ui.theme.LocalSemanticColors
@@ -156,6 +157,24 @@ private const val RANK_AVATAR_GAP_DP = 8
 /** 头像→右侧信息列：12→16，头像与文字块是不同语义单元，拉开后层次更清晰 */
 private const val AVATAR_INFO_GAP_DP = 16
 
+/** 行上下内边距：8→10，去掉了「分数 · UID」并排的密集排布，行需要一点呼吸空间 */
+private const val RANK_ROW_VERTICAL_DP = 10
+
+/** 本人行底色透明度：`primary.copy(alpha)` 满宽铺底（口径同 Arco 2026-10-19 裁决：满宽、无圆角） */
+private const val SELF_ROW_ALPHA = 0.12f
+
+/**
+ * 行间分隔线起点：与信息列（昵称/UID）左缘对齐 = 8 + 40 + 8 + 44 + 16 = 116dp。
+ * 刻意算成常量而不是 measured offset：分隔线不需要跟随内容测量，固定值即可跨行稳定。
+ */
+private const val RANK_DIVIDER_INSET_DP = 116
+
+/** 分隔线透明度：1dp 极细线，压到 0.6 才不会在深色底上抢视觉 */
+private const val RANK_DIVIDER_ALPHA = 0.6f
+
+/** 领奖台名次范围：前三名名次加粗（配色见 [medalColor]，银/铜走 [medalArgb] 两档） */
+private const val PODIUM_COUNT = 3
+
 private val rankTabs = listOf(RankTab.Peak, RankTab.Competition)
 
 @Composable
@@ -178,6 +197,9 @@ fun RankRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val visibleCount by viewModel.visibleCount.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    // 本人高亮靠「榜行 UID == 当前活跃账号 UID」：直接吃会话 UID（切账户/切服时随 key 重建刷新），
+    // 不再额外请求任何接口 —— 榜单接口本身就有 uid，比较是纯本地动作。
+    val selfUid by container.sessionUid.collectAsStateWithLifecycle()
 
     val pagerState = rememberPagerState(pageCount = { rankTabs.size })
     val scope = rememberCoroutineScope()
@@ -238,7 +260,9 @@ fun RankRoute(
             PagerArrows(pagerState = pagerState, pageCount = rankTabs.size)
             DesktopRefreshAction(refreshing = isRefreshing, onClick = viewModel::retry)
         }
-        PullToRefreshBox(
+        // 2026-12-16 第五轮：桌面端不挂下拉刷新手势（鼠标滚轮到顶继续滚会凭空吐一个圈）。
+        // 刷新入口保留右上角的 DesktopRefreshAction；安卓仍可下拉。
+        PullToRefreshHost(
             isRefreshing = isRefreshing,
             onRefresh = viewModel::retry,
             modifier = Modifier.fillMaxSize(),
@@ -248,6 +272,7 @@ fun RankRoute(
                     tab = rankTabs[page],
                     list = rankListFor(state, rankTabs[page]),
                     visibleCount = visibleCount,
+                    selfUid = selfUid,
                     onRetry = viewModel::retry,
                     onLoadMore = viewModel::loadMore,
                     onOpenPlayerDetail = onOpenPlayerDetail,
@@ -263,6 +288,7 @@ private fun RankPageContent(
     tab: RankTab,
     list: AsyncRankList,
     visibleCount: Int,
+    selfUid: String?,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenPlayerDetail: (uid: String, avatarUrl: String?) -> Unit,
@@ -293,6 +319,8 @@ private fun RankPageContent(
                             info = info,
                             rank = index + 1,
                             tab = tab,
+                            isSelf = selfUid != null && uidOf(info) == selfUid,
+                            isLast = index == shown.lastIndex && !hasMore,
                             onClick = { onOpenPlayerDetail(uidOf(info), info.avatarUrl) },
                         )
                     }
@@ -318,23 +346,40 @@ private fun RankPageContent(
 }
 
 // 三态（Loading/Error/Empty）用共享 CenteredScrollableContainer：整屏居中且内部可滚动，
-// 否则 PullToRefreshBox 收不到 nestedScroll，这些状态下拉无反应（缺陷 B，见该组件 KDoc）。
+// 否则安卓端下拉刷新收不到 nestedScroll，这些状态下拉无反应（缺陷 B，见该组件 KDoc）。
 
+/**
+ * 榜单一行的材料（2026-12-16 六轮按用户拍板重排，与离屏稿 `RankRowPreviewProbeTest` 同形）：
+ *
+ * ```
+ * 名次 | 头像 | 昵称                  2311   ← 积分独占行尾
+ *             | UID
+ * ```
+ *
+ * 🔴 **不显示段位**：巅峰榜/赛事榜只回 UID/昵称/头像/积分四个字段，段位要么靠天梯分本地换算
+ * （榜分是巅峰分/赛事分，不是天梯分，推不出来），要么逐人再查一次主页（多一次请求）。
+ * 用户已确认「能上榜的都是满段位」，段位图标与段位名在榜内没有信息量 —— 这也是不能照抄 Arco 行尾
+ * 「段位名 + 徽章」那组的原因。
+ * 🔴 **本人行**：`primary` 12% **满宽**底色（无圆角，口径同 Arco 2026-10-19 裁决：内缩圆角观感更差），
+ * 昵称半粗、积分转主题色；不额外加「我」标签或左侧竖条（那只是噪音）。
+ * 🔴 **行间分隔**：1dp 极细线，起点与信息列左缘对齐（[RANK_DIVIDER_INSET_DP]），末行与「加载更多」哨兵前都不画。
+ */
 @Composable
 private fun RankRow(
     info: RankInfo,
     rank: Int,
     tab: RankTab,
+    /** 该行 UID 是否等于当前活跃账号（决定满宽主题色底） */
+    isSelf: Boolean,
+    /** 是否为本页最后一行（最后一行不画分隔线，避免列表底部多一条悬空线） */
+    isLast: Boolean,
     onClick: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     val rankColor = medalColor(rank)
-    // V24（用户真机反馈图 3）：原先第二行是「巅峰积分:2310　UID:253991234」，
-    // 两个文字标签把整行挤到 Ellipsis 截断。现按用户拍板去掉标签、只留数值：
-    // 页头 Tab 已交代积分口径，靠「位置 + 颜色层级」区分 —— 积分主色稍重，UID 弱化色。
+    // 页头 Tab 已交代积分口径，行内只留数字：位置（行尾）+ 字重（SemiBold）承担「这是分数」的语义。
     val score = if (tab == RankTab.Peak) info.peakScore ?: 0 else info.score ?: 0
     val uid = uidOf(info)
-    val scoreColor = MaterialTheme.colorScheme.onSurface
-    val uidColor = MaterialTheme.colorScheme.onSurfaceVariant
     // V25：长按行直接复制该玩家 UID（与首页列表的长按语义一致）。
     val showToast = LocalToast.current
     // P1-4a：剪贴板从 Compose 的 LocalClipboardManager 换成平台入口 LocalPlatform
@@ -354,58 +399,83 @@ private fun RankRow(
             ),
         )
     }
-    val rankRow: @Composable () -> Unit = {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    platform.copyToClipboard(uid)
-                    showToast(copiedToast)
-                },
-            )
-            .padding(start = RANK_COLUMN_START_DP.dp, end = 16.dp)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 名次列：固定 RANK_SLOT_WIDTH_DP 宽 + 居中 ⇒ 头像 x 位置跨行恒定、不随位数漂移；
-        // 左右留白（行首 8dp、名次↔头像 8dp）均落在 4~8dp 区间：比旧版 16dp 收紧，
-        // 名次更贴近左缘，又不与头像粘连（V27 用户要求）。
-        // 刻意用显式 Spacer 而非 spacedBy：spacedBy 对所有子元素同间距，
-        // 表达不了"名次↔头像 8dp（收紧密接）< 头像↔信息列 16dp（跨语义组拉开）"的层次。
-        Text(
-            text = "$rank",
-            style = MaterialTheme.typography.titleMedium,
-            color = rankColor,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.width(RANK_SLOT_WIDTH_DP.dp),
-        )
-        Spacer(Modifier.width(RANK_AVATAR_GAP_DP.dp))
-        Avatar(url = info.avatarUrl, size = 44.dp, contentDescription = info.nickname)
-        Column(modifier = Modifier.weight(1f).padding(start = AVATAR_INFO_GAP_DP.dp)) {
+    val rowBody: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                // drawBehind 在 padding 之前 ⇒ 底色吃满整行宽高（不随内边距缩进），与 Arco 的满宽口径一致
+                .then(
+                    if (isSelf) {
+                        Modifier.drawBehind { drawRect(scheme.primary.copy(alpha = SELF_ROW_ALPHA)) }
+                    } else {
+                        Modifier
+                    },
+                )
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = {
+                        platform.copyToClipboard(uid)
+                        showToast(copiedToast)
+                    },
+                )
+                .padding(start = RANK_COLUMN_START_DP.dp, end = 16.dp)
+                .padding(vertical = RANK_ROW_VERTICAL_DP.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 名次列：固定 RANK_SLOT_WIDTH_DP 宽 + 居中 ⇒ 头像 x 位置跨行恒定、不随位数漂移；
+            // 左右留白（行首 8dp、名次↔头像 8dp）均落在 4~8dp 区间：比旧版 16dp 收紧，
+            // 名次更贴近左缘，又不与头像粘连（V27 用户要求）。
+            // 刻意用显式 Spacer 而非 spacedBy：spacedBy 对所有子元素同间距，
+            // 表达不了"名次↔头像 8dp（收紧密接）< 头像↔信息列 16dp（跨语义组拉开）"的层次。
             Text(
-                text = info.nickname.orEmpty(),
-                style = MaterialTheme.typography.bodyLarge,
+                text = "$rank",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (rank <= PODIUM_COUNT) FontWeight.Bold else FontWeight.Normal,
+                color = rankColor,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(RANK_SLOT_WIDTH_DP.dp),
             )
+            Spacer(Modifier.width(RANK_AVATAR_GAP_DP.dp))
+            Avatar(url = info.avatarUrl, size = 44.dp, contentDescription = info.nickname)
+            Column(modifier = Modifier.weight(1f).padding(start = AVATAR_INFO_GAP_DP.dp)) {
+                Text(
+                    text = info.nickname.orEmpty(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (isSelf) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = uid,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // 行尾：积分独占。不再和 UID 挤成「分数 · UID」两段拼接（旧版信息密度过高、扫榜要在两个语义间跳）。
+            // 2026-12-16 七轮：积分用等宽字体（同卡牌统计数值列），四位数字等宽对齐，跨行更好逐位比对。
             Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = scoreColor, fontWeight = FontWeight.Medium)) {
-                        append("$score")
-                    }
-                    append(" · ")
-                    withStyle(SpanStyle(color = uidColor)) { append(uid) }
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = scoreColor,
+                text = "$score",
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
+                fontWeight = FontWeight.SemiBold,
+                color = if (isSelf) scheme.primary else scheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
+    val withDivider: @Composable () -> Unit = {
+        Column {
+            rowBody()
+            if (!isLast) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = RANK_DIVIDER_INSET_DP.dp, end = 16.dp),
+                    thickness = 1.dp,
+                    color = scheme.outlineVariant.copy(alpha = RANK_DIVIDER_ALPHA),
+                )
+            }
+        }
     }
-    DesktopContextMenuArea(items = menu) { rankRow() }
+    DesktopContextMenuArea(items = menu) { withDivider() }
 }

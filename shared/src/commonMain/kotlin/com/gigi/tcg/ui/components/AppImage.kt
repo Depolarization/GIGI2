@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -50,15 +52,21 @@ fun AppImage(
     var phase by remember(model) { mutableStateOf(RemoteImagePhase.Loading) }
 
     Box(modifier) {
-        // 平台侧实现必须无条件绘制，理由见 PlatformRemoteImage 的注释（SizeResolver 死锁）
-        PlatformRemoteImage(
-            model = model,
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            modifier = Modifier.fillMaxSize(),
-            crossfade = crossfade,
-            onPhase = { phase = it },
-        )
+        // 🔴 key(model) 必须包住平台取图：换 model 时连同 painter/跨淡一起重建，平台侧重新从
+        // Loading 上报到 Success。否则 AppImage 自己已把 phase 重置回 Loading，而平台侧新图命中
+        // 内存/磁盘缓存时可能不再发出 Success（Success→Success 被状态流合并），相位永远卡在
+        // Loading，shimmer 无限循环盖在已加载的卡面上，整屏卡面持续闪烁。
+        key(model) {
+            // 平台侧实现必须无条件绘制，理由见 PlatformRemoteImage 的注释（SizeResolver 死锁）
+            PlatformRemoteImage(
+                model = model,
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+                crossfade = crossfade,
+                onPhase = { phase = it },
+            )
+        }
         when (phase) {
             RemoteImagePhase.Success -> Unit
             RemoteImagePhase.Error -> LoadFailurePlaceholder()
@@ -81,7 +89,9 @@ private fun StaticPlaceholder() {
 @Composable
 private fun ShimmerPlaceholder() {
     val base = MaterialTheme.colorScheme.surfaceVariant
-    val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+    // 亮带必须与底色合成成不透明色：若直接把 alpha=0.07 的 onSurface 放进渐变，刷子本身在
+    // 亮带处只有 7% 不透明度，底下的卡图会透出来，加载时整张卡面像在闪烁。
+    val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f).compositeOver(base)
 
     val transition = rememberInfiniteTransition(label = "shimmer")
     val progress by transition.animateFloat(
