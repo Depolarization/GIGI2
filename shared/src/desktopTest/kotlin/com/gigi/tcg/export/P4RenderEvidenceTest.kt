@@ -155,7 +155,7 @@ class P4RenderEvidenceTest {
     }
 
     @Test
-    fun `S2 卡组图 1080 档无品牌行且总高 1923`() {
+    fun `S2 卡组图 1200 档无品牌行且总高 1630`() {
         val ok = runCatching {
             val spec = buildDeckImageSpec(
                 deck = deck(),
@@ -169,14 +169,13 @@ class P4RenderEvidenceTest {
             val measurer = SkiaTextMeasurer(bold = true)
             val layout = computeDeckImageLayout(spec, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
             val (png, report) = renderDeckImage(spec, layout, DeckRenderAssets.load())
-            write("deck-export-1080.png", png)
-            assertEquals(1080, report.width)
-            assertEquals(layout.footerTopPx + layout.footerHeightPx, report.height)
-            assertEquals(1923, report.height, "1080 档完整 3+30 卡组应为 1923px（旧值 1965 含品牌行）")
+            write("deck-export-1200.png", png)
+            assertEquals(1200, report.width)
+            assertEquals(1630, report.height, "1200 档固定画布 1200×1630（嘟嘟bot 版式）")
             assertFalse(report.brandDrawn, "不得画出品牌行")
         }
         assumeTrue("离屏 Skia 渲染不可用：${ok.exceptionOrNull()?.message}", ok.isSuccess)
-        val file = File(outputDir, "deck-export-1080.png")
+        val file = File(outputDir, "deck-export-1200.png")
         assertTrue(file.isFile && file.length() > 1024, "S2 证据图必须落盘：${file.absolutePath}")
     }
 

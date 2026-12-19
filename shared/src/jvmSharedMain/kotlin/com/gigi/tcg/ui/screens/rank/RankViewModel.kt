@@ -58,6 +58,11 @@ class RankViewModel(private val container: GigiContainer) : ViewModel() {
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
+    // 两榜共享同一个搜索词（§4.2）：切 Tab 不清空，跨榜找同一个玩家是主路径。
+    // 搜索词只驱动 UI 层全量过滤，不发请求；搜索态不分页（loadMore 直接 return）。
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
     // 本次下拉刷新实际发起的 tab（缺陷 A 修复核心）：清除判定只认它，不认 activeTab
     private var refreshingTab: RankTab? = null
 
@@ -97,8 +102,19 @@ class RankViewModel(private val container: GigiContainer) : ViewModel() {
         fetch(RankTab.Competition, force = true)
     }
 
+    /**
+     * 搜索词变更（§4.4）：进入搜索把 visibleCount 重置为首页分片（对齐 selectTab）；
+     * 清空也回首屏分页，不承诺恢复滚动位置。切 Tab 不清空这份 query。
+     */
+    fun setQuery(value: String) {
+        _query.value = value
+        _visibleCount.value = PAGE_CHUNK
+    }
+
     /** 滚动到底：追加一页，封顶为当前榜单长度 */
     fun loadMore() {
+        // 搜索态一次全量过滤，不按 visibleCount 截断，触底哨兵与计数行也由 UI 层隐藏
+        if (_query.value.trim().isNotEmpty()) return
         val size = activeContent()?.items?.size ?: return
         _visibleCount.update { minOf(it + PAGE_CHUNK, size) }
     }

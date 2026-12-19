@@ -1,14 +1,15 @@
 // 米哈游接口客户端：合并 Web 版 client.ts（传输）+ mihoyo.ts（unwrap/退避重试）为一层，
 // 内建设计文档 §2.2 三条策略：
-// 1. retcode 集中判定（AUTH/RETRYABLE/CAPTCHA 集合见 ApiError.kt，页面禁止自行判定）；
-// 2. Cookie 自动注入（凭据明文仅本类内部拦截器可见，业务层拿不到）；
+// 1. retcode 集中判定（AUTH/RETRYABLE 集合见 ApiError.kt，页面禁止自行判定）；
+// 2. Cookie 自动注入（凭据明文仅本类内部拦截器可见，业务层拿不到）+
+//    record 域设备指纹/DS2 签名（[RecordRequestSigner]，见 RecordSigner.kt）；
 // 3. 全局 1 秒详情节流（tag == TAG_DETAIL 的请求先过 domain.Throttle）。
 
 package com.gigi.tcg.data.api
 
+import com.gigi.tcg.data.ServerApi
 import com.gigi.tcg.domain.Throttle
 import java.io.IOException
-import java.net.InetAddress
 import kotlin.coroutines.resume
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -43,31 +44,16 @@ fun retryDelayMsFor(attempt: Int, jitterMs: Long): Long =
     MihoyoClient.RETRY_BASE_DELAY_MS * (1L shl (attempt - 1).coerceIn(0, 16)) + jitterMs
 
 /**
- * 网络层诊断通道（V38 排障后保留，DEBUG 级）。
- * 只打 URL / uid / Cookie **长度** / DNS 结果 / 异常链 —— **绝不打 Cookie 内容**。
- * 排查「App 连不上但 adb shell curl 能通」这类 uid 级网络策略问题（如设备 Doze 的
- * REJECT_ALL）时，这几行是唯一能区分「没发请求 / DNS 错 / 连不上 / 响应异常」的证据。
- * JVM 单测里日志后端未 mock 会抛，故 runCatching 兜住（诊断不得影响生产逻辑）。
- * P0-B1：本文件已进 jvmSharedMain（desktop 侧无 android.util.Log），改用平台无关的
- * System.out —— Android 会把 System.out 重定向进 logcat（tag=System.out），桌面侧落控制台。
- */
-private fun diagLog(msg: String) {
-    runCatching { println("GigiNetDiag: $msg") }
-}
-
-/**
  * 是否值得再打一次（业务层退避重试的唯一判据）。
  * - kind=network（连接失败/超时/IO/解析失败）→ 可重试：瞬态网络抖动能自愈；
  * - kind=throttled（本地详情节流拒绝）→ 可重试：等一个窗口即可；
  * - 鉴权码 -100/-101 → 不可重试：应当走续命，不是重发；
- * - CAPTCHA（1034）→ 不可重试：账号/凭据级风控，重试无意义且会加重风控（见 ApiError.kt）；
  * - 其余沿用 [RETRYABLE_RETCODES]（限流/繁忙码）。
  */
 fun isRetryableError(error: ApiError): Boolean =
     when {
         error.kind == API_ERROR_KIND_RETCODE &&
-            (AUTH_FAILED_RETCODES.contains(error.retcode ?: 0) ||
-                CAPTCHA_REQUIRED_RETCODES.contains(error.retcode ?: 0)) -> false
+            AUTH_FAILED_RETCODES.contains(error.retcode ?: 0) -> false
         error.kind == API_ERROR_KIND_NETWORK ||
             error.kind == API_ERROR_KIND_THROTTLED ||
             error.cause is IOException -> true
@@ -121,8 +107,8 @@ class CookieUidTag(val uid: String)
  * 为什么公开数据不带 Cookie：
  * ① 隐私最小化——目录 / 牌池 / 分享码编解码是与账户无关的公开数据，匿名即可访问（2026-12-05 实测：
  *    不带 Cookie、不需要 DS 与任何 x-rpc-* 头），没有理由把登录凭据发给它；
- * ② 避免鉴权码 / 1034 干扰——带 Cookie 的请求会被服务端按登录态纳入风控判定（1034 人机验证、
- *    10001 未登录），公开数据走匿名通道可以避开这类与数据本身无关的失败；
+ * ② 避免鉴权码干扰——带 Cookie 的请求会被服务端按登录态判定（如 10001 未登录），
+ *    公开数据走匿名通道可以避开这类与数据本身无关的失败；
  * ③ 未登录的用户也要能用组牌器。
  */
 class PublicDataTag
@@ -131,7 +117,14 @@ class MihoyoClient(
     http: OkHttpClient,
     private val json: Json,
     private val credentials: CredentialSource,
+    /**
+     * record 域（`/game_record/app/genshin/api/...`）的设备指纹 + DS2 签名器（2026-12-18 晚）。
+     * 不传 = 纯内存设备身份（单测）；生产由 AppContainer / DesktopAppContainer 注入持久化 store。
+     */
+    private val recordSigner: RecordRequestSigner = RecordRequestSigner(null),
 ) {
+    /** 未装 Cookie 拦截器的基础客户端：getFp（公开接口，无需 Cookie）直接用它发 */
+    private val baseHttp: OkHttpClient = http
     /** 构造期装好 Cookie 注入拦截器：凭据明文不出网络层，业务调用方不可见。
      *  带 [CookieUidTag] 的请求按 tag 里的 uid 取**该账户自己**的 Cookie（多账户），其余回落激活账户。 */
     private val client: OkHttpClient = http.newBuilder()
@@ -139,15 +132,13 @@ class MihoyoClient(
         .build()
 
     /** 抽成 internal（V37-I）：JVM 单测可用假 Chain 直接驱动「按 tag 里的 uid 取 cookie」这条判据。
-     *  V57：带 [PublicDataTag] 的请求走公开通道——🔴 既不调用 credentials.cookieHeader，也不写 Cookie 头；
-     *  诊断日志照旧打出（cookieLen 记 0），排障时一眼能认出是匿名请求。 */
+     *  V57：带 [PublicDataTag] 的请求走公开通道——🔴 既不调用 credentials.cookieHeader，也不写 Cookie 头。 */
     fun cookieInterceptor(): Interceptor = Interceptor { chain ->
         val request = chain.request()
         val builder = request.newBuilder()
         val publicData = request.tag(PublicDataTag::class.java) != null
         val uid = if (publicData) null else request.tag(CookieUidTag::class.java)?.uid
         val header = if (publicData) null else credentials.cookieHeader(uid)
-        diagLog("→ ${request.url.encodedPath} uid=${uid ?: "-"} cookieLen=${header?.length ?: 0}")
         if (publicData) {
             // 防御：即使上游（调用方自带的拦截器）已经写了 Cookie，也在这里剥掉——公开请求永不外发凭据
             builder.removeHeader("Cookie")
@@ -164,10 +155,10 @@ class MihoyoClient(
      * GET 米哈游接口并返回解析后的 data。
      * retcode == 0 且 data != null → data；命中可重试错误（限流/繁忙码、network、throttled）
      * 按 [retryDelayMsFor] 指数退避 + 抖动最多重试 [MAX_RETRY_ATTEMPTS] 次（流量防抖）；
-     * 鉴权码 / CAPTCHA / 其余业务码 → 立即可判错误，不再重发；
+     * 鉴权码 / 其余业务码 → 立即可判错误，不再重发；
      * 重试耗尽后**限流类**（[THROTTLED_FALLBACK_RETCODES]）上抛 kind=throttled 并保留 retcode，
-     * 参数错误码（[PARAM_ERROR_RETCODE]）不折算、原样按 retcode 上抛；CAPTCHA 透传 retcode
-     * 供 i18n 出专属文案；网络/解析失败 → kind=network。
+     * 参数错误码（[PARAM_ERROR_RETCODE]）不折算、原样按 retcode 上抛；message 为空时按 retcode 兜底；
+     * 网络/解析失败 → kind=network。
      */
     suspend inline fun <reified T> get(
         url: String,
@@ -185,11 +176,7 @@ class MihoyoClient(
             throw ApiError(
                 API_ERROR_KIND_RETCODE,
                 message?.takeIf { it.isNotEmpty() }
-                    ?: if (CAPTCHA_REQUIRED_RETCODES.contains(code)) {
-                        CAPTCHA_REQUIRED_MESSAGE
-                    } else {
-                        "接口返回 retcode=$code"
-                    },
+                    ?: "接口返回 retcode=$code",
                 code,
             )
         }
@@ -243,7 +230,7 @@ class MihoyoClient(
 
     /**
      * 公开数据信封判定（V57）：口径照抄 [get] —— `retcode != 0 || data == null` 即抛
-     * kind=retcode 的 [ApiError]，message 为空时按 retcode 兜底（1034 用专属文案）。
+     * kind=retcode 的 [ApiError]，message 为空时按 retcode 兜底。
      * ⚠ 与 [get] 的唯一有意差异：`retcode == 0` 但 data 缺失时，服务端 message 是**成功文案**
      * （实测 `"OK"`），透传出去用户看到的就是「导入失败：OK」⇒ 这种情况不认 message，按 retcode 兜底
      * （`get()` 本体不动，由 MihoyoClientPublicTest 钉死本分支）。
@@ -255,11 +242,7 @@ class MihoyoClient(
             throw ApiError(
                 API_ERROR_KIND_RETCODE,
                 message?.takeIf { it.isNotEmpty() && retcode != 0 }
-                    ?: if (CAPTCHA_REQUIRED_RETCODES.contains(retcode)) {
-                        CAPTCHA_REQUIRED_MESSAGE
-                    } else {
-                        "接口返回 retcode=$retcode"
-                    },
+                    ?: "接口返回 retcode=$retcode",
                 retcode,
             )
         }
@@ -270,7 +253,7 @@ class MihoyoClient(
      * 退避重试循环：首次请求 + 最多 [MAX_RETRY_ATTEMPTS] 次重试（共 [MAX_RETRY_ATTEMPTS] + 1 发）。
      * 三种「再试」的入口都归一到 [isRetryableError]：
      * ① 响应信封的可重试 retcode；② 传输/解析抛出的 kind=network；③ 本地节流 kind=throttled。
-     * 不可重试错误（鉴权 / CAPTCHA / 其它业务码）当轮即出循环，由调用方按 retcode 抛错。
+     * 不可重试错误（鉴权 / 其它业务码）当轮即出循环，由调用方按 retcode 抛错。
      * 耗尽出循环时：[THROTTLED_FALLBACK_RETCODES] 里的限流码折算 kind=throttled，其余可重试码
      * （参数错误 -1）原样返回信封，交 [get] 按 retcode + 服务端原文抛错。
      * 用 while + break 而非 repeat：`return@repeat` 只是结束本次 lambda，不会跳出循环。
@@ -298,7 +281,7 @@ class MihoyoClient(
                 lastPair = outcome.getOrNull()
                 lastTransientError = null
             } else if (isRetryableError(failure)) {
-                // 只保留「还能救」的错误做兜底；鉴权 / CAPTCHA / 其它业务码当轮即出循环
+                // 只保留「还能救」的错误做兜底；鉴权 / 其它业务码当轮即出循环
                 lastTransientError = failure
             } else {
                 lastPair = null
@@ -376,20 +359,34 @@ class MihoyoClient(
         publicData: Boolean = false,
     ): String =
         withContext(Dispatchers.IO) {
-            val parsed = url.toHttpUrl()
-            // 🔍 临时诊断：解析结果决定 OkHttp 会依次尝试哪些 IP（连不上时是首要嫌疑）
-            runCatching {
-                val addrs = runCatching { InetAddress.getAllByName(parsed.host) }
-                    .getOrNull()
-                    ?.joinToString(",") { it.hostAddress ?: "?" }
-                    ?: "解析失败"
-                diagLog("dns ${parsed.host} -> $addrs")
-            }
+            val rawParsed = url.toHttpUrl()
+            // record 域（/game_record/app/genshin/api/...，且非公开匿名通道）：
+            // 按 UIGF-org 鉴权文档注入设备指纹 + 设备头 + DS2（见 RecordSigner.kt）。
+            // 其余域（event/geniusinvokationtcg、api-takumi 徽章/登录、公开卡牌广场）保持原样，不发 DS。
+            val isRecord = !publicData && rawParsed.encodedPath.startsWith(ServerApi.RECORD_PATH_PREFIX)
+            val parsed = if (isRecord) RecordAuth.sortedRecordUrl(rawParsed) else rawParsed
             val builder = Request.Builder()
                 .url(parsed)
+            if (isRecord) {
+                // 指纹是 record 域可达的前提：拿不到（getFp 网络失败等）时直接按网络错误返回，
+                // 不发注定 5003 的业务请求（也避免浪费 basicInfo 配额）；上层按信息不可达静默处理。
+                val fp = recordSigner.ensureFingerprint(baseHttp, json)
+                    ?: throw ApiError(API_ERROR_KIND_NETWORK, "设备指纹获取失败")
+                val origin = "${parsed.scheme}://${parsed.host}"
+                RecordAuth.recordHeaders(
+                    deviceId = recordSigner.deviceId(),
+                    deviceFp = fp,
+                    query = parsed.encodedQuery.orEmpty(),
+                    // record 域目前全部是 GET；POST 若启用需改为真实 body 字符串参与签名
+                    body = "",
+                    t = recordSigner.nowSeconds(),
+                    r = recordSigner.nextR(),
+                    origin = origin,
+                ).forEach { (name, value) -> builder.header(name, value) }
+            }
             // V57：有请求体走 POST，否则 GET（既有调用方都不传 body ⇒ 仍是 GET，行为不变）。
             // Content-Type 显式写进请求头：请求体的媒体类型本来要等 OkHttp 发包前（BridgeInterceptor）
-            // 才落到头上，提前写明后应用层拦截器 / 诊断能直接看到请求体类型（取值与 body.contentType() 相同）。
+            // 才落到头上，提前写明后应用层拦截器能直接看到请求体类型（取值与 body.contentType() 相同）。
             if (body != null) {
                 builder.post(body)
                 body.contentType()?.let { builder.header("Content-Type", it.toString()) }
@@ -403,15 +400,11 @@ class MihoyoClient(
             val response = suspendingCall(builder.build())
             response.use { resp ->
                 if (!resp.isSuccessful) {
-                    diagLog("✗ HTTP ${resp.code} ${url.substringBefore('?')}")
                     throw ApiError(API_ERROR_KIND_NETWORK, "网络请求失败（HTTP ${resp.code}）")
                 }
                 try {
-                    val body = resp.body?.string() ?: throw ApiError(API_ERROR_KIND_NETWORK, "响应不是有效的 JSON")
-                    diagLog("← HTTP ${resp.code} len=${body.length} ${url.substringBefore('?')}")
-                    body
+                    resp.body?.string() ?: throw ApiError(API_ERROR_KIND_NETWORK, "响应不是有效的 JSON")
                 } catch (e: IOException) {
-                    diagLog("✗ 读 body 失败 ${url.substringBefore('?')} :: ${e.javaClass.name}: ${e.message}")
                     throw ApiError(API_ERROR_KIND_NETWORK, "响应不是有效的 JSON", cause = e)
                 }
             }
@@ -426,9 +419,6 @@ class MihoyoClient(
                     }
 
                     override fun onFailure(call: Call, e: IOException) {
-                        val chainMsg = generateSequence<Throwable>(e) { it.cause }
-                            .joinToString(" <- ") { "${it.javaClass.name}: ${it.message}" }
-                        diagLog("✗ ${call.request().url} :: $chainMsg")
                         continuation.resumeWith(
                             Result.failure(ApiError(API_ERROR_KIND_NETWORK, "网络请求失败", cause = e))
                         )
@@ -463,9 +453,6 @@ class MihoyoClient(
         const val MAX_RETRY_ATTEMPTS: Int = 3
 
         const val THROTTLE_DELAY_MS: Long = 1000L
-
-        /** 1034 兜底文案（服务端 message 为空串时用，语义对齐 i18n error_captcha_required） */
-        const val CAPTCHA_REQUIRED_MESSAGE: String = "米游社要求完成人机验证，请在米游社 App 中验证后重试"
 
         /** 公开数据 POST 的请求体媒体类型（V57）：`application/json`，不带 charset 参数 */
         private val PUBLIC_JSON_MEDIA_TYPE = "application/json".toMediaType()

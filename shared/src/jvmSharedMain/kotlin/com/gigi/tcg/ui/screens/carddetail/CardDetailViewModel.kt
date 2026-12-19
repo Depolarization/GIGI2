@@ -19,6 +19,10 @@ import com.gigi.tcg.domain.CardDetailParser
 import com.gigi.tcg.domain.Throttle
 import com.gigi.tcg.i18n.TextKeys
 import com.gigi.tcg.i18n.LocaleStrings
+import com.gigi.tcg.ui.export.frameStyleActionDownload
+import com.gigi.tcg.ui.export.frameStyleCharacterDownload
+import com.gigi.tcg.ui.export.resolveDownloadFrameStyle
+import com.gigi.tcg.ui.export.resolveDownloadFrameStyleForCard
 import com.gigi.tcg.i18n.apiErrorTextLocalized
 import com.gigi.tcg.i18n.apiLangParam
 import java.util.concurrent.CancellationException
@@ -84,9 +88,17 @@ class CardDetailViewModel(
                     DownloadDir.AlbumRoot -> detail.info.name
                     DownloadDir.Avatar -> detail.baseName ?: detail.info.name
                     DownloadDir.SkillIcon -> (
-                        detail.skills + detail.autoChess?.skills.orEmpty()
+                        detail.skills + detail.autoChess?.skills.orEmpty() + detail.talents
                     ).firstOrNull { it.iconUrl == option.url }?.name
                 }?.takeIf { it.isNotBlank() } ?: TextKeys.text(TextKeys.COVER_TITLE_FALLBACK)
+                // 下载端按牌型分派（唯一读取封装）：角色牌静态卡面走角色下载档；行动牌静态卡面走行动下载档；
+                // 非静态卡面（头像/技能图标/.gif）由 resolveDownloadFrameStyle 回落 Normal
+                val baseStyle = resolveDownloadFrameStyleForCard(
+                    detail.isAction,
+                    roleStyle = container.uiPrefs.frameStyleCharacterDownload(),
+                    actionStyle = container.uiPrefs.frameStyleActionDownload(),
+                )
+                val frameStyle = resolveDownloadFrameStyle(baseStyle, option)
                 val result = container.imageSaver.saveImage(
                     url = option.url,
                     name = name,
@@ -100,6 +112,7 @@ class CardDetailViewModel(
                         DownloadDir.AlbumRoot, DownloadDir.Avatar -> null
                         DownloadDir.SkillIcon -> container.activeAccountUid.value
                     },
+                    frameStyle = frameStyle,
                 )
                 // P2-4：桌面用户取消文件对话框 ⇒ 完全静默（不 toast、不 dismiss、saving 由 finally 复位）。
                 // Android 无取消态，恒为 Saved ⇒ 文案与行为与 P2 前逐字相同（含 Saved(null) 的「已保存」）。

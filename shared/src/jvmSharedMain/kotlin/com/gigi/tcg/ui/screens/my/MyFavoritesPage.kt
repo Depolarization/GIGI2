@@ -118,6 +118,7 @@ fun MyFavoritesPage(container: GigiContainer, modifier: Modifier = Modifier) {
     // 装载幂等：同账户重入不清空（VM 只在 uid 变化时清空），命中内存缓存后静默替换 ⇒ 列表不闪。
     LaunchedEffect(activeUid) { viewModel.loadMatchList() }
 
+    // 用户裁定：对局服务端数据如实展示（不归一化/不去重/不掩码）
     val matches = matchData?.favouriteMatches.orEmpty()
 
     MySubpageScaffold(modifier = modifier) {

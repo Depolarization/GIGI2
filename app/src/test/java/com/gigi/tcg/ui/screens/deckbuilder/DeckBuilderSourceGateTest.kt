@@ -163,9 +163,16 @@ class DeckBuilderSourceGateTest {
             "生成分享码不得再自动写剪贴板",
             route.contains("clipboard.setText(AnnotatedString(notice.code))"),
         )
-        // 导出动作必须真的把结果回抛给 Route（只传回调、exporter 内部自造提示也能让上面三条绿）
+        // 导出动作直接走 prepare/save/close 落盘流程，不渲染预览、不弹对话框；结果经 onResult 回抛给 Route
         val exporter = code("DeckExport.kt")
-        assertTrue("导出结果必须回抛 onResult(deckExportFeedback(...))", exporter.contains("onResult(") && exporter.contains("deckExportFeedback("))
+        assertTrue("宿主必须构造 AndroidDeckExportPlatform", exporter.contains("AndroidDeckExportPlatform("))
+        assertTrue("宿主必须直接 prepare 会话", exporter.contains("platform.prepare()"))
+        assertTrue("宿主必须直接 save 落盘", exporter.contains("session.save()"))
+        assertTrue("宿主必须 finally close 会话", exporter.contains("session.close()"))
+        assertFalse("宿主不得引用 DeckExportDialog", exporter.contains("DeckExportDialog"))
+        assertTrue("结果必须回抛 onResult", exporter.contains("onResult("))
+        val dialogFile = File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/export/DeckExportDialog.kt")
+        assertFalse("DeckExportDialog.kt 已删除", dialogFile.exists())
     }
 
     @Test
@@ -221,6 +228,43 @@ class DeckBuilderSourceGateTest {
         assertTrue("关于分区承载说明", my.contains("Res.string.profile_section_settings"))
         // 二轮：检查更新条目不再挂版本名副标题（版本码本就不展示）。
         assertFalse("检查更新行不得再带版本号副标题", my.contains("subtitle = container.appVersionName"))
+    }
+
+    @Test
+    fun `profile settings split into download export about cards`() {
+        val my = listOf(
+            File("src/main/java/com/gigi/tcg/ui/screens/my/MyRoute.kt"),
+            File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/screens/my/MyRoute.kt"),
+        ).first { it.exists() }.readText()
+        // 三张独立分区卡：下载 → 导出 → 关于（关于卡不再混样式/字体行）
+        val downloadIdx = my.indexOf("Res.string.my_section_download")
+        val exportIdx = my.indexOf("Res.string.my_section_export")
+        val aboutIdx = my.indexOf("Res.string.profile_section_settings")
+        assertTrue("下载分区必须存在", downloadIdx >= 0)
+        assertTrue("导出分区必须存在", exportIdx >= 0)
+        assertTrue("关于分区必须存在", aboutIdx >= 0)
+        assertTrue("下载卡在导出卡之前", downloadIdx < exportIdx)
+        assertTrue("导出卡在关于卡之前", exportIdx < aboutIdx)
+        // 下载卡两行：角色牌边框 → 行动牌边框；导出卡两行边框 + 字体
+        val roleDownloadIdx = my.indexOf("CharacterDownloadStyleEntryRow(")
+        val actionDownloadIdx = my.indexOf("ActionDownloadStyleEntryRow(")
+        val roleExportIdx = my.indexOf("CharacterExportFrameEntryRow(")
+        val actionExportIdx = my.indexOf("ActionExportFrameEntryRow(")
+        val fontIdx = my.indexOf("FontEntryRow(")
+        assertTrue("下载卡两行齐全且顺序一致", roleDownloadIdx in 0..actionDownloadIdx)
+        assertTrue("下载行必须在导出分区之前", actionDownloadIdx < exportIdx)
+        assertTrue("导出卡边框两行齐全且顺序一致", roleExportIdx in 0..actionExportIdx)
+        assertTrue("字体行必须在导出分区之前", fontIdx in 0..aboutIdx)
+        val aboutSection = my.substring(aboutIdx)
+        assertFalse("关于卡不得再放角色牌下载行", aboutSection.contains("CharacterDownloadStyleEntryRow("))
+        assertFalse("关于卡不得再放行动牌下载行", aboutSection.contains("ActionDownloadStyleEntryRow("))
+        assertFalse("关于卡不得再放角色牌导出行", aboutSection.contains("CharacterExportFrameEntryRow("))
+        assertFalse("关于卡不得再放行动牌导出行", aboutSection.contains("ActionExportFrameEntryRow("))
+        assertFalse("关于卡不得再放字体行", aboutSection.contains("FontEntryRow("))
+        // 旧结构行名不得回流
+        assertFalse("下载/导出卡不得再放旧卡牌样式行", my.contains("CardStyleEntryRow("))
+        assertFalse("下载/导出卡不得再放旧角色卡导出行", my.contains("CharacterExportStyleEntryRow("))
+        assertFalse("下载/导出卡不得再放旧两项结构行", my.contains("DeckExportStyleEntryRow("))
     }
 
     // ---- V64 视觉收口闸门（用户第二轮截图反馈 + 子代理复审缺口） ----
@@ -389,7 +433,15 @@ class DeckBuilderSourceGateTest {
         val route = code("DeckBuilderRoute.kt")
         assertTrue("图片导入必须直接调起选图器", route.contains("onPickImage = { startImageImport() }"))
         assertTrue("图片导入先收起抽屉露出已有顶部加载条", route.contains("if (!desktop) scope.launch { sheetState.partialExpand() }"))
-        assertTrue("组牌器把加载态同步给主壳顶栏", route.contains("onTopBarLoadingChange") && route.contains("state.poolLoading || state.imageImporting"))
+        assertTrue(
+            "组牌器把加载态（含导出落盘中）同步给主壳顶栏右上角唯一圆形加载器",
+            route.contains("onTopBarLoadingChange") &&
+                route.contains("state.poolLoading || state.imageImporting || exporter.exporting"),
+        )
+        assertFalse(
+            "dock 标题行不得自绘第二套进度圈（导出中也走顶栏唯一加载器）",
+            drawer.contains("CircularProgressIndicator"),
+        )
         val pool = code("DeckPool.kt")
         assertFalse("卡池顶部不得再保留横向进度条", pool.contains("LinearProgressIndicator"))
         val nav = sourceText("src/main/java/com/gigi/tcg/ui/navigation/GigiNavHost.kt")
@@ -412,16 +464,6 @@ class DeckBuilderSourceGateTest {
     }
 
     @Test
-    fun `share code hint carries no character count`() {
-        val pattern = Regex("""name="deckbuilder_share_code_hint">([^<]*)<""")
-        locales.forEach { dir ->
-            val value = pattern.find(File("src/main/res/$dir/strings.xml").readText())?.groupValues?.get(1)
-            assertTrue("$dir 缺分享码说明", value != null)
-            assertFalse("$dir 的分享码说明不得再写字符数: $value", value!!.contains("68"))
-        }
-    }
-
-    @Test
     fun `dead deck builder strings stay deleted`() {
         val dead = listOf(
             "deckbuilder_result_count",
@@ -434,6 +476,7 @@ class DeckBuilderSourceGateTest {
             "deckbuilder_sort_type",
             "deckbuilder_import_overwrite",
             "deckbuilder_current_deck",
+            "deckbuilder_share_code_hint",
         )
         locales.forEach { dir ->
             val text = File("src/main/res/$dir/strings.xml").readText()

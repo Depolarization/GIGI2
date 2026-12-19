@@ -5,6 +5,7 @@
 package com.gigi.tcg.data.api
 
 import com.gigi.tcg.data.model.MyHomePageData
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.currentTime
@@ -20,6 +21,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -127,19 +129,24 @@ class MihoyoClientRetryTest {
     }
 
     @Test
-    fun `captcha 1034 fails fast with actionable text and no second request`() = runTest {
-        val (client, script) = clientWith("""{"retcode":1034,"message":"","data":null}""")
-        val start = currentTime
-        try {
-            client.get<MyHomePageData>("https://example.invalid/api/test")
-            fail("expected ApiError")
-        } catch (e: ApiError) {
-            assertEquals(API_ERROR_KIND_RETCODE, e.kind)
-            assertEquals(1034, e.retcode)
-            assertTrue("message=${e.message}", e.message?.contains("人机验证") == true)
+    fun `gate rejection 1034 and 5003 fail fast with generic text and no second request`() = runTest {
+        // 2026-12-18 晚纠偏：1034/5003 不是风控验证码（5003 根因是 record 域缺 DS/设备头），
+        // 不重试、不登出，message 为空时只按裸 retcode 兜底，不再出现任何「人机验证」文案。
+        for (code in listOf(1034, 5003)) {
+            val (client, script) = clientWith("""{"retcode":$code,"message":"","data":null}""")
+            val start = currentTime
+            try {
+                client.get<MyHomePageData>("https://example.invalid/api/test")
+                fail("expected ApiError")
+            } catch (e: ApiError) {
+                assertEquals(API_ERROR_KIND_RETCODE, e.kind)
+                assertEquals(code, e.retcode)
+                assertEquals("接口返回 retcode=$code", e.message)
+                assertFalse("message=${e.message}", e.message?.contains("人机验证") == true)
+            }
+            assertEquals("$code 不重试", 1, script.calls)
+            assertEquals(0, currentTime - start)
         }
-        assertEquals("1034 重试不可能成功，反而加重风控", 1, script.calls)
-        assertEquals(0, currentTime - start)
     }
 
     @Test
@@ -301,5 +308,14 @@ class MihoyoClientRetryTest {
         override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
 
         override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+    }
+
+    @Test
+    fun `network client keeps no temporary diagnostic println or DNS lookup`() {
+        val src = File("src/jvmSharedMain/kotlin/com/gigi/tcg/data/api/MihoyoClient.kt").readText()
+        assertFalse(src.contains("diagLog"))
+        assertFalse(src.contains("println"))
+        assertFalse(src.contains("InetAddress"))
+        assertFalse(src.contains("GigiNetDiag"))
     }
 }

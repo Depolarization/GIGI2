@@ -18,7 +18,12 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.annotation.StringRes
 import com.gigi.tcg.R
+import com.gigi.tcg.domain.deck.originalImageUrl
 import com.gigi.tcg.i18n.LocaleStrings
+import com.gigi.tcg.platform.GigiLog
+import com.gigi.tcg.ui.export.DeckFrameStyle
+import com.gigi.tcg.ui.export.DeckPngCodec
+import com.gigi.tcg.ui.export.renderFramedCardRgba
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -194,11 +199,37 @@ class CardImageSaver(private val context: Context) {
         mimeType: String,
         subDir: String? = null,
         accountUid: String? = null,
+        frameStyle: DeckFrameStyle = DeckFrameStyle.Normal,
     ): Uri? = withContext(Dispatchers.IO) {
-        val bytes = downloadBytes(url)
+        val rawBytes = downloadBytes(url)
+        // 仅静态卡面 PNG 套金/钻框；头像 / 技能图标 / .gif 一律 Normal 原样直下
+        val bytes = if (frameStyle != DeckFrameStyle.Normal && extension == "png" && !isGifBytes(rawBytes)) {
+            composeFramedPng(rawBytes, frameStyle) ?: rawBytes
+        } else {
+            rawBytes
+        }
         val fileName = coverFileName(name, extension)
         persist(bytes, fileName, mimeType, subDir, accountUid)
     }
+
+    /** 原图 → 共享解码/合成（renderFramedCardRgba）→ PNG 落盘；素材缺失或解码失败回落原图 */
+    private fun composeFramedPng(rawBytes: ByteArray, style: DeckFrameStyle): ByteArray? = runCatching {
+        val source = DeckPngCodec.decode(rawBytes)
+        val frameRes = when (style) {
+            DeckFrameStyle.Gold -> R.drawable.v38_deck_frame_gold
+            DeckFrameStyle.Diamond -> R.drawable.v38_deck_frame_diamond
+            DeckFrameStyle.Normal -> R.drawable.v38_deck_frame_normal
+        }
+        val frameBytes = context.resources.openRawResource(frameRes).use { it.readBytes() }
+        val frame = DeckPngCodec.decode(frameBytes)
+        val paddingPx = (source.width * 0.0625f).toInt().coerceAtLeast(0)
+        val framed = renderFramedCardRgba(source, frame, source.width, source.height, paddingPx)
+        DeckPngCodec.encode(framed)
+    }.onFailure { GigiLog.w("GIGI.CardImageSaver", "套框合成失败回落原图：${it.message}", it) }.getOrNull()
+
+    private fun isGifBytes(bytes: ByteArray): Boolean =
+        bytes.size >= 4 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == '8'.code.toByte()
 
     /**
      * 长图导出（V8 §3.4 / V9-C）：调用方已渲染好 Bitmap，这里只负责编码 + 落盘。
@@ -228,6 +259,18 @@ class CardImageSaver(private val context: Context) {
         persist(bytes, coverFileName(baseName, format.fileExtension()), format.mime(), subDir, accountUid)
     }
 
+    /** 直接落盘已编码好的图片字节（卡组图由软件合成器直通道编码 PNG，避免 Bitmap 预乘往返造成 ±1 色差） */
+    suspend fun saveEncodedImage(
+        bytes: ByteArray,
+        baseName: String,
+        extension: String = "png",
+        mimeType: String = "image/png",
+        subDir: String? = null,
+        accountUid: String? = null,
+    ): Uri? = withContext(Dispatchers.IO) {
+        persist(bytes, coverFileName(baseName, extension), mimeType, subDir, accountUid)
+    }
+
     /** 两条落盘路径共用：Q+ 走 MediaStore 代理写入，API 24-28 走公共目录 + MediaScanner */
     private fun persist(
         bytes: ByteArray,
@@ -243,7 +286,10 @@ class CardImageSaver(private val context: Context) {
         }
 
     private fun downloadBytes(url: String): ByteArray {
-        val request = Request.Builder().url(url).build()
+        // 落盘走原图直链：剥离 OSS/资源缩放参数，避免把 160×275 缩略图存进相册（报告 §5.2）；
+        // 无缩略参数的 URL（卡背等）原样返回，兼容既有调用链。
+        val cleanUrl = originalImageUrl(url) ?: url
+        val request = Request.Builder().url(cleanUrl).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 throw IOException(LocaleStrings.get(R.string.error_download_failed_http, response.code))

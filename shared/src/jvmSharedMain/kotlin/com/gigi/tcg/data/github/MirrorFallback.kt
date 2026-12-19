@@ -38,6 +38,7 @@ object GitHubMirror {
      */
     fun labelOf(url: String): String = when {
         url.startsWith("https://cdn.jsdelivr.net/") -> "jsDelivr"
+        url.startsWith("https://githubproxy.cc/") -> "githubproxy.cc"
         url.startsWith("https://gh-proxy.com/") -> "gh-proxy"
         url.startsWith("https://ghfast.top/") -> "ghfast.top"
         else -> "unknown"

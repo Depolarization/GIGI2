@@ -14,7 +14,6 @@ internal object TextKeyAndroid {
     fun resIdOf(key: Int): Int? = when (key) {
         TextKeys.API_ERROR_NETWORK -> R.string.error_check_network
         TextKeys.API_ERROR_THROTTLED -> R.string.error_throttled
-        TextKeys.API_ERROR_CAPTCHA -> R.string.error_captcha_required
         TextKeys.API_ERROR_GENERIC -> R.string.error_api_generic
 
         TextKeys.LOGIN_QR_TITLE -> R.string.login_qr_title
@@ -44,6 +43,11 @@ internal object TextKeyAndroid {
         TextKeys.DECK_IMPORT_TOO_MANY_ACTIONS -> R.string.deckbuilder_import_too_many_actions
         TextKeys.DECK_IMPORT_TOO_MANY_COPIES -> R.string.deckbuilder_import_too_many_copies
         TextKeys.DECK_IMPORT_NOT_RECOGNIZED -> R.string.deckbuilder_import_not_recognized
+
+        TextKeys.DECKCONVERT_SAVED -> R.string.deckconvert_saved
+        TextKeys.DECKCONVERT_SAVE_FAILED -> R.string.deckconvert_save_failed
+        TextKeys.DECKCONVERT_SHARE_FAILED -> R.string.deckconvert_share_failed
+        TextKeys.DECKCONVERT_COPIED -> R.string.deckconvert_copied
         TextKeys.ERROR_FORMAT -> R.string.error_format
         TextKeys.COMMON_UNKNOWN -> R.string.common_unknown
 

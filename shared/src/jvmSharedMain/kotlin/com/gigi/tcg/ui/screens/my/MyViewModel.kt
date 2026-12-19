@@ -1,10 +1,9 @@
 // 「我的」页状态（V35 P0 骸架）：账号管理直接投影容器级 StateFlow（accounts/activeUid），
 // 切账号/登出/添加后由 AppContainer 自动刷新，本 VM 不复制状态。
-// 个人信息接 gcg/basicInfo（昵称/牌手等级，5min TTL 内存缓存；失败静默降级 ——
-// 「我的」页总有账户本地数据可看，接口失败不影响页面可用。V36/2 起牌手等级并入账户行副标题，
-// 原「个人信息」分区卡片已删（用户第 7、14 项：与账户行重复、且一段一段加独立文本是错的）。
+// 2026-12-19：账户行不再显示牌手等级（用户指示），本页随之下线只为该字段服务的
+// gcg/basicInfo 拉取（loadProfile / profile 已删），装载链只剩四组摘要 + 头像回填。
 // P1/P2 计划在此补：卡组/卡背/收藏对局/胜冠之试四组接口数据（设计文档 §4.3 分阶段）。
-// P2 已补四组：全部沿用 loadProfile 的静默口径 —— 失败吞异常置 null，页面据此显示空态，
+// P2 已补四组：全部沿用静默口径 —— 失败吞异常置 null，页面据此显示空态，
 // 任何一组接口失败都**不允许**把「我的」页拖进错误态（一级页还有账户本地数据可看）。
 //
 // 🔴 V36/2 装载语义（用户第 12 项「进卡组页再返回，胜冠之试和收藏的数字刷新了一下」）：
@@ -20,7 +19,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gigi.tcg.data.ServerId
 import com.gigi.tcg.data.auth.StoredAccount
-import com.gigi.tcg.data.model.GcgBasicInfoData
 import com.gigi.tcg.data.model.GcgChallengeRecordData
 import com.gigi.tcg.data.model.GcgChallengeScheduleData
 import com.gigi.tcg.data.model.GcgCardBackListData
@@ -60,7 +58,7 @@ internal class AccountScopeGuard {
 
 /**
  * 错峰串行：steps 逐个执行，相邻两步之间隔 [staggerMs]。
- * 口径与首页 `runStaggeredFirstLoad` 一致（一步 → 延迟 → 下一步），只是步数从 2 扩到「我的」页的 5 组摘要；
+ * 口径与首页 `runStaggeredFirstLoad` 一致（一步 → 延迟 → 下一步），只是步数从 2 扩到「我的」页的四组摘要（另含头像回填）；
  * 提取为纯函数便于 JVM 单测钉死时序（首页那次也是并发打私有接口触发 -500004 保流后改的）。
  */
 internal suspend fun runStaggeredSteps(staggerMs: Long, steps: List<suspend () -> Unit>) {
@@ -103,11 +101,6 @@ class MyViewModel(private val container: GigiContainer) : ViewModel() {
     /** 账号列表与激活账户：容器级状态的只读投影（切账号/登出/添加后容器刷新，此处自动跟随） */
     val accounts: StateFlow<List<StoredAccount>> = container.accounts
     val activeUid: StateFlow<String?> = container.activeAccountUid
-
-    private val _profile = MutableStateFlow<GcgBasicInfoData?>(null)
-
-    /** 个人信息（昵称/牌手等级）；null = 加载中或不可用（账户行降级显示本地昵称/UID） */
-    val profile: StateFlow<GcgBasicInfoData?> = _profile.asStateFlow()
 
     private val _deckList = MutableStateFlow<GcgDeckListData?>(null)
 
@@ -203,7 +196,6 @@ class MyViewModel(private val container: GigiContainer) : ViewModel() {
     private fun clearAccountScoped() {
         jobs.values.forEach { it?.cancel() }
         jobs.clear()
-        _profile.value = null
         _deckList.value = null
         _cardBackList.value = null
         _matchList.value = null
@@ -246,14 +238,14 @@ class MyViewModel(private val container: GigiContainer) : ViewModel() {
     }
 
     /**
-     * 进「我的」页的一揽子装载：5 组摘要 + 头像回填（V36/2b 引入，V37-G 起逐账户补**全部**缺头账户）
+     * 进「我的」页的一揽子装载：**四组摘要 + 头像回填**（V36/2b 引入，V37-G 起逐账户补全部缺头账户）
      * **串行 + 错峰**（间隔 [MY_LOAD_STAGGER_MS]）。
      * 🔴 一次性并发 5 个私有接口正中米游社 -500004 保流窗口，失败率抬升；
      * 首页首刷早已改错峰（`runStaggeredFirstLoad`），本页沿用同一口径与同一间隔。
      *
      * V39-D2：入口过 [shouldLoadMyPage] 闸门 —— 同一 uid 的重复进入（切页往返、组合重入）**不再发起装载**，
      * 数字就不会每次切到本页都刷一遍；放行只有两条路：换 uid（含登出置 null）与 `force = true`（手动下拉）。
-     * 🔴 `force` 一路传到 5 组摘要的 `loadXxx(force)` ⇒ `GigiRepository.cachedPrivate(..., force)` 绕开 TtlCache；
+     * 🔴 `force` 一路传到四组摘要的 `loadXxx(force)` ⇒ `GigiRepository.cachedPrivate(..., force)` 绕开 TtlCache；
      * 头像回填步骤**不吃 force**（`planAvatarBackfill` 已筛掉有头的账户，稳态零请求，闸门语义不受影响）。
      */
     fun loadAllStaggered(force: Boolean = false, staggerMs: Long = MY_LOAD_STAGGER_MS) {
@@ -265,7 +257,6 @@ class MyViewModel(private val container: GigiContainer) : ViewModel() {
             runStaggeredSteps(
                 staggerMs,
                 listOf(
-                    { loadProfile(force) },
                     { backfillAllAvatars() },
                     { loadDeckList(force) },
                     { loadCardBackList(force) },
@@ -298,17 +289,6 @@ class MyViewModel(private val container: GigiContainer) : ViewModel() {
             } finally {
                 _refreshing.value = false
             }
-        }
-    }
-
-    /**
-     * 拉当前激活账户的个人信息（牌手等级，供账户行副标题）。
-     * 调用点：进入页面 / 激活账户变化（LaunchedEffect(activeUid)）。
-     * 失败静默：账户行总有本地昵称/UID 可显示，接口只是增强。
-     */
-    fun loadProfile(force: Boolean = false) {
-        load(_profile, force) { uid, server, f ->
-            container.repo.fetchGcgBasicInfo(uid, server, f)
         }
     }
 

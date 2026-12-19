@@ -91,8 +91,8 @@ class RankRowMaterialGateTest {
     fun `本人判定取会话 UID 与榜行 UID 比较`() {
         assertTrue("RankRoute 必须收集会话 UID", src.contains("container.sessionUid.collectAsStateWithLifecycle()"))
         assertTrue(
-            "本人行判定必须是 selfUid != null && uidOf(info) == selfUid",
-            src.contains("isSelf = selfUid != null && uidOf(info) == selfUid"),
+            "本人行判定必须是 selfUid != null && uidOf(hit.info) == selfUid",
+            src.contains("isSelf = selfUid != null && uidOf(hit.info) == selfUid"),
         )
         // 长按复制 UID 的语义不能丢（与首页列表一致）
         assertTrue("长按仍要复制 UID", rankRowBody().contains("onLongClick = {"))

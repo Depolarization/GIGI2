@@ -55,11 +55,11 @@ class DeckImageCropTest {
     }
 
     @Test
-    fun `750 档满编卡组合成贴图全部入槽且不回退占位`() {
+    fun `1200 档满编卡组合成贴图全部入槽且不回退占位`() {
         val s = spec(roleCount = 3, actionCount = 6) // 6 个种类 × 1 张 = 6 格
         val layout = computeDeckImageLayout(s, SkiaTextMeasurer(bold = true), DECK_DESKTOP_CANVAS_WIDTH_PX)
         // 桌面画布宽必须与 Android 同档
-        assertEquals(750, layout.widthPx)
+        assertEquals(1200, layout.widthPx)
         assertEquals(1f, layout.scale)
 
         val roleImages = List(layout.roleSlots.size) { solidImage(160, 275) }
@@ -68,7 +68,7 @@ class DeckImageCropTest {
 
         assertEquals(layout.roleSlots.size + layout.actionSlots.size, report.cardsDrawn)
         assertEquals(0, report.placeholders)
-        assertEquals(750, report.width)
+        assertEquals(1200, report.width)
     }
 
     @Test

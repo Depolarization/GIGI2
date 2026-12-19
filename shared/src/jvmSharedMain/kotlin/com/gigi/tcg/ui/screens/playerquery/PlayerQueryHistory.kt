@@ -3,7 +3,7 @@
 // 口径（用户拍板，2026-12-16 三轮修订）：
 // - 最多 10 条，**混排**（不按账号/服务器隔离）；
 // - 只有**查询成功**才写入 —— 查无此人 / 接口失败 / 风控屏蔽不留空壳条目；
-// - 同一 UID 再次查询 = 移到首位并刷新快照，不产生第二条；
+// - 同一 UID 只产生一条记录；再次查看原位保留、合并本次拿到的字段，不置顶重排（2026-12-19 整改）；
 // - **不提供任何删除操作**（单条删除、长按删除、清空都没有）：这是"最近查过谁"的账本，
 //   删掉才是反常操作；上限 10 条由写入时截断保证。
 //
@@ -60,9 +60,14 @@ class PlayerQueryHistory(
     val items: StateFlow<List<RecentPlayer>> = _items.asStateFlow()
 
     /**
-     * 查询成功后调用：把 [uid] 移到首位并覆盖整份快照，超出上限丢最旧一条。
+     * 查询成功后调用。两条口径（2026-12-19 用户整改）：
      *
-     * 段位在这里由 [ladderScore] 换算后连同结果一起写死 —— 落库的是**当时的段位**。
+     * 1. **部分回写不冲掉历史快照**：一次详情加载可能先到昵称、分数/头像仍缺（或被隐私屏蔽），
+     *    本次没拿到的字段沿用已落库的旧值，避免把完整记录覆盖成空昵称/占位头像/0 分。
+     * 2. **已有记录原位保留**：再次查看同一玩家只合并字段，不移到首位、不刷新查询时间；
+     *    只有全新 UID 才插到列表首位。超出上限丢最旧一条。
+     *
+     * 段位由天梯分换算后连同结果一起写死 —— 落库的是**当时的段位**。
      */
     fun record(
         uid: String,
@@ -71,22 +76,28 @@ class PlayerQueryHistory(
         ladderScore: Int,
         peakScore: Int,
     ) {
+        val prior = _items.value.firstOrNull { it.uid == uid }
         // 天梯 <1 分时 getTierStars 返回空名，正好对应"无段位不占位"的展示口径
         val tierStars = getTierStars(ladderScore)
         val entry = RecentPlayer(
             uid = uid,
-            nickname = nickname.orEmpty(),
-            avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
-            queriedAt = System.currentTimeMillis(),
-            tier = tierStars.tier,
-            tierStars = tierStars.stars,
-            ladderScore = ladderScore,
-            peakScore = peakScore,
+            nickname = nickname?.takeIf { it.isNotBlank() } ?: prior?.nickname.orEmpty(),
+            avatarUrl = avatarUrl?.takeIf { it.isNotBlank() } ?: prior?.avatarUrl,
+            queriedAt = prior?.queriedAt ?: System.currentTimeMillis(),
+            tier = tierStars.tier.ifBlank { prior?.tier.orEmpty() },
+            tierStars = if (tierStars.tier.isBlank()) prior?.tierStars ?: 0 else tierStars.stars,
+            ladderScore = if (ladderScore != 0) ladderScore else prior?.ladderScore ?: 0,
+            peakScore = if (peakScore != 0) peakScore else prior?.peakScore ?: 0,
         )
-        val next = buildList {
-            add(entry)
-            _items.value.forEach { if (it.uid != uid) add(it) }
-        }.take(MAX_ITEMS)
+        val next = if (prior != null) {
+            // 已有记录：原位替换，不参与置顶/重排
+            _items.value.map { if (it.uid == uid) entry else it }
+        } else {
+            buildList {
+                add(entry)
+                _items.value.forEach { add(it) }
+            }.take(MAX_ITEMS)
+        }
         _items.value = next
         persist(next)
     }

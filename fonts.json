@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "fonts": [
+    {
+      "fontId": "noto-sans-cjk-sc",
+      "displayName": "Noto Sans CJK SC",
+      "versionName": "2.004",
+      "versionCode": 1,
+      "license": "OFL-1.1",
+      "licenseUrl": "https://github.com/Depolarization/GIGI2/releases/download/fonts-v1/OFL.txt",
+      "copyright": "© 2014-2021 Adobe (http://www.adobe.com/).",
+      "downloadBaseUrl": "https://github.com/Depolarization/GIGI2/releases/download/fonts-v1/",
+      "files": [
+        {
+          "role": "regular",
+          "assetName": "NotoSansCJKsc-Regular-v2.004.otf",
+          "size": 16437364,
+          "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b"
+        },
+        {
+          "role": "bold",
+          "assetName": "NotoSansCJKsc-Bold-v2.004.otf",
+          "size": 17002248,
+          "sha256": "b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a"
+        }
+      ]
+    }
+  ]
+}

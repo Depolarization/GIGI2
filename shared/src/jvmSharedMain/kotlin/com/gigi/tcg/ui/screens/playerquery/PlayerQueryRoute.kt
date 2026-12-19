@@ -9,9 +9,9 @@
 // **显式提交的远端查询** —— 所以尾部必须是一个真正可点/可禁用的查询按钮（不是清空装饰），
 // 且要有 loading/disabled 语义；样式沿用图鉴的 48dp 胶囊 + surfaceContainerHigh 底。
 //
-// 提交路径：Enter（桌面硬件键经 desktopKeyHandling）或点右下查询按钮 → 打开既有的
-// 玩家详情对话框。记录不在这里写：只有详情真的拿到数据（PlayerDetailDialog 的 onContentLoaded）
-// 才写，避免查无此人/网络失败留下空壳条目。
+// 提交路径：Enter（桌面硬件键经 desktopKeyHandling）或点右下查询按钮 → push 玩家信息页
+// （2026-12-18 起不再弹对话框）。记录不在这里写：只有页面解析出身份（昵称非空）才回调宿主落库，
+// 避免查无此人/网络失败留下空壳条目。
 //
 // 2026-12-16 三轮：列表卡改成**首页「对手材料」卡的同版式**（头像 + 昵称/UID/时间 + 天梯/巅峰），
 // 只去掉胜负列（查询没有胜负）；第三行语义从「对局时间」换成「查询时间」。
@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,9 +104,11 @@ fun PlayerQueryRoute(
     modifier: Modifier = Modifier,
 ) {
     val records by history.items.collectAsStateWithLifecycle()
-    var uid by remember { mutableStateOf("") }
+    // 🔴 页面化（2026-12-18）：push 玩家信息页会把本页移出组合，remember 会丢输入框与错误提示。
+    // 只有 rememberSaveable 能保证「查询 → 返回」后原样还原（Dialog 时代本页一直在组合中，无此问题）。
+    var uid by rememberSaveable { mutableStateOf("") }
     // 只在「点过提交但格式不对」时提示，不在输入过程中一直骂人
-    var showFormatError by remember { mutableStateOf(false) }
+    var showFormatError by rememberSaveable { mutableStateOf(false) }
     val valid = uid.length == PlayerQueryHistory.UID_LENGTH
 
     val submit: () -> Unit = {
@@ -165,12 +168,12 @@ fun PlayerQueryRoute(
                     items(records, key = { it.uid }) { record ->
                         RecentPlayerCard(
                             record = record,
-                            // 点历史 = 回填输入框 + 重新查询（列表顺序会在记录成功后置顶）
+                            // 点历史 = 回填输入框 + 重新查询；已有记录原位保留，不置顶重排（2026-12-19 整改）
                             onOpen = {
                                 uid = record.uid
                                 onQueryPlayer(record.uid)
                             },
-                            // 稳定 key + animateItem：新增/同 UID 置顶都有位移动画
+                            // 稳定 key + animateItem：仅新 UID 插入有位移动画
                             modifier = Modifier.animateItem(),
                         )
                     }
@@ -347,12 +350,16 @@ private fun RecentPlayerCard(
                         maxLines = 1,
                     )
                 }
-                Text(
-                    text = "$ladderPrefix ${record.ladderScore}",
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                )
+                // 天梯分与巅峰分同一门控：快照缺分（默认 0）视为无有效快照，不显示天梯行；
+                // 避免受限玩家凭空透出一个「天梯 0」（巅峰行沿用既有 0 ⇒ 占位符惯例）。
+                if (record.ladderScore != 0) {
+                    Text(
+                        text = "$ladderPrefix ${record.ladderScore}",
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
                 Text(
                     text = if (record.peakScore == 0) {
                         peakPlaceholder

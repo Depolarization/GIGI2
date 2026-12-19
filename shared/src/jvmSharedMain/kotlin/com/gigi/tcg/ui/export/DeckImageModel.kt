@@ -1,99 +1,96 @@
-// P2-2：卡组图的**纯布局模型**（Android 对位 = app/ui/export/DeckImageExport.kt，本文件即其下沉版）。
+// 卡组图纯布局模型：按官方卡组分享图（_official_deck_sample.jpg / 用户示例图）的实测像素坐标对齐。
 //
-// 为什么要下沉：Android 用 Canvas 画、桌面用 org.jetbrains.skia 画，但**版式必须只有一份**，
-// 否则两端的网格节奏、页脚墨迹、分区标题位置一定会漂。这里只做算术与字符串，
-// 不引用 android.graphics / skia，两端渲染层都按 [DeckImageLayout] 的矩形照抄。
-//
-// 🔴 与 Android 唯一的差别是**画布宽可变**（Android 750 / 桌面 1080）：
-// 所有尺寸都写在 750 基准档，[computeDeckImageLayout] 按 `canvasWidthPx / 750` 等比换算，
-// 750 输入得到与下沉前**逐像素相同**的结果（回归由 :app 既有 DeckImageExportTest 与
-// :shared 的 deck 单测双向锁）。
-// 🔴 版式数值来源（官方参考图 1200×1630，面板 900 → 画布 750 系数 5/6）：
-// 角色牌 120×200、行动牌 96×160（6 列铺满 646 内容宽）、行列间距 14、分区标题金棕 #84603D、
-// 纸面米白 #DBD5CE、页脚两行 UID/昵称贴网格左缘、卡组名贴网格右缘同基线。
+// 版式约束（1200×1630）：
+//   - 画布 = 底图 PhotoBg 1200×1630；
+//   - 主体内容中心 x=584（官方分享图实测：标题、角色、行动牌共用这一中心）；
+//   - 角色牌固定 3 槽 144×240，y=176，x=350/512/674（槽间距 18）；
+//   - 行动牌固定 30 槽 96×160，x=251 + col×114，y=519 + row×178（槽间距 18）；
+//   - 有效卡面内缩角色 8 / 行动 6；
+//   - 标题两行「出战阵容」「出战牌组」30px、颜色 (132,96,61)、top=124 / 464，
+//     两行共用「出战阵容」宽度并围绕 x=584 居中；
+//   - 底部左侧 UID / 昵称两行（#E2E2D6，x=150），右下角官方原神 logo；
+//   - 有效卡：卡面按槽位尺寸缩放后再缩到内缩尺寸，套卡框（cid 以 "3300" 开头用异画框，否则普通框）；
+//   - 无效卡：占位图直接缩放到槽位尺寸贴上，不加内边距、不套卡框。
 package com.gigi.tcg.ui.export
 
 import com.gigi.tcg.data.model.GcgDeckCard
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-// ---- 画布 ----
+// ---- 画布（固定 1200×1630，= 部署底图尺寸） ----
 
-/** Android 出图宽（设计基准档，全部常量都写在这一档） */
-const val DECK_DESIGN_CANVAS_WIDTH_PX = 750
-
-/** Android 卡组图宽（与 [DECK_DESIGN_CANVAS_WIDTH_PX] 同值，保留旧名字给 app 调用点） */
+const val DECK_DESIGN_CANVAS_WIDTH_PX = 1200
+const val DECK_DESIGN_CANVAS_HEIGHT_PX = 1630
 const val DECK_CANVAS_WIDTH_PX = DECK_DESIGN_CANVAS_WIDTH_PX
-
-/**
- * 桌面卡组图宽。
- *
- * 🔴 2026-12-15 用户要求「Windows 导出图严格对齐安卓版」：此前桌面是 1080（×1.44），
- * 与 Android 750 出图并排看字号/描边/占位比例都对不上。这里直接取同一档 750，
- * 两端从此逐像素同源（差异只剩编码格式，见 DesktopDeckExport 的落盘注释）。
- */
 const val DECK_DESKTOP_CANVAS_WIDTH_PX = DECK_DESIGN_CANVAS_WIDTH_PX
+const val DECK_EXPORT_WIDTH_PX = DECK_DESIGN_CANVAS_WIDTH_PX
+const val DECK_EXPORT_HEIGHT_PX = DECK_DESIGN_CANVAS_HEIGHT_PX
+const val DECK_EXPORT_SCALE = 1f
 
-// ---- 分区与网格（750 基准档） ----
+// ---- 槽位与网格 ----
 
-const val DECK_BODY_PADDING_TOP_PX = 30
-const val DECK_BODY_PADDING_SIDE_PX = 30
-const val DECK_GROUP_PADDING_SIDE_PX = 22
-
-/** 角色牌恒 3 张（参考图与实测都是 3），超出钳制、不足按实际数居中 */
 const val DECK_ROLE_CARD_COUNT = 3
-
-/** 行动牌网格恒 6 列（参考图 6 列），行数 = ceil(张数/6) 自动增长 */
 const val DECK_ACTION_GRID_COLUMNS = 6
-
-/**
- * 一副合法卡组的行动牌张数：七圣召唤要求 **3 角色 + 30 行动**，
- * 接口给的是按种类去重的列表（`num` 才是张数）⇒ 版式按 6 列 × 5 行 = 30 格铺满，
- * 不满 30 时末行留空占位（压缩网格会把「这牌组不合法」掩盖掉）。
- */
 const val DECK_ACTION_FULL_DECK_COUNT = 30
 
-/** 行动牌网格行数：合法卡组恒 5 行；不满 30 时向上取整并留空占位 */
-fun actionGridRows(actionCount: Int): Int =
-    ((actionCount.coerceAtLeast(0) + DECK_ACTION_GRID_COLUMNS - 1) / DECK_ACTION_GRID_COLUMNS).coerceAtLeast(1)
+const val DECK_IMAGE_ASPECT_RATIO: Float =
+    DECK_DESIGN_CANVAS_WIDTH_PX.toFloat() / DECK_DESIGN_CANVAS_HEIGHT_PX
 
-const val DECK_ROLE_CARD_WIDTH_PX = 120
-const val DECK_ROLE_CARD_HEIGHT_PX = 200
+const val DECK_ROLE_CARD_WIDTH_PX = 144
+const val DECK_ROLE_CARD_HEIGHT_PX = 240
 const val DECK_ACTION_CARD_WIDTH_PX = 96
 const val DECK_ACTION_CARD_HEIGHT_PX = 160
-const val DECK_CARD_GRID_GAP_PX = 14
+const val DECK_CARD_GRID_GAP_PX = 18
 
-/** 卡面宽高比：接口图 URL 自带 `resize,m_fixed,h_275,w_160` */
+/** 官方分享图内容中心相对画布中心的左移量（1200 宽 → x=584） */
+const val DECK_CONTENT_CENTER_OFFSET_PX = 16
+
+fun deckContentCenterX(canvasWidthPx: Int): Int = canvasWidthPx / 2 - DECK_CONTENT_CENTER_OFFSET_PX
+
+const val DECK_ROLE_CARD_TOP_PX = 176
+const val DECK_ACTION_CARD_TOP_PX = 519
+
+const val DECK_ROLE_CARD_INNER_PADDING_PX = 8
+const val DECK_ACTION_CARD_INNER_PADDING_PX = 6
+
 const val DECK_CARD_FACE_RATIO = 275f / 160f
 
 fun deckCardHeightPx(widthPx: Int): Int = (widthPx * DECK_CARD_FACE_RATIO).roundToInt()
 
-// ---- 文字与间距（750 基准档） ----
+/** 旧 UI 枚举（对话框已按报告固定走 cid 选框；保留供既有单测编译） */
+enum class DeckFrameStyle {
+    Normal,
+    Gold,
+    Diamond;
 
-const val DECK_PILL_TEXT_PX = 22
-const val DECK_GROUP_LABEL_TEXT_PX = 22
-const val DECK_GROUP_LABEL_HEIGHT_PX = 20
-const val DECK_TOP_MARGIN_PX = 24
-const val DECK_TITLE_LINE_HEIGHT_PX = 44
-const val DECK_AUTHOR_LINE_HEIGHT_PX = 30
-const val DECK_DESC_LINE_HEIGHT_PX = 28
-const val DECK_PILL_HEIGHT_PX = 40
-const val DECK_PILL_GAP_PX = 12
-const val DECK_PILL_H_PADDING_PX = 20
-const val DECK_TITLE_TO_CARDS_GAP_PX = 20
-const val DECK_ROLE_TO_ACTION_GAP_PX = 56
-const val DECK_UID_LINE_HEIGHT_PX = 26
-const val DECK_UID_LINE_GAP_PX = 6
+    companion object {
+        val DEFAULT: DeckFrameStyle = Normal
+        val ALL: List<DeckFrameStyle> = listOf(Normal, Gold, Diamond)
+    }
+}
 
-/** 页脚 UID/昵称/卡组名字号（参考图量得 20px@750，墨迹高 13~14px） */
-const val DECK_FOOTER_TEXT_PX = 20
-const val DECK_FOOTER_HEIGHT_PX = DECK_UID_LINE_HEIGHT_PX * 2 + DECK_UID_LINE_GAP_PX + 32
-const val DECK_PLACEHOLDER_TEXT_PX = 20
+// ---- 文字与配色（严格照报告） ----
 
-// ---- 配色（参考图 PIL 采样值；导出图不跟随应用主题，写死） ----
+const val DECK_SECTION_TITLE_TEXT_PX = 30
+const val DECK_ROLE_LABEL_TOP_PX = 122
+const val DECK_ACTION_LABEL_TOP_PX = 461
 
 const val DECK_COLOR_PAPER_BG = 0xFFDBD5CE.toInt()
 const val DECK_COLOR_SECTION_TITLE = 0xFF84603D.toInt()
+
+// ---- 底部账号信息与官方 logo（官方分享图实测：x=150，两行 #E2E2D6；logo 右下 219×170） ----
+const val DECK_FOOTER_LEFT_PX = 150
+const val DECK_FOOTER_UID_TOP_PX = 1503
+const val DECK_FOOTER_NAME_TOP_PX = 1535
+const val DECK_FOOTER_UID_TEXT_PX = 20
+const val DECK_FOOTER_NAME_TEXT_PX = 20
+const val DECK_COLOR_FOOTER_LIGHT = 0xFFE2E2D6.toInt()
+
+const val DECK_LOGO_LEFT_PX = 831
+const val DECK_LOGO_TOP_PX = 1422
+const val DECK_LOGO_WIDTH_PX = 219
+const val DECK_LOGO_HEIGHT_PX = 170
+
+// 以下为其他导出模块/旧测试保留的常量
 const val DECK_COLOR_CORNER_DECO = 0xFFBCAF9E.toInt()
 const val DECK_COLOR_PANEL_BORDER = 0xFFB7A98F.toInt()
 const val DECK_COLOR_PANEL_BORDER_INNER = 0xFFCDC2AF.toInt()
@@ -101,11 +98,27 @@ const val DECK_COLOR_FOOTER_TEXT = 0xFF6E5744.toInt()
 const val DECK_COLOR_PILL_TEXT = 0xFF8A6C4A.toInt()
 const val DECK_COLOR_PLACEHOLDER_BG = 0xFFEAE0CD.toInt()
 const val DECK_COLOR_PLACEHOLDER_BORDER = 0xFFD8C9AE.toInt()
+const val DECK_FOOTER_TEXT_PX = 32
+const val DECK_UID_LINE_HEIGHT_PX = 42
+const val DECK_UID_LINE_GAP_PX = 10
+const val DECK_FOOTER_TOP_PX = 1360
+const val DECK_FOOTER_HEIGHT_PX = 140
+const val DECK_PLACEHOLDER_TEXT_PX = 20
 
-/** 一张牌的面：渲染只用图 URL 与名字（都可能为 null / 空串） */
-data class DeckCardFace(val name: String?, val imageUrl: String?)
+// ---- 数据模型 ----
 
-/** 导出图的全部文字与牌面内容（纯数据，JVM 可直接断言） */
+/** 一张牌的面：渲染只用图 URL、名字、卡牌数值 ID 与全局卡牌样式（行动牌槽位填全局值，角色牌槽位 Normal） */
+data class DeckCardFace(
+    val name: String?,
+    val imageUrl: String?,
+    val cardId: Long? = null,
+    val frameStyle: DeckFrameStyle = DeckFrameStyle.Normal,
+)
+
+/**
+ * 导出图内容。严格按报告：roleCards 恒 3 项、actionCards 恒 30 项（有效牌在前按 ID 升序，
+ * 无效/缺失牌以 cardId=null 占位符补满）；其余标题/作者等字段仅保留给调用方兼容，渲染层不绘制。
+ */
 data class DeckImageSpec(
     val title: String,
     val authorText: String,
@@ -114,372 +127,202 @@ data class DeckImageSpec(
     val roleLabel: String,
     val actionLabel: String,
     val brandText: String,
-    /** 页脚右下角多行（胜冠卡组两行）；空 = 单行 [title] */
     val footerTitleLines: List<String> = emptyList(),
     val roleCards: List<DeckCardFace>,
     val actionCards: List<DeckCardFace>,
-    /** 页脚左下角 UID（Android 由 session 注入；桌面同） */
     val uid: String? = null,
-    /** 页脚品牌行开关；默认空串 = 不画。S2 起桌面导出不再喂品牌串，与 Android 同口径 */
     val footerBrandLine: String = "",
 )
 
-/** 一张牌在图上的落位 */
 data class DeckCardSlot(val xPx: Int, val yPx: Int, val widthPx: Int, val heightPx: Int)
 
-/** 标签条上的一枚胶囊（已折行） */
-data class DeckPill(val text: String, val xPx: Int, val yPx: Int, val widthPx: Int, val heightPx: Int)
-
-/** 纯计算的版式结果（不引用平台绘图 API），绘制层只按这里的矩形照抄 */
+/** 纯计算版式结果（固定 1200×1630 报告槽位） */
 data class DeckImageLayout(
     val widthPx: Int,
     val heightPx: Int,
-    /** 画布宽 / 750，渲染层画字号与描边时用 */
     val scale: Float,
-    val textLeftPx: Int,
-    val textContentWidthPx: Int,
-    val cardsLeftPx: Int,
-    val cardsContentWidthPx: Int,
-    val titleTopPx: Int,
-    val authorTopPx: Int?,
-    val pills: List<DeckPill>,
-    val descTopPx: Int,
-    val roleLabelTopPx: Int?,
-    val actionLabelTopPx: Int?,
+    val roleLabelTopPx: Int,
+    val actionLabelTopPx: Int,
+    val sectionTitleTextPx: Int,
+    /** 恒 3 个角色槽位 */
     val roleSlots: List<DeckCardSlot>,
+    /** 恒 30 个行动槽位 */
     val actionSlots: List<DeckCardSlot>,
     val roleCardWidthPx: Int,
     val roleCardHeightPx: Int,
     val actionCardWidthPx: Int,
     val actionCardHeightPx: Int,
-    val footerTopPx: Int,
-    val footerLeftPx: Int,
-    val footerRightPx: Int,
-    // 以下为随画布缩放的文字尺寸（渲染层直接读，不再自己乘比例）
-    val sectionTitleTextPx: Int,
-    val sectionTitleBoxHeightPx: Int,
-    val footerTextPx: Int,
-    val footerLineHeightPx: Int,
-    val placeholderTextPx: Int,
-    val bodyPaddingTopPx: Int,
-    val topMarginPx: Int,
-    val footerHeightPx: Int,
-    /** 页脚品牌行基线（相对 [footerTopPx]）；0 = 不画 */
-    val footerBrandBaselinePx: Int,
-    /** 品牌行上方分隔线的 y（相对画布顶）；0 = 不画 */
-    val footerDividerTopPx: Int,
-    /**
-     * 补满模板的**空位**：不满 3 张角色 / 30 张行动时，缺的格子在图上画虚线框
-     * （2026-12-15 用户口径：「完整占位模板，留虚线绘制」）。
-     *
-     * 版式上这些格子与 [roleSlots] / [actionSlots] 同一套网格坐标，只是不带牌面：
-     * 满编卡组（3+30）时恒为空列表，因此对既有出图零影响。
-     */
-    val emptySlots: List<DeckCardSlot> = emptyList(),
+    val roleCardInnerPaddingPx: Int,
+    val actionCardInnerPaddingPx: Int,
+    val cardsLeftPx: Int,
+    val cardsContentWidthPx: Int,
 )
 
-/** 角色牌张数判据：恒钳制到 [0, 3] */
+/** 角色牌有效判据：cid 为真且十进制长度 >= 4（报告 3.4） */
+fun isValidRoleCardId(cardId: Long?): Boolean = cardId != null && cardId.toString().length >= 4
+
+/** 行动牌有效判据：cid 为真且十进制长度 >= 6（报告 3.4） */
+fun isValidActionCardId(cardId: Long?): Boolean = cardId != null && cardId.toString().length >= 6
+
+/** 卡框选择：str(cid).startswith("3300") 命中异画框，否则普通框（报告 5.6） */
+fun usesEsotericFrame(cardId: Long?): Boolean = cardId?.toString()?.startsWith("3300") == true
+
+/** 角色牌张数判据：恒钳制到 [0, 3]（识别模块沿用） */
 fun characterCardCount(size: Int): Int = size.coerceIn(0, DECK_ROLE_CARD_COUNT)
 
+/** 行动牌排序（报告：有效项按 ID 数值升序，无效项沉底） */
+fun orderActionCardsForImage(cards: List<DeckCardFace>): List<DeckCardFace> =
+    cards.sortedWith(
+        compareBy<DeckCardFace> { !isValidActionCardId(it.cardId) }
+            .thenBy { if (isValidActionCardId(it.cardId)) it.cardId ?: Long.MAX_VALUE else Long.MAX_VALUE },
+    )
+
+/** 槽位的卡面内缩矩形 */
+fun deckCardInnerRect(slot: DeckCardSlot, paddingPx: Int): DeckCardSlot =
+    DeckCardSlot(
+        xPx = slot.xPx + paddingPx,
+        yPx = slot.yPx + paddingPx,
+        widthPx = (slot.widthPx - 2 * paddingPx).coerceAtLeast(0),
+        heightPx = (slot.heightPx - 2 * paddingPx).coerceAtLeast(0),
+    )
+
 /**
- * 纯函数：算版式。[canvasWidthPx] 缺省 750（Android）；桌面传
- * [DECK_DESKTOP_CANVAS_WIDTH_PX]。所有 750 基准常量乘 `s = canvasWidthPx / 750` 后取整。
+ * 纯函数：算版式。固定 1200×1630；槽位恒为 3 + 30（与报告一致，不随牌组缺牌减少）。
  */
+@Suppress("UNUSED_PARAMETER")
 fun computeDeckImageLayout(
     spec: DeckImageSpec,
     measurer: TextMeasurer,
     canvasWidthPx: Int = DECK_CANVAS_WIDTH_PX,
 ): DeckImageLayout {
-    val s = canvasWidthPx.toFloat() / DECK_DESIGN_CANVAS_WIDTH_PX
-    fun d(base: Int): Int = (base * s).roundToInt()
-
-    val bodyTop = d(DECK_BODY_PADDING_TOP_PX)
-    val bodySide = d(DECK_BODY_PADDING_SIDE_PX)
-    val groupPad = d(DECK_GROUP_PADDING_SIDE_PX)
-    val textLeftPx = bodySide
-    val textContentWidthPx = canvasWidthPx - 2 * bodySide
-    val cardsLeftPx = textLeftPx + groupPad
-    val cardsContentWidthPx = canvasWidthPx - 2 * cardsLeftPx
-
-    val roleCardWidthPx = d(DECK_ROLE_CARD_WIDTH_PX)
-    val roleCardHeightPx = d(DECK_ROLE_CARD_HEIGHT_PX)
-    val actionCardWidthPx = d(DECK_ACTION_CARD_WIDTH_PX)
-    val actionCardHeightPx = d(DECK_ACTION_CARD_HEIGHT_PX)
-    val gridGap = d(DECK_CARD_GRID_GAP_PX)
-    val sectionTitleBox = d(DECK_GROUP_LABEL_HEIGHT_PX)
-    val titleToCards = d(DECK_TITLE_TO_CARDS_GAP_PX)
-
-    var y = bodyTop
-    val titleTopPx = y
-    if (spec.title.isNotEmpty()) {
-        y += d(DECK_TITLE_LINE_HEIGHT_PX)
-        if (spec.authorText.isNotEmpty()) y += d(6)
-    }
-    val authorTopPx: Int? = if (spec.authorText.isNotEmpty()) {
-        val top = y
-        y += d(DECK_AUTHOR_LINE_HEIGHT_PX)
-        top
-    } else {
-        null
-    }
-    var pills = emptyList<DeckPill>()
-    if (spec.pills.any { it.isNotBlank() }) {
-        y += d(8)
-        pills = layoutDeckPills(spec.pills, measurer, textLeftPx, textContentWidthPx, y, s)
-        y = pills.last().yPx + pills.last().heightPx + d(9)
-    }
-    val descTopPx = y
-
-    // 角色 / 行动牌两段网格的纯几何（不依赖 TextMeasurer）：渲染与图片识别共用同一份计算，
-    // 以后调整卡牌尺寸 / 间距 / 顶部偏移时，识别槽位自动跟随，不会各写一套导致漂移。
-    val roleCount = characterCardCount(spec.roleCards.size)
-    val hasAction = spec.actionCards.isNotEmpty()
-    val grid = computeDeckCardGrid(
-        canvasWidthPx = canvasWidthPx,
-        roleCount = roleCount,
-        actionCount = spec.actionCards.size,
-    )
-    val roleLabelTopPx = grid.roleLabelTopPx
-    val roleCells = grid.roleCells
-    val roleSlots = grid.roleSlots
-
-    val actionLabelTopPx = grid.actionLabelTopPx
-    val actionCells = grid.actionCells
-    val actionSlots = grid.actionSlots
-    val emptySlots = roleCells.drop(roleCount) + actionCells.drop(spec.actionCards.size)
-
-    // 画布高度按合法卡组的 5 行算（3+30 规则），不满 30 时末行留空占位
-    val actionRows = maxOf(actionGridRows(spec.actionCards.size), actionGridRows(DECK_ACTION_FULL_DECK_COUNT))
-    val actionBlockHeightPx = actionRows * actionCardHeightPx +
-        (actionRows - 1).coerceAtLeast(0) * gridGap
-
-    val lastBottom = if (hasAction) {
-        (actionLabelTopPx ?: y) + sectionTitleBox + titleToCards + actionBlockHeightPx
-    } else {
-        roleSlots.lastOrNull()?.let { it.yPx + it.heightPx } ?: y
-    }
-
-    // 页脚左右缘 = 行动牌网格的实际左右缘（参考图实测：UID 墨迹左缘 52 == 网格左缘 52，
-    // 卡组名墨迹右缘 697 == 网格右缘 697）⇒ 直接取网格块边界，墨迹贴齐后逐像素同源。
-    val gridBlockWidth = DECK_ACTION_GRID_COLUMNS * actionCardWidthPx + (DECK_ACTION_GRID_COLUMNS - 1) * gridGap
-    val gridLeft = (canvasWidthPx - gridBlockWidth) / 2
-    val footerLeftPx = if (hasAction) gridLeft else cardsLeftPx
-    val footerRightPx = if (hasAction) gridLeft + gridBlockWidth else cardsLeftPx + cardsContentWidthPx
-
-    val footerTopPx = lastBottom + bodyTop
-    val footerHeightPx = d(DECK_FOOTER_HEIGHT_PX)
-    val footerLineHeightPx = d(DECK_UID_LINE_HEIGHT_PX)
-    // 品牌行：页脚两行文字下方再留 8px，画一行 20→scaled 的弱化文案（桌面新增）
-    val hasBrand = spec.footerBrandLine.isNotBlank()
-    val brandDividerTop = if (hasBrand) footerTopPx + d(DECK_UID_LINE_HEIGHT_PX) * 2 + d(DECK_UID_LINE_GAP_PX) + d(6) else 0
-    // 品牌行基线与分隔线都按「相对 footerTopPx」给出，渲染层只做 footerTopPx + 偏移
-    val brandBaselineRel = if (hasBrand) (brandDividerTop - footerTopPx) + d(10) + d(DECK_UID_LINE_HEIGHT_PX) else 0
-    val heightPx = if (hasBrand) footerTopPx + brandBaselineRel + d(20) else footerTopPx + footerHeightPx
-
+    val grid = computeDeckCardGrid(canvasWidthPx = canvasWidthPx)
+    val actionLeft = grid.actionCells.first().xPx
+    val actionWidth = grid.actionCells.last().xPx + grid.actionCardWidthPx - actionLeft
     return DeckImageLayout(
         widthPx = canvasWidthPx,
-        heightPx = heightPx,
-        scale = s,
-        textLeftPx = textLeftPx,
-        textContentWidthPx = textContentWidthPx,
-        cardsLeftPx = cardsLeftPx,
-        cardsContentWidthPx = cardsContentWidthPx,
-        titleTopPx = titleTopPx,
-        authorTopPx = authorTopPx,
-        pills = pills,
-        descTopPx = descTopPx,
-        roleLabelTopPx = roleLabelTopPx,
-        actionLabelTopPx = actionLabelTopPx,
-        roleSlots = roleSlots,
-        actionSlots = actionSlots,
-        roleCardWidthPx = roleCardWidthPx,
-        roleCardHeightPx = roleCardHeightPx,
-        actionCardWidthPx = actionCardWidthPx,
-        actionCardHeightPx = actionCardHeightPx,
-        footerTopPx = footerTopPx,
-        footerLeftPx = footerLeftPx,
-        footerRightPx = footerRightPx,
-        sectionTitleTextPx = d(DECK_GROUP_LABEL_TEXT_PX),
-        sectionTitleBoxHeightPx = sectionTitleBox,
-        footerTextPx = d(DECK_FOOTER_TEXT_PX),
-        footerLineHeightPx = footerLineHeightPx,
-        placeholderTextPx = d(DECK_PLACEHOLDER_TEXT_PX),
-        bodyPaddingTopPx = bodyTop,
-        topMarginPx = d(DECK_TOP_MARGIN_PX),
-        footerHeightPx = footerHeightPx,
-        footerBrandBaselinePx = brandBaselineRel,
-        footerDividerTopPx = brandDividerTop,
-        emptySlots = emptySlots,
+        heightPx = DECK_DESIGN_CANVAS_HEIGHT_PX,
+        scale = 1f,
+        roleLabelTopPx = DECK_ROLE_LABEL_TOP_PX,
+        actionLabelTopPx = DECK_ACTION_LABEL_TOP_PX,
+        sectionTitleTextPx = DECK_SECTION_TITLE_TEXT_PX,
+        roleSlots = grid.roleCells,
+        actionSlots = grid.actionCells,
+        roleCardWidthPx = DECK_ROLE_CARD_WIDTH_PX,
+        roleCardHeightPx = DECK_ROLE_CARD_HEIGHT_PX,
+        actionCardWidthPx = DECK_ACTION_CARD_WIDTH_PX,
+        actionCardHeightPx = DECK_ACTION_CARD_HEIGHT_PX,
+        roleCardInnerPaddingPx = DECK_ROLE_CARD_INNER_PADDING_PX,
+        actionCardInnerPaddingPx = DECK_ACTION_CARD_INNER_PADDING_PX,
+        cardsLeftPx = actionLeft,
+        cardsContentWidthPx = actionWidth,
     )
 }
 
-/** 角色 / 行动牌两段网格的纯几何（不依赖 TextMeasurer；渲染与卡组图识别共用） */
+/** 角色 / 行动牌两段网格的纯几何（渲染与卡组图识别共用） */
 data class DeckCardGrid(
     val roleCardWidthPx: Int,
     val roleCardHeightPx: Int,
     val actionCardWidthPx: Int,
     val actionCardHeightPx: Int,
     val roleLabelTopPx: Int?,
-    /** 角色模板格（固定 3 格，含空位） */
     val roleCells: List<DeckCardSlot>,
-    /** 实际角色牌槽位（取前 [roleCount] 格） */
     val roleSlots: List<DeckCardSlot>,
     val actionLabelTopPx: Int?,
-    /** 行动牌模板格（满编按 30 格铺，含空位） */
     val actionCells: List<DeckCardSlot>,
-    /** 实际行动牌槽位（取前 [actionCount] 格） */
     val actionSlots: List<DeckCardSlot>,
 )
 
 /**
- * 与 [computeDeckImageLayout] 同源的纯槽位几何。
- * 750 档满编（3+30）时与导出图逐像素对齐（角色 x=181 起每 134、y=64；行动 x=52 起每 110、y=360）。
- * 图片识别直接用本函数算固定版式槽位，不另抄一份常量。
+ * 官方分享图槽位几何（1200 宽时）：
+ * 角色 start_x=350，步长 162，y=176，144×240；
+ * 行动 start_x=251，列步长 114、行步长 178，y=519，96×160。
+ * 主体围绕官方内容中心 x=584（canvasWidth/2 - 16）居中。
  */
 fun computeDeckCardGrid(
     canvasWidthPx: Int = DECK_CANVAS_WIDTH_PX,
     roleCount: Int = DECK_ROLE_CARD_COUNT,
     actionCount: Int = DECK_ACTION_FULL_DECK_COUNT,
 ): DeckCardGrid {
-    val s = canvasWidthPx.toFloat() / DECK_DESIGN_CANVAS_WIDTH_PX
-    fun d(base: Int): Int = (base * s).roundToInt()
-    val roleCardWidthPx = d(DECK_ROLE_CARD_WIDTH_PX)
-    val roleCardHeightPx = d(DECK_ROLE_CARD_HEIGHT_PX)
-    val actionCardWidthPx = d(DECK_ACTION_CARD_WIDTH_PX)
-    val actionCardHeightPx = d(DECK_ACTION_CARD_HEIGHT_PX)
-    val gridGap = d(DECK_CARD_GRID_GAP_PX)
-    val sectionTitleBox = d(DECK_GROUP_LABEL_HEIGHT_PX)
-    val titleToCards = d(DECK_TITLE_TO_CARDS_GAP_PX)
-
     val safeRoleCount = roleCount.coerceIn(0, DECK_ROLE_CARD_COUNT)
-    val safeActionCount = actionCount.coerceAtLeast(0)
-    val hasRole = safeRoleCount > 0
-    val hasAction = safeActionCount > 0
+    val safeActionCount = actionCount.coerceIn(0, DECK_ACTION_FULL_DECK_COUNT)
 
-    var y = d(DECK_TOP_MARGIN_PX)
-    val roleLabelTopPx = if (hasRole) y else null
-    if (hasRole) y += sectionTitleBox + titleToCards
-    val roleCells = if (hasRole) {
-        centeredDeckGrid(
-            count = DECK_ROLE_CARD_COUNT,
-            topPx = y,
-            cardWidthPx = roleCardWidthPx,
-            cardHeightPx = roleCardHeightPx,
-            columns = DECK_ROLE_CARD_COUNT,
-            gapPx = gridGap,
-            canvasWidthPx = canvasWidthPx,
-        )
-    } else {
-        emptyList()
-    }
-    val roleSlots = roleCells.take(safeRoleCount)
+    val roleW = DECK_ROLE_CARD_WIDTH_PX
+    val roleH = DECK_ROLE_CARD_HEIGHT_PX
+    val actionW = DECK_ACTION_CARD_WIDTH_PX
+    val actionH = DECK_ACTION_CARD_HEIGHT_PX
+    val gap = DECK_CARD_GRID_GAP_PX
+    val contentCenter = deckContentCenterX(canvasWidthPx)
 
-    y = roleCells.lastOrNull()?.let { it.yPx + it.heightPx } ?: d(DECK_TOP_MARGIN_PX)
-    if (hasRole) y += d(DECK_ROLE_TO_ACTION_GAP_PX)
-    val actionLabelTopPx = if (hasAction) y else null
-    if (hasAction) y += sectionTitleBox + titleToCards
-    val actionCellCount = if (hasAction) maxOf(safeActionCount, DECK_ACTION_FULL_DECK_COUNT) else 0
-    val actionCells = centeredDeckGrid(
-        count = actionCellCount,
-        topPx = y,
-        cardWidthPx = actionCardWidthPx,
-        cardHeightPx = actionCardHeightPx,
-        columns = DECK_ACTION_GRID_COLUMNS,
-        gapPx = gridGap,
-        canvasWidthPx = canvasWidthPx,
-    )
-    val actionSlots = actionCells.take(safeActionCount)
-    return DeckCardGrid(
-        roleCardWidthPx = roleCardWidthPx,
-        roleCardHeightPx = roleCardHeightPx,
-        actionCardWidthPx = actionCardWidthPx,
-        actionCardHeightPx = actionCardHeightPx,
-        roleLabelTopPx = roleLabelTopPx,
-        roleCells = roleCells,
-        roleSlots = roleSlots,
-        actionLabelTopPx = actionLabelTopPx,
-        actionCells = actionCells,
-        actionSlots = actionSlots,
-    )
-}
-
-/**
- * 网格：[columns] 列等距排布，整块在画布内水平居中（参考图两组牌都居中，末行不拉宽）。
- * 750 档下 6 列恰好铺满 646 内容宽（52..698），与参考图逐像素一致；
- * 1080 档宽度按 1.44 取整（138×6 + 20×5 = 928，居中后 76..1004）。
- */
-private fun centeredDeckGrid(
-    count: Int,
-    topPx: Int,
-    cardWidthPx: Int,
-    cardHeightPx: Int,
-    columns: Int,
-    gapPx: Int,
-    canvasWidthPx: Int,
-): List<DeckCardSlot> {
-    if (count <= 0) return emptyList()
-    val cols = columns.coerceAtLeast(1)
-    val blockWidth = cols * cardWidthPx + (cols - 1) * gapPx
-    val left = (canvasWidthPx - blockWidth) / 2
-    return List(count) { index ->
+    val roleBlock = DECK_ROLE_CARD_COUNT * roleW + (DECK_ROLE_CARD_COUNT - 1) * gap
+    val roleLeft = contentCenter - roleBlock / 2
+    val roleCells = List(DECK_ROLE_CARD_COUNT) { i ->
         DeckCardSlot(
-            xPx = left + (index % cols) * (cardWidthPx + gapPx),
-            yPx = topPx + (index / cols) * (cardHeightPx + gapPx),
-            widthPx = cardWidthPx,
-            heightPx = cardHeightPx,
+            xPx = roleLeft + i * (roleW + gap),
+            yPx = DECK_ROLE_CARD_TOP_PX,
+            widthPx = roleW,
+            heightPx = roleH,
         )
     }
-}
 
-/** 标签条折行：单枚胶囊超过一行宽就自己截断（[ellipsize]），绝不撑破画布 */
-private fun layoutDeckPills(
-    labels: List<String>,
-    measurer: TextMeasurer,
-    leftPx: Int,
-    contentWidthPx: Int,
-    topPx: Int,
-    s: Float,
-): List<DeckPill> {
-    val usable = labels.filter { it.isNotBlank() }
-    if (usable.isEmpty()) return emptyList()
-    val textPx = DECK_PILL_TEXT_PX * s
-    val padH = (DECK_PILL_H_PADDING_PX * s).roundToInt()
-    val pillHeight = (DECK_PILL_HEIGHT_PX * s).roundToInt()
-    val pillGap = (DECK_PILL_GAP_PX * s).roundToInt()
-    val out = ArrayList<DeckPill>(usable.size)
-    var x = leftPx
-    var rowTop = topPx
-    for (label in usable) {
-        val textWidth = ceil(measurer.measure(label, textPx))
-        val preferred = (textWidth + 2 * padH).toInt()
-        val width = minOf(preferred, contentWidthPx)
-        if (x > leftPx && x + width > leftPx + contentWidthPx) {
-            x = leftPx
-            rowTop += pillHeight + pillGap
-        }
-        val text = if (preferred > contentWidthPx) {
-            val budget = (contentWidthPx - 2 * padH).toFloat()
-            ellipsize(label, budget) { measurer.measure(it, textPx) }
-        } else {
-            label
-        }
-        out += DeckPill(text, x, rowTop, width, pillHeight)
-        x += width + pillGap
+    val actionBlock = DECK_ACTION_GRID_COLUMNS * actionW + (DECK_ACTION_GRID_COLUMNS - 1) * gap
+    val actionLeft = contentCenter - actionBlock / 2
+    val actionCells = List(DECK_ACTION_FULL_DECK_COUNT) { i ->
+        val row = i / DECK_ACTION_GRID_COLUMNS
+        val col = i % DECK_ACTION_GRID_COLUMNS
+        DeckCardSlot(
+            xPx = actionLeft + col * (actionW + gap),
+            yPx = DECK_ACTION_CARD_TOP_PX + row * (actionH + gap),
+            widthPx = actionW,
+            heightPx = actionH,
+        )
     }
-    return out
+    return DeckCardGrid(
+        roleCardWidthPx = roleW,
+        roleCardHeightPx = roleH,
+        actionCardWidthPx = actionW,
+        actionCardHeightPx = actionH,
+        roleLabelTopPx = DECK_ROLE_LABEL_TOP_PX,
+        roleCells = roleCells,
+        roleSlots = roleCells.take(safeRoleCount),
+        actionLabelTopPx = DECK_ACTION_LABEL_TOP_PX,
+        actionCells = actionCells,
+        actionSlots = actionCells.take(safeActionCount),
+    )
 }
 
-/** 按 `num` 展开成独立格（接口的 action_cards 按种类去重，num 才是张数；缺失/≤0 视为 1） */
+/** 按 `num` 展开成独立格（接口 action_cards 按种类去重，num 才是张数；缺失/≤0 视为 1） */
 fun expandActionCardsByCount(cards: List<GcgDeckCard>): List<DeckCardFace> =
     cards.flatMap { card ->
         val copies = (card.num ?: 1).coerceAtLeast(1)
-        List(copies) { DeckCardFace(card.name, card.image) }
+        List(copies) { DeckCardFace(card.name, card.image, card.id?.toLong()) }
     }
 
-/**
- * 页脚两行：`UID:<id>` + 昵称（昵称取 authorText 去掉「分享人：」前缀后的值）。
- * 参考图左下正是这两行、行距 26（750 档），实测算出的墨迹行 1258..1271 / 1284..1297。
- */
+/** 保留给识别/旧调用点的 center-crop 工具 */
+data class ImageCropRect(
+    val srcLeft: Int,
+    val srcTop: Int,
+    val srcRight: Int,
+    val srcBottom: Int,
+)
+
+fun centerCropSrcRect(srcW: Int, srcH: Int, dstW: Int, dstH: Int): ImageCropRect {
+    if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) {
+        return ImageCropRect(0, 0, srcW.coerceAtLeast(0), srcH.coerceAtLeast(0))
+    }
+    val srcRatio = srcW.toFloat() / srcH
+    val dstRatio = dstW.toFloat() / dstH
+    return if (srcRatio > dstRatio) {
+        val keepW = (srcH * dstRatio).roundToInt().coerceAtMost(srcW)
+        val left = ((srcW - keepW) / 2f).roundToInt().coerceIn(0, (srcW - keepW).coerceAtLeast(0))
+        ImageCropRect(left, 0, left + keepW, srcH)
+    } else {
+        val keepH = (srcW / dstRatio).roundToInt().coerceAtMost(srcH)
+        val top = ((srcH - keepH) / 2f).roundToInt().coerceIn(0, (srcH - keepH).coerceAtLeast(0))
+        ImageCropRect(0, top, srcW, top + keepH)
+    }
+}
+
+/** 旧页脚工具（报告版式不再绘制页脚，保留给既有调用点/单测编译） */
 fun deckFooterLines(authorText: String, uid: String?): List<String> {
     val name = authorText.substringAfter("：").ifBlank { authorText.trim() }
     val lines = ArrayList<String>(2)
@@ -488,20 +331,12 @@ fun deckFooterLines(authorText: String, uid: String?): List<String> {
     return lines
 }
 
-/** 页脚左列：让墨迹**左缘**贴 [edgePx]，返回 drawText 的 origin X（字面有 left side bearing） */
-fun deckFooterTextOriginX(edgePx: Int, inkLeftPx: Float): Float = edgePx - inkLeftPx
-
-/** 页脚右列：让墨迹**右缘**贴 [edgePx]，返回 drawText 的 origin X（配合左对齐绘制） */
-fun deckFooterTextOriginXRight(edgePx: Int, inkRightPx: Float): Float = edgePx - inkRightPx
-
 private const val MAX_DECK_BASE_NAME_CHARS = 60
 private val DECK_ILLEGAL_FILE_NAME_CHARS = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]")
 
-/** 与 CardImageSaver 同一套非法字符表（清洗口径锁在单测里） */
 fun sanitizeDeckFileName(raw: String): String =
     DECK_ILLEGAL_FILE_NAME_CHARS.replace(raw, "_").trim().trimEnd('.').take(MAX_DECK_BASE_NAME_CHARS)
 
-/** 导出文件名 base：`<label>_<牌组名>_<日期>`（后缀由平台按压缩格式补） */
 fun deckExportBaseName(deckLabel: String, deckName: String, dateText: String): String {
     val date = sanitizeDeckFileName(dateText)
     val suffix = if (date.isEmpty()) "" else "_$date"

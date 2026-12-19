@@ -50,7 +50,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -340,9 +339,6 @@ private fun DrawerTitleRow(
                     contentDescription = actionLabel,
                     done = actionCount == DECK_ACTION_LIMIT,
                 )
-            }
-            if (exporting) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             }
             if (!state.readOnly) {
                 IconButton(onClick = onUndo, enabled = canUndo) {

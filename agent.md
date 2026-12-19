@@ -85,6 +85,12 @@ Add-Type -AssemblyName System.Windows.Forms
 
 设备：Redmi K30 5G（MIUI），adb 序列号 `2162f16c`，adb 路径 `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`。
 
+### 3.0 🔴 临时文件落点（强制）
+
+- **安卓机上的临时文件**（APK 中转、`uiautomator dump`、截图、拉取的 DB/日志、临时脚本等）**一律**放 `/sdcard/Agent/tmp/` 或其子目录（如 `/sdcard/Agent/tmp/gigi-<任务ID>/`，目录不存在自行 `mkdir -p` 新建）。**禁止**落 `/data/local/tmp/`、`/sdcard/` 根目录、`/sdcard/ui.xml`、应用私有目录等其它位置；收工清理本轮子目录。
+- **拉到本机的临时文件**（截图、dump、logcat、DB、抓包等）**一律**放 `D:\Agent\tmp\` 或其子目录（如 `D:\Agent\tmp\gigi-<任务ID>/`，目录不存在自行新建）。**禁止**落在工程目录（工程根、源码树、`build\`、`.task\`、`.agent_work\`、`docs\` 等）或桌面/下载目录；收工清理本轮子目录。
+- 需长期留档的验收证据（报告引用的最终截图/日志）不属于临时文件，按工程约定归档到 `docs/`、`.task/evidence/` 等证据目录；中间产物先落上述 tmp 目录，不要先堆进工程目录。
+
 ### 3.1 两个一次性开关（不开就一步都走不动，2026-12-15 六轮实测）
 
 MIUI 默认把「装包」和「点屏」都锁死，且**都不弹窗、只在 adb 侧报错**，极易被误判成业务 bug：
@@ -98,8 +104,9 @@ MIUI 默认把「装包」和「点屏」都锁死，且**都不弹窗、只在 
 
 ```powershell
 # 装包（绕开 USB 安装限制）
-& $adb -s 2162f16c push app\build\outputs\apk\debug\app-debug.apk /data/local/tmp/gigi.apk
-& $adb -s 2162f16c shell "su -c 'pm install -r -t /data/local/tmp/gigi.apk'"   # 回 Success
+& $adb -s 2162f16c shell "mkdir -p /sdcard/Agent/tmp"
+& $adb -s 2162f16c push app\build\outputs\apk\debug\app-debug.apk /sdcard/Agent/tmp/gigi.apk
+& $adb -s 2162f16c shell "su -c 'pm install -r -t /sdcard/Agent/tmp/gigi.apk'"   # 回 Success
 
 # 点屏（绕开安全设置限制）：所有 input 命令前缀 su -c 即可
 & $adb -s 2162f16c shell "su -c 'input tap 540 1647'"
@@ -119,7 +126,7 @@ MIUI 默认把「装包」和「点屏」都锁死，且**都不弹窗、只在 
 5. 逐页核对：首页（对手卡、天梯段位在右列天梯上方）、排行榜两个 tab（榜行：名次/头像/昵称+UID/行尾积分/分隔线；本人行主题色底）、
    卡牌统计、我的页（滑到顶不出现刷新圈）、组牌器（角色/行动牌网格、抽屉）、玩家查询（输入框、最近查询、列表不提供删除）。
 6. 额外项：导出卡组图落相册（`/sdcard/Pictures`，用 `adb shell ls -l /sdcard/Pictures` 核对）、三语切换（简中/繁中/en 逐页切一遍，重点看是否串行/截断）。
-7. 截图留证：`cmd /c "adb -s 2162f16c exec-out screencap -p > build\k30-xxx.png"` —— **必须经 `cmd /c` 重定向**，
+7. 截图留证：`cmd /c "adb -s 2162f16c exec-out screencap -p > D:\Agent\tmp\gigi-k30-xxx.png"`（建议落 `D:\Agent\tmp\gigi-<任务ID>\`）—— **必须经 `cmd /c` 重定向**，
    PowerShell 的 `>` 会把二进制写成 UTF-16，得到一张打不开/全白的图（六轮踩过）。
 
 ### 3.3 点屏要按 uiautomator 给的坐标，别靠截图目测（2026-12-15 六轮）
@@ -128,8 +135,9 @@ MIUI 默认把「装包」和「点屏」都锁死，且**都不弹窗、只在 
 所以别拿截图估像素，直接 dump：
 
 ```powershell
-& $adb -s 2162f16c shell "uiautomator dump /sdcard/ui.xml" | Out-Null
-$xml = & $adb -s 2162f16c shell "cat /sdcard/ui.xml"
+& $adb -s 2162f16c shell "mkdir -p /sdcard/Agent/tmp"
+& $adb -s 2162f16c shell "uiautomator dump /sdcard/Agent/tmp/ui.xml" | Out-Null
+$xml = & $adb -s 2162f16c shell "cat /sdcard/Agent/tmp/ui.xml"
 foreach($t in @('组牌器','玩家查询','关闭','复制UID')){
   $m = [regex]::Match($xml, '<node[^>]*text="' + $t + '"[^>]*bounds="([^"]+)"')
   if($m.Success){ "$t -> " + $m.Groups[1].Value }
@@ -153,6 +161,7 @@ foreach($t in @('组牌器','玩家查询','关闭','复制UID')){
 
 ## 4. 验收分工
 
+- **🔴 UI / 设计施工必读（强制）**：任何 UI 改动或设计决策动工前，必须先完整阅读 `docs/design/GIGI-设计风格指南-2026-12-19.md`，按其分组、标题、组件、控件高度与复用纪律执行；不自造组件/颜色/圆角。
 - **Windows 副屏**：桌面端全部页面、多窗宽布局、导出卡组图（不满编虚线占位）、窗口/任务栏图标。
 - **真机**：安卓端同款页面、导出落相册、三语切换；真机结果不替代副屏结论，反之亦然。
 
@@ -253,6 +262,8 @@ foreach($t in @('组牌器','玩家查询','关闭','复制UID')){
 
 ## 6. 变更记录
 
+- 2026-12-19：§4 顶部新增**「UI / 设计施工必读（强制）」**——UI 改动/设计决策动工前必须先完整阅读 `docs/design/GIGI-设计风格指南-2026-12-19.md`。
+
 - 2026-12-15（二轮）：立规。真机默认未批准；桌面端冒烟走本机副屏；补齐副屏识别、接管与不干扰主屏、复跑前清进程的要求。
 - 2026-12-15（四轮）：新增 §5「发布与更新」——把 Arco 的发版 runbook（版本号体系、Release→清单顺序、两个致命顺序错误、
   撤包存档纪律、文案纪律、清单签名/多镜像/代码签名三项的边界）按 GIGI 的双平台口径改写；同时把 GIGI 的真实卡点写死在
@@ -282,3 +293,6 @@ foreach($t in @('组牌器','玩家查询','关闭','复制UID')){
   ④ 记录→胜冠之试**手机分支**补 `padding(top = 16.dp)`（M3 `BottomSheetScaffold` 的 `bodyPadding` top 恒为 0，真机实测 0dp 贴死 TabRow）。
   K30 已装最新包（`md5` 与本地 APK 一致）并复检 ②③④；服务端当时维护中，榜单加载不了 ⇒ ① 的真机目测未做，
   只用离屏探针 `RankRowPreviewProbeTest` 量到逐位 18px 等宽（9dp/位）。
+- 2026-12-19：新增 §3.0「临时文件落点（强制）」——安卓机上的临时文件一律 `/sdcard/Agent/tmp/`（或其子目录），
+  拉到本机的临时文件一律 `D:\Agent\tmp\`（或其子目录），均可自建；禁止落工程目录或设备其它路径。
+  §3.1/§3.2/§3.3 示例同步改到新落点（原 `/data/local/tmp/gigi.apk`、`/sdcard/ui.xml`、`build\k30-xxx.png` 作废）。

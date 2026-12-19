@@ -32,6 +32,7 @@ import com.gigi.tcg.shared.generated.about_bullet_repo
 import com.gigi.tcg.shared.generated.about_bullet_update_check
 import com.gigi.tcg.shared.generated.about_data_bullet_credential
 import com.gigi.tcg.shared.generated.about_data_bullet_qr
+import com.gigi.tcg.shared.generated.about_data_bullet_rate_limit
 import com.gigi.tcg.shared.generated.about_data_bullet_source
 import com.gigi.tcg.shared.generated.about_data_statement
 import com.gigi.tcg.shared.generated.about_fact_project
@@ -58,12 +59,14 @@ import com.gigi.tcg.shared.generated.about_tip_challenge
 import com.gigi.tcg.shared.generated.about_tip_deckbuilder
 import com.gigi.tcg.shared.generated.about_tip_delay
 import com.gigi.tcg.shared.generated.about_tip_library
+import com.gigi.tcg.shared.generated.about_tip_login_qr
 import com.gigi.tcg.shared.generated.about_tip_multi_account
 import com.gigi.tcg.shared.generated.about_tip_recent
 import com.gigi.tcg.shared.generated.about_tip_restart
 import com.gigi.tcg.shared.generated.about_tip_stats
 import com.gigi.tcg.shared.generated.about_value_project
 import com.gigi.tcg.shared.generated.about_version
+import com.gigi.tcg.shared.generated.font_license_notice
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -118,6 +121,8 @@ private val USAGE_TIP_IDS = listOf(
     Res.string.about_tip_challenge,
     // V28-D：多账户共存说明从登录页撤到这里——它是「怎么用」的行为说明，不是权限声明
     Res.string.about_tip_multi_account,
+    // 2026-12-19：登录页撤下的服务器范围/成功后自动删图说明迁入此处（与多账户条目各说一件事）
+    Res.string.about_tip_login_qr,
 )
 
 private val DECKBUILDER_TIP_IDS = listOf(
@@ -129,6 +134,8 @@ private val DECKBUILDER_TIP_IDS = listOf(
 private val DATA_SOURCE_BULLET_IDS = listOf(
     Res.string.about_data_bullet_source,
     Res.string.about_data_bullet_credential,
+    // 2026-12-19 晚：公开接口每日 30 次限流提示（查询玩家信息 / 查询文件信息）
+    Res.string.about_data_bullet_rate_limit,
     // V28-D：补首登页撤下的「二维码由米哈游通行证签发 + 按所选服务器换凭据」，
     // 「仅本机保存、不上传」这半句已由上一条 credential 覆盖，此处不重复
     Res.string.about_data_bullet_qr,
@@ -204,6 +211,12 @@ fun AboutScreen(
             append(bullet)
             append(licenseLabel)
             append(licenseValue)
+        }
+        // 导出字体（思源黑体 Noto Sans CJK SC）许可声明：随本应用关于页一并展示，设置页不再单列说明
+        val fontLicense = stringResource(Res.string.font_license_notice)
+        AboutParagraph {
+            append(bullet)
+            append(fontLicense)
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))

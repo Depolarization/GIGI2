@@ -17,7 +17,6 @@ object TextKeys {
     // ===== API 错误分类（apiErrorText 用；判据与 app 的 apiErrorMessageRes 完全同源） =====
     const val API_ERROR_NETWORK = -1001
     const val API_ERROR_THROTTLED = -1002
-    const val API_ERROR_CAPTCHA = -1003
     const val API_ERROR_GENERIC = -1004
 
     // ===== 登录页 =====
@@ -61,6 +60,12 @@ object TextKeys {
     const val SERVER_CN_GF01 = -1403
     const val SERVER_CN_QD01 = -1404
 
+    // ===== 图码互转端口反馈（非 Composable；通用成功/失败文案，异常细节只进 GigiLog） =====
+    const val DECKCONVERT_SAVED = -1701
+    const val DECKCONVERT_SAVE_FAILED = -1702
+    const val DECKCONVERT_SHARE_FAILED = -1703
+    const val DECKCONVERT_COPIED = -1704
+
     // ===== P1-4c：组牌器分享码导入的失败原因（对话框内的内联错误，非 Compose 上下文） =====
     const val DECK_IMPORT_TOO_MANY_ROLES = -1501
     const val DECK_IMPORT_TOO_MANY_ACTIONS = -1502
@@ -74,7 +79,6 @@ object TextKeys {
     val defaults: Map<Int, String> = mapOf(
         API_ERROR_NETWORK to "请检查网络重试",
         API_ERROR_THROTTLED to "请求过于频繁，请稍后重试",
-        API_ERROR_CAPTCHA to "米游社要求完成人机验证，请打开米游社 App →「我的」→「我的角色」按提示验证后重试",
         API_ERROR_GENERIC to "接口返回异常，请稍后重试",
         LOGIN_QR_TITLE to "扫码登录",
         LOGIN_NO_ROLE_NOTICE to "该米游社账号未绑定任何原神角色，请先在米游社「我的角色」中绑定后再试",
@@ -108,6 +112,10 @@ object TextKeys {
         DECK_IMPORT_TOO_MANY_ACTIONS to "行动牌超过 30 张",
         DECK_IMPORT_TOO_MANY_COPIES to "有牌超过单牌上限",
         DECK_IMPORT_NOT_RECOGNIZED to "无法识别该分享码，请检查后重试",
+        DECKCONVERT_SAVED to "已保存",
+        DECKCONVERT_SAVE_FAILED to "保存失败",
+        DECKCONVERT_SHARE_FAILED to "分享失败",
+        DECKCONVERT_COPIED to "已复制",
     )
 
     /** 取文案：平台解析器优先，取不到回落简中原文（键漏登记时返回空串并保持不崩） */

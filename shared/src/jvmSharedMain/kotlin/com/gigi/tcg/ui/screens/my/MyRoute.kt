@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.AlertDialog
@@ -62,14 +63,16 @@ import com.gigi.tcg.shared.generated.action_cancel
 import com.gigi.tcg.shared.generated.action_logout
 import com.gigi.tcg.shared.generated.cd_avatar
 import com.gigi.tcg.shared.generated.deckbuilder_entry
+import com.gigi.tcg.shared.generated.deckconvert_entry
 import com.gigi.tcg.shared.generated.my_account_current
 import com.gigi.tcg.shared.generated.my_account_subtitle
 import com.gigi.tcg.shared.generated.my_cardback_count
 import com.gigi.tcg.shared.generated.my_cardback_entry
 import com.gigi.tcg.shared.generated.my_deck_entry
-import com.gigi.tcg.shared.generated.my_profile_level
 import com.gigi.tcg.shared.generated.my_section_accounts
 import com.gigi.tcg.shared.generated.my_section_assets
+import com.gigi.tcg.shared.generated.my_section_export
+import com.gigi.tcg.shared.generated.my_section_download
 import com.gigi.tcg.shared.generated.my_section_more
 import com.gigi.tcg.shared.generated.query_title
 import com.gigi.tcg.shared.generated.my_summary_decks
@@ -83,6 +86,7 @@ import com.gigi.tcg.ui.about.rememberAboutViewModel
 import com.gigi.tcg.ui.components.Avatar
 import com.gigi.tcg.ui.components.DesktopContentFrame
 import com.gigi.tcg.ui.dialogs.about.UpdateCheckHost
+import com.gigi.tcg.ui.export.font.FontSettingsViewModel
 import com.gigi.tcg.ui.login.LocalAccountActions
 
 // 设计稿 .profile-page 的桌面宽：账户/资产/设置是设置型列表，1200dp 会把行尾摘要甩到屏幕边缘。
@@ -96,24 +100,28 @@ fun MyRoute(
     onOpenCardBack: () -> Unit,
     onOpenDeckWorkspace: () -> Unit,
     onOpenPlayerQuery: () -> Unit,
+    onOpenDeckConvert: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: MyViewModel = viewModel(key = "my", factory = MyViewModel.factory(container))
+    val fontViewModel: FontSettingsViewModel = viewModel(
+        key = "font-settings",
+        factory = FontSettingsViewModel.factory(container),
+    )
     // 更新检查：与「说明」对话框共用同一个 VM（Activity 作用域），结果弹窗由 UpdateCheckHost 托管。
     val aboutViewModel = rememberAboutViewModel(container)
     val updateState by aboutViewModel.updateState.collectAsStateWithLifecycle()
     val checkingUpdate = updateState is UpdateState.Checking
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val activeUid by viewModel.activeUid.collectAsStateWithLifecycle()
-    val profile by viewModel.profile.collectAsStateWithLifecycle()
     val deckList by viewModel.deckList.collectAsStateWithLifecycle()
     val cardBackList by viewModel.cardBackList.collectAsStateWithLifecycle()
     val actions = LocalAccountActions.current
     var logoutConfirmOpen by remember { mutableStateOf(false) }
 
-    // 进入页面 / 切换账户后拉个人信息 + ②③ 摘要：5 组**串行错峰**（VM 内部延迟），
-    // 不再一次性并发 5 个私有接口（正中米游社 -500004 保流窗口；口径同首页首刷 runStaggeredFirstLoad）。
+    // 进入页面 / 切换账户后拉四组摘要 + 头像回填：**串行错峰**（VM 内部延迟），
+    // 不再一次性并发多个私有接口（正中米游社 -500004 保流窗口；口径同首页首刷 runStaggeredFirstLoad）。
     // 🔴 这里不调 `refresh()` 式的全清重载：装载本身是幂等的 —— VM 只在**账户变化**时清空，
     // 页面重入（离开 Composition 后 LaunchedEffect 重启）静默替换缓存值，数字不再闪（用户第 12 项）。
     LaunchedEffect(activeUid) { viewModel.loadAllStaggered() }
@@ -149,8 +157,6 @@ fun MyRoute(
                         AccountRow(
                             account = account,
                             active = account.uid == activeUid,
-                            // 牌手等级只有当前会话的接口数据（profile），非激活账户行不拼这段
-                            level = if (account.uid == activeUid) profile?.level else null,
                             onSelect = { actions.switchAccount(account.uid) },
                         )
                     }
@@ -189,8 +195,29 @@ fun MyRoute(
                         onClick = onOpenPlayerQuery,
                         leadingIcon = Icons.Outlined.PersonSearch,
                     )
+                    EntryRow(
+                        label = stringResource(Res.string.deckconvert_entry),
+                        onClick = onOpenDeckConvert,
+                        leadingIcon = Icons.Outlined.SwapHoriz,
+                    )
                 }
             }
+            // 下载卡：角色牌边框 + 行动牌边框（2026-12-19 四项口径）
+            item(key = "download") {
+                SectionCard(title = stringResource(Res.string.my_section_download)) {
+                    CharacterDownloadStyleEntryRow(container.uiPrefs)
+                    ActionDownloadStyleEntryRow(container.uiPrefs)
+                }
+            }
+            // 导出卡：角色牌边框 + 行动牌边框 + 字体
+            item(key = "export") {
+                SectionCard(title = stringResource(Res.string.my_section_export)) {
+                    CharacterExportFrameEntryRow(container.uiPrefs)
+                    ActionExportFrameEntryRow(container.uiPrefs)
+                    FontEntryRow(fontViewModel)
+                }
+            }
+            // 关于卡：只留检查更新 + 说明
             item(key = "settings") {
                 SectionCard(title = stringResource(Res.string.profile_section_settings)) {
                     // 检查更新（2026-12-15 从「说明」对话框拆出）：动作条目，不出 chevron；
@@ -270,22 +297,20 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
 }
 
 /**
- * 账号行：头像 + 昵称 + 「UID · 服 · 牌手等级」，当前账户行尾 Check 并禁点（点自己无操作）。
+ * 账号行：头像 + 昵称 + 「UID · 服」，当前账户行尾 Check 并禁点（点自己无操作）。
  * V36/2，尺寸与回填口径 V37-G 更新：
  * - 头像走 [StoredAccount.avatar]，直径 [MyAccountAvatarSize]（48dp = M3 ListItem LeadingAvatar）。
  *   该字段由「我的」页装载链对 my_home_page 的回填补齐（V36/2b 引入，V37-G 起**逐账户覆盖全部账户**，
  *   见 MyViewModel.backfillAllAvatars），登录接口的 avatar_url 只是顺带兜住。
  * - 🔴 缺字段/空白（存量未补齐、接口无头像、该账户请求失败）时**保留占位回落**：
  *   [Avatar] 自己画圆形 Person 占位，不留空、不隐藏头像位（行高因此不随回填进度跳动）。
- * - 牌手等级**并进这一行副标题**，不再单独开一张「个人信息」卡片 —— 用户原话：
- *   「上面账户里已经展示了 UID 和昵称，下方再展示只是浪费空间」「说明文本应合并到已有文本」。
- * - 等级只属于激活账户（profile 接口按当前会话取），非激活行不拼这一段。
+ * - 2026-12-19 用户指示：账户行列表数据不再显示牌手等级，副标题只留 UID · 服；
+ *   「我的」页也随之下线只为该字段服务的 basicInfo 拉取。
  */
 @Composable
 private fun AccountRow(
     account: StoredAccount,
     active: Boolean,
-    level: Int?,
     onSelect: () -> Unit,
 ) {
     Row(
@@ -312,12 +337,8 @@ private fun AccountRow(
                 overflow = TextOverflow.Ellipsis,
             )
             // 分隔符沿用「我的」域既有口径（对局/旬区间也用 " · " 串），不为它单开文案
-            val subtitle = listOfNotNull(
-                stringResource(Res.string.my_account_subtitle, account.uid, account.server().displayShortName()),
-                level?.let { stringResource(Res.string.my_profile_level) + " $it" },
-            ).joinToString(" · ")
             Text(
-                subtitle,
+                stringResource(Res.string.my_account_subtitle, account.uid, account.server().displayShortName()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

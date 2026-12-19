@@ -1,9 +1,9 @@
 // P2-2：卡组图渲染（桌面 Skia）单测。
 //
-// 2026-12-15：桌面画布宽由 1080 改为与 Android 同档 750（用户要求严格对齐安卓版），
-// 因此本文件现在断言「桌面 == Android 750」同一套几何。
-// 覆盖：750 宽、三档（完整 3+30 / 缺卡 / 长名）不崩、页脚墨迹位置（≤1px）、
-// 缺图占位、PNG 魔数；桌面不画品牌行，高度走与 Android 同一无品牌行 else 分支。
+// 2026-12-17：卡组图切到嘟嘟bot 1200×1630 固定模板（底图同尺寸），桌面与 Android 同档 1200，
+// 因此本文件断言「桌面 == Android 1200」同一套几何。
+// 覆盖：1200 宽、三档（完整 3+30 / 缺卡 / 长名）不崩、页脚墨迹位置（≤1px）、
+// 缺图占位、PNG 魔数；桌面不画品牌行。
 package com.gigi.tcg.export.deck
 
 import com.gigi.tcg.data.model.GcgDeck
@@ -12,6 +12,7 @@ import com.gigi.tcg.export.stats.SkiaTextMeasurer
 import com.gigi.tcg.ui.export.DECK_CANVAS_WIDTH_PX
 import com.gigi.tcg.ui.export.DECK_DESKTOP_CANVAS_WIDTH_PX
 import com.gigi.tcg.ui.export.DeckExportTexts
+import com.gigi.tcg.ui.export.DeckFrameStyle
 import com.gigi.tcg.ui.export.buildDeckImageSpec
 import com.gigi.tcg.ui.export.computeDeckImageLayout
 import kotlin.math.abs
@@ -71,14 +72,15 @@ class DeckImageTest {
     )
 
     @Test
-    fun fullDeckRendersAt750() {
+    fun fullDeckRendersAt1200() {
         val s = spec()
         val layout = computeDeckImageLayout(s, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
-        assertEquals(750, layout.widthPx)
+        assertEquals(1200, layout.widthPx)
+        assertEquals(1630, layout.heightPx)
         assertEquals(3, layout.roleSlots.size)
         assertEquals(30, layout.actionSlots.size)
         val (png, report) = renderDeckImage(s, layout, assets)
-        assertEquals(750, report.width)
+        assertEquals(1200, report.width)
         assertEquals(layout.heightPx, report.height)
         assertEquals(33, report.cardsDrawn + report.placeholders)
         // 没有传图 ⇒ 全部占位，但一张都不能空白
@@ -88,6 +90,7 @@ class DeckImageTest {
         assertEquals(0x89.toByte(), png[0])
         assertEquals(0x50.toByte(), png[1])
         assertTrue(report.usedBackgroundImage, "纸面素材应可用（否则退化到程序化纸面）")
+        assertEquals(DeckFrameStyle.Diamond, report.frameStyle, "默认边框应为钻卡")
     }
 
     @Test
@@ -120,27 +123,22 @@ class DeckImageTest {
         val s = spec()
         val layout = computeDeckImageLayout(s, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
         val (_, report) = renderDeckImage(s, layout, assets)
-        // 参考图 750 档实测：UID 墨迹左缘 52 == 网格左缘，卡组名墨迹右缘 697 == 网格右缘。
-        // 桌面现在也是 750 档 ⇒ 直接与同一组参考值对表（此前是 1080 档换算的 75/1004）。
+        // 1200 档：行动网格 293..907，页脚两列墨迹贴网格左右缘。
         val gridLeft = layout.actionSlots.minOf { it.xPx }
         val gridRight = layout.actionSlots.maxOf { it.xPx + it.widthPx }
         assertEquals(gridLeft, report.footerInkLeftPx)
         assertEquals(gridRight, report.footerInkRightPx)
-        assertTrue(abs(gridLeft - 52) <= 1, "网格左缘 $gridLeft vs 参考图 52")
-        assertTrue(abs(gridRight - 698) <= 1, "网格右缘 $gridRight vs 参考图 698")
+        assertTrue(abs(gridLeft - 293) <= 1, "网格左缘 $gridLeft vs 嘟嘟bot 293")
+        assertTrue(abs(gridRight - 907) <= 1, "网格右缘 $gridRight vs 嘟嘟bot 907")
     }
 
     @Test
-    fun desktopHasNoBrandLineAndUsesLegacyFooterHeight() {
-        // S2：桌面导出与 Android 同口径——不画品牌行，总高走无品牌行 else 分支：
-        // heightPx = footerTopPx + footerHeightPx（品牌行分隔线 / 基线均回落为 0）。
+    fun desktopHasNoBrandLine() {
         val s = spec()
         assertTrue(s.footerBrandLine.isEmpty(), "桌面 spec 不带品牌串")
         val layout = computeDeckImageLayout(s, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
-        assertEquals(750, layout.widthPx)
-        // else 分支高度口径：页脚顶 + 页脚预留高；空品牌串不得仍占一行品牌行高度
-        assertEquals(layout.footerTopPx + layout.footerHeightPx, layout.heightPx)
-        assertEquals(layout.footerHeightPx, layout.heightPx - layout.footerTopPx)
+        assertEquals(1200, layout.widthPx)
+        assertEquals(1630, layout.heightPx)
         assertEquals(0, layout.footerDividerTopPx)
         assertEquals(0, layout.footerBrandBaselinePx)
         val (_, report) = renderDeckImage(s, layout, assets)
@@ -148,21 +146,30 @@ class DeckImageTest {
     }
 
     @Test
-    fun androidWidth750KeepsLegacyGeometry() {
-        // 750 档 = Android 出图口径，必须与下沉前逐像素一致（参考图实测：网格 52..698、行距 26）
+    fun androidWidth1200UsesDoubaoGeometry() {
+        // 1200 档 = 嘟嘟bot 模板：角色 142×232 @y160 x=371 起每 158；行动 89×144 @y472 x=293 起每 105 行距 160
         val s = spec()
         val layout = computeDeckImageLayout(s, measurer, DECK_CANVAS_WIDTH_PX)
-        assertEquals(750, layout.widthPx)
-        assertEquals(52, layout.actionSlots.minOf { it.xPx })
-        assertEquals(698, layout.actionSlots.maxOf { it.xPx + it.widthPx })
-        assertEquals(14, layout.actionSlots[1].xPx - (layout.actionSlots[0].xPx + layout.actionSlots[0].widthPx))
-        assertEquals(96, layout.actionCardWidthPx)
-        assertEquals(160, layout.actionCardHeightPx)
-        assertEquals(120, layout.roleCardWidthPx)
-        assertEquals(26, layout.footerLineHeightPx)
-        assertEquals(20, layout.footerTextPx)
-        // 页脚顶：角色牌 + 行动牌 5 行铺满后的下缘 + body padding
-        assertTrue(layout.footerTopPx > 1200)
+        assertEquals(1200, layout.widthPx)
+        assertEquals(1630, layout.heightPx)
+        assertEquals(listOf(371, 529, 687), layout.roleSlots.map { it.xPx })
+        assertTrue(layout.roleSlots.all { it.yPx == 160 && it.widthPx == 142 && it.heightPx == 232 })
+        assertEquals(listOf(293, 398, 503, 608, 713, 818), layout.actionSlots.take(6).map { it.xPx })
+        assertTrue(layout.actionSlots.all { it.widthPx == 89 && it.heightPx == 144 })
+        assertEquals(listOf(472, 632, 792, 952, 1112), layout.actionSlots.filterIndexed { i, _ -> i % 6 == 0 }.map { it.yPx })
+        assertEquals(293, layout.actionSlots.minOf { it.xPx })
+        assertEquals(907, layout.actionSlots.maxOf { it.xPx + it.widthPx })
+        assertEquals(16, layout.actionSlots[1].xPx - (layout.actionSlots[0].xPx + layout.actionSlots[0].widthPx))
+        assertEquals(42, layout.footerLineHeightPx)
+        assertEquals(32, layout.footerTextPx)
+        assertEquals(28, layout.sectionTitleTextPx)
+        assertEquals(1360, layout.footerTopPx)
+        assertEquals(293, layout.footerLeftPx)
+        assertEquals(907, layout.footerRightPx)
+        assertEquals(8, layout.roleCardInnerPaddingPx)
+        assertEquals(6, layout.actionCardInnerPaddingPx)
+        assertEquals(115, layout.roleLabelTopPx)
+        assertEquals(422, layout.actionLabelTopPx)
     }
 
     @Test
@@ -171,21 +178,23 @@ class DeckImageTest {
         val layout = computeDeckImageLayout(s, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
         assertTrue(layout.roleSlots.isEmpty())
         assertTrue(layout.actionSlots.isEmpty())
+        assertEquals(33, layout.emptySlots.size)
         val (png, report) = renderDeckImage(s, layout, assets)
         assertTrue(png.isNotEmpty())
         assertEquals(0, report.placeholders)
-        assertEquals(750, report.width)
+        assertEquals(1200, report.width)
+        assertEquals(1630, report.height)
     }
 
     @Test
     fun placeholderTextIsEllipsizedForLongNames() {
-        // 14 字牌名在 138px 宽的行动牌槽里放不下 ⇒ 占位块里的名字也必须省略，不越框
+        // 14 字牌名在 77px 宽的行动牌槽里放不下 ⇒ 占位块里的名字也必须省略，不越框
         val long = List(3) { "十四字牌名测试·第${it}号" }
         val s = spec(roleNames = long, actionNames = long)
         val layout = computeDeckImageLayout(s, measurer, DECK_DESKTOP_CANVAS_WIDTH_PX)
         val (_, report) = renderDeckImage(s, layout, assets)
         assertEquals(layout.roleSlots.size + layout.actionSlots.size, report.placeholders)
         assertTrue(report.placeholders > 0)
-        assertEquals(750, report.width)
+        assertEquals(1200, report.width)
     }
 }

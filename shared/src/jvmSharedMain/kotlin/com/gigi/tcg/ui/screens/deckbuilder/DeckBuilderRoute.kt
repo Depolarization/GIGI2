@@ -8,6 +8,9 @@ package com.gigi.tcg.ui.screens.deckbuilder
 
 import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.di.UiPrefsPort
+import com.gigi.tcg.domain.deck.convert.deckTitleFor
+import com.gigi.tcg.domain.deck.convert.draftToGcgDeck
+import com.gigi.tcg.domain.deck.convert.normalizeShareCode
 import com.gigi.tcg.ui.export.DeckExportRequest
 import com.gigi.tcg.ui.export.LocalDeckExporter
 import com.gigi.tcg.ui.platform.PlatformBackHandler
@@ -79,6 +82,9 @@ internal fun DeckBuilderRoute(
     modifier: Modifier = Modifier,
     /** 胜冠战绩回放：非空 = 只读标准组牌器（卡池可浏览，所有编辑入口收起） */
     readOnlySeed: ReadOnlyDeckSeed? = null,
+    /** 图码互转带过来的草稿（一次性）；应用后经 [onHandoffConsumed] 通知导航层清空 */
+    handoff: DeckBuilderHandoff? = null,
+    onHandoffConsumed: () -> Unit = {},
     /** 把卡池加载 / 图片导入中的状态同步给主壳顶栏，由顶栏右侧圆形进度条展示 */
     onTopBarLoadingChange: (Boolean) -> Unit = {},
 ) {
@@ -90,14 +96,7 @@ internal fun DeckBuilderRoute(
         },
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val topBarLoading = state.poolLoading || state.imageImporting
     val latestOnTopBarLoadingChange = rememberUpdatedState(onTopBarLoadingChange)
-    DisposableEffect(topBarLoading) {
-        latestOnTopBarLoadingChange.value(topBarLoading)
-        onDispose {
-            if (topBarLoading) latestOnTopBarLoadingChange.value(false)
-        }
-    }
     val showToast = LocalToast.current
     val scope = rememberCoroutineScope()
     var importOpen by rememberSaveable { mutableStateOf(false) }
@@ -112,6 +111,17 @@ internal fun DeckBuilderRoute(
     // 系统选图器：选中后在本地识别（不上传），与分享码导入共用同一套导入结果提示
     val launchDeckImagePicker = rememberDeckImagePicker { bytes ->
         viewModel.importImage(bytes)
+    }
+
+    // 图码互转 handoff：应用草稿并展开抽屉（只消费一次；空草稿不动现有草稿）
+    LaunchedEffect(handoff) {
+        if (handoff != null) {
+            if (handoff.hasContent) {
+                viewModel.applyHandoff(handoff)
+                expandAfterImport = true
+            }
+            onHandoffConsumed()
+        }
     }
 
     // 一次性提示：导入成功展开抽屉，成功 / 失败均在底部给一条简洁 Snackbar
@@ -232,7 +242,7 @@ internal fun DeckBuilderRoute(
     // P1-4c：导出器由宿主注入（Android = Bitmap 渲染 + MediaStore 落盘；桌面 = P2 提示）
     val exporter = LocalDeckExporter.current(
         DeckExportRequest(
-            deck = draftToGcgDeck(state.draft, state.cards),
+            deck = draftToGcgDeck(state.draft, state.cards) { id -> viewModel.catalogCard(id) },
             deckTitle = deckTitle,
             nickname = viewModel.sessionNickname(),
             uid = viewModel.sessionUid(),
@@ -243,6 +253,15 @@ internal fun DeckBuilderRoute(
         ),
         onShowExportResult,
     )
+    // 顶栏右上角统一圆形加载器：卡池加载 / 图片导入 / 导出落盘 都归这同一处「页面加载中」语义
+    // （dock 标题行不再自绘进度圈，见 DeckDrawer.DrawerTitleRow）
+    val topBarLoading = state.poolLoading || state.imageImporting || exporter.exporting
+    DisposableEffect(topBarLoading) {
+        latestOnTopBarLoadingChange.value(topBarLoading)
+        onDispose {
+            if (topBarLoading) latestOnTopBarLoadingChange.value(false)
+        }
+    }
 
     if (desktop) {
         // 桌面：左侧「Tab + 卡池」与右侧「当前牌组」并列，牌组不再盖在卡池上。

@@ -17,6 +17,10 @@ import com.gigi.tcg.domain.deck.DeckImportInvalid
 import com.gigi.tcg.domain.deck.DeckImportResult
 import com.gigi.tcg.domain.deck.ImportCard
 import com.gigi.tcg.domain.deck.actionCount
+import com.gigi.tcg.domain.deck.convert.canProduceDeck
+import com.gigi.tcg.domain.deck.convert.isUnrecognizedCodeError
+import com.gigi.tcg.domain.deck.convert.normalizeShareCode
+import com.gigi.tcg.domain.deck.convert.toImportOutcome
 import com.gigi.tcg.domain.deck.cycleAction
 import com.gigi.tcg.domain.deck.importDeck
 import com.gigi.tcg.domain.deck.image.DeckImageRecognitionResult
@@ -104,8 +108,13 @@ data class DeckBuilderUiState(
      * 导出**图片**的门槛（2026-12-15 用户口径）：只要草稿里至少有 1 张牌就行，
      * 不满 3 角色 / 30 行动也允许导出（缺的格子画虚线占位，见 `DeckImageLayout.emptySlots`）。
      * 与 [canProduce] 分开：分享码仍要求满编合法卡组（服务端不认半成品）。
+     *
+     * 🔴 目录在途（[resolving]）时禁止导出：冷启动目录异步解析，此时快照的 `cards` 映射尚未合并
+     * 到行动牌资料，按空 URL 渲染会整副牌落到占位背图（真机冷启动复现：角色目录走磁盘先到、
+     * 按角色组合的行动牌池后到，早导出的行动牌全空 URL）。解析失败（终端态，[resolving]=false）
+     * 仍允许按「未知卡牌」占位导出，抽屉另有重试入口。
      */
-    val canExportImage: Boolean get() = hasCards(draft)
+    val canExportImage: Boolean get() = hasCards(draft) && !resolving
 
     /** 生成分享码的门槛：与 [canProduce] 同义，语义化别名让调用点读得懂「为什么禁用」 */
     val canProduceCode: Boolean get() = canProduce
@@ -169,6 +178,12 @@ class DeckBuilderViewModel(
     /** 分享码缓存：(roleIds, sortedActionIds) → code；同一份牌组重复点「分享码」不再打网络 */
     private var cachedShareCode: Pair<String, String>? = null
 
+    /** 初始草稿恢复是否已完成（图码互转 handoff 必须在恢复完成后再应用，否则会被异步恢复覆盖） */
+    private var initialRestoreDone = false
+
+    /** 恢复完成前收到的 handoff（待恢复结束后应用） */
+    private var pendingHandoff: DeckBuilderHandoff? = null
+
     private val _uiState = MutableStateFlow(DeckBuilderUiState())
     val uiState: StateFlow<DeckBuilderUiState> = _uiState.asStateFlow()
 
@@ -197,6 +212,11 @@ class DeckBuilderViewModel(
             viewModelScope.launch {
                 val draft = withContext(Dispatchers.IO) { container.deckDraftStore.load() }
                 if (hasCards(draft)) _uiState.update { it.copy(draft = draft) }
+                initialRestoreDone = true
+                pendingHandoff?.let { pending ->
+                    pendingHandoff = null
+                    applyHandoffNow(pending)
+                }
                 loadCatalog()
             }
             // 图鉴索引与卡池并行：失败只意味着角色牌没有详情入口，不影响组牌
@@ -319,6 +339,26 @@ class DeckBuilderViewModel(
         setDraft(DeckDraft())
         // 角色清空 ⇒ 行动牌池回到「无角色过滤」的全量通用牌；清空成功不再弹提示
         reloadActionsForRoles(emptyList(), showAutoRemoved = false)
+    }
+
+    /**
+     * 图码互转 → 组牌器：带着当前选择（草稿）+ 卡面资料进来。
+     * 初始草稿恢复还没完成时先挂起，等恢复结束后再应用（否则会被异步恢复覆盖）。
+     */
+    fun applyHandoff(handoff: DeckBuilderHandoff) {
+        if (readOnly) return
+        if (!initialRestoreDone) {
+            pendingHandoff = handoff
+            return
+        }
+        applyHandoffNow(handoff)
+    }
+
+    private fun applyHandoffNow(handoff: DeckBuilderHandoff) {
+        mergeCards(handoff.cards.values.toList())
+        setDraft(handoff.draft)
+        _uiState.update { it.copy(resolveFailed = false) }
+        reloadActionsForRoles(handoff.draft.roleIds, showAutoRemoved = false)
     }
 
     fun retryResolveCards() {
@@ -499,6 +539,15 @@ class DeckBuilderViewModel(
         persistDraft(snapshot)
         if (rolesChanged) reloadActionsForRoles(snapshot.roleIds, showAutoRemoved = false)
     }
+
+    /**
+     * 导出快照取权威卡面资料：`cards` 并集 → 角色池 → 行动牌池，任一命中即返回。
+     * 目录在途时池内可能已有牌而并集尚未合并，这条回退堵住合并窗口；查不到返回 null（不伪造 URL）。
+     */
+    fun catalogCard(id: Int): DeckCard? =
+        _uiState.value.cards[id]
+            ?: _uiState.value.rolePool.firstOrNull { it.id == id }
+            ?: _uiState.value.actionPool.firstOrNull { it.id == id }
 
     /** 导出图页脚用的当前会话 UID（读容器镜像；未登录时为 null，导出仍可用但页脚不画 UID） */
     fun sessionUid(): String? = container.sessionUid.value

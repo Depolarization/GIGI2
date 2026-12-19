@@ -6,6 +6,17 @@ package com.gigi.tcg.ui.export
 
 import com.gigi.tcg.data.model.GcgDeck
 
+/**
+ * 导出会话在 prepare() 读一次两项导出样式，分别盖到行动牌槽位与角色牌槽位（互不串用）。
+ */
+fun DeckImageSpec.withFrameStyles(
+    actionStyle: DeckFrameStyle,
+    characterStyle: DeckFrameStyle,
+): DeckImageSpec = copy(
+    actionCards = actionCards.map { it.copy(frameStyle = actionStyle) },
+    roleCards = roleCards.map { it.copy(frameStyle = characterStyle) },
+)
+
 /** 卡组图上的 5 条文案（默认值取自 values/strings.xml，逐字一致） */
 data class DeckExportTexts(
     val authorPrefix: String,
@@ -39,8 +50,23 @@ fun buildDeckImageSpec(
     footerTitleLines: List<String> = emptyList(),
     texts: DeckExportTexts = DeckExportTexts.Chinese,
 ): DeckImageSpec {
-    val roleCards = deck.avatarCards.orEmpty().map { DeckCardFace(it.name, it.image) }
-    val actionCards = expandActionCardsByCount(deck.actionCards.orEmpty())
+    // 严格按报告 3.4：
+    // - 角色牌前 3 个位置原样保留，ID 无效（非真值或位数 < 4）的留在原位作为占位；
+    // - 行动牌只收有效项（ID 位数 >= 6），按卡牌数值 ID 升序排在前；无效项统一变成占位排在末尾；
+    // - 总槽位固定 3 + 30，不足 30 的行动牌用占位补齐。
+    val placeholder = DeckCardFace(name = null, imageUrl = null, cardId = null)
+    val rawRoles = deck.avatarCards.orEmpty().take(DECK_ROLE_CARD_COUNT)
+    val roleCards = List(DECK_ROLE_CARD_COUNT) { index ->
+        val face = rawRoles.getOrNull(index)
+            ?.let { DeckCardFace(it.name, it.image, it.id?.toLong()) }
+        if (face != null && isValidRoleCardId(face.cardId)) face else placeholder
+    }
+    val expandedActions = expandActionCardsByCount(deck.actionCards.orEmpty())
+    val validActions = expandedActions
+        .filter { isValidActionCardId(it.cardId) }
+        .sortedBy { it.cardId ?: Long.MAX_VALUE }
+        .take(DECK_ACTION_FULL_DECK_COUNT)
+    val actionCards = validActions + List(DECK_ACTION_FULL_DECK_COUNT - validActions.size) { placeholder }
     val author = nickname?.takeIf { it.isNotBlank() } ?: uid?.takeIf { it.isNotBlank() }
     val desc = listOf(
         texts.cardSummary.format(roleCards.size, actionCards.size),

@@ -1,0 +1,17 @@
+Font: Noto Sans CJK SC (思源黑体 · 简体中文全量 OTF)
+Source repository: https://github.com/notofonts/noto-cjk
+Source tag: Sans2.004
+Source files:
+  - Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf
+  - Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Bold.otf
+
+Copyright (取自字体 name 表 nameID 0，逐字未改):
+  © 2014-2021 Adobe (http://www.adobe.com/).
+
+License: SIL Open Font License 1.1 (OFL-1.1)
+  Full license text: see OFL.txt in this Release package.
+  OFL FAQ: http://scripts.sil.org/OFL
+
+Redistribution notice (OFL 第 2 条):
+  本字体随 GIGI 应用分发，版权声明与本许可证须随副本一并保留；
+  字体本身不得单独售卖；衍生字体不得使用保留字体名称。

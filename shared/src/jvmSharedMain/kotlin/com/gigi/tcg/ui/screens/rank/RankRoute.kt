@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -37,8 +38,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +60,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.action_copy_uid
 import com.gigi.tcg.shared.generated.rank_empty
+import com.gigi.tcg.shared.generated.rank_search_hint
+import com.gigi.tcg.shared.generated.rank_search_no_match
 import com.gigi.tcg.shared.generated.rank_shown_count
 import com.gigi.tcg.shared.generated.score_competition
 import com.gigi.tcg.shared.generated.score_peak
@@ -65,8 +71,11 @@ import org.jetbrains.compose.resources.stringResource
 import com.gigi.tcg.data.model.RankInfo
 import com.gigi.tcg.data.repo.RankTab
 import com.gigi.tcg.di.GigiContainer
+import com.gigi.tcg.domain.search.RankHit
+import com.gigi.tcg.domain.search.filterRankList
 import com.gigi.tcg.ui.components.Avatar
 import com.gigi.tcg.ui.components.CenteredScrollableContainer
+import com.gigi.tcg.ui.components.CompactSearchField
 import com.gigi.tcg.ui.components.ContextMenuItem
 import com.gigi.tcg.ui.components.DesktopContentFrame
 import com.gigi.tcg.ui.components.DesktopContextMenuArea
@@ -186,6 +195,12 @@ private fun uidOf(info: RankInfo): String = info.uid?.contentOrNull.orEmpty()
 private fun rankListFor(state: RankUiState, tab: RankTab): AsyncRankList =
     if (tab == RankTab.Peak) state.peak else state.competition
 
+/**
+ * 回顶判定：query 与上一次记录值不同才需要回顶；相同（含从子页返回后重入组合）不滚动。
+ * 纯函数便于 JVM 单测锁定「未变不 scroll / 变了才回顶」。
+ */
+internal fun queryChangedForScroll(previous: String, current: String): Boolean = previous != current
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RankRoute(
@@ -197,6 +212,8 @@ fun RankRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val visibleCount by viewModel.visibleCount.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    // 两榜共享同一个搜索词（§4.2）：切 Tab 不清空；搜索态由 UI 层全量过滤，不发请求
+    val query by viewModel.query.collectAsStateWithLifecycle()
     // 本人高亮靠「榜行 UID == 当前活跃账号 UID」：直接吃会话 UID（切账户/切服时随 key 重建刷新），
     // 不再额外请求任何接口 —— 榜单接口本身就有 uid，比较是纯本地动作。
     val selfUid by container.sessionUid.collectAsStateWithLifecycle()
@@ -260,6 +277,16 @@ fun RankRoute(
             PagerArrows(pagerState = pagerState, pageCount = rankTabs.size)
             DesktopRefreshAction(refreshing = isRefreshing, onClick = viewModel::retry)
         }
+        // 搜索框刻意挂在顶部 Row 与 PullToRefreshHost 之间，不进 RankPageContent：
+        // 否则会随 Loading / Error / Empty 三态分支一起消失（§4.2）。两榜共用这一份 query。
+        CompactSearchField(
+            value = query,
+            onValueChange = viewModel::setQuery,
+            placeholder = stringResource(Res.string.rank_search_hint),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        )
         // 2026-12-16 第五轮：桌面端不挂下拉刷新手势（鼠标滚轮到顶继续滚会凭空吐一个圈）。
         // 刷新入口保留右上角的 DesktopRefreshAction；安卓仍可下拉。
         PullToRefreshHost(
@@ -271,6 +298,7 @@ fun RankRoute(
                 RankPageContent(
                     tab = rankTabs[page],
                     list = rankListFor(state, rankTabs[page]),
+                    query = query,
                     visibleCount = visibleCount,
                     selfUid = selfUid,
                     onRetry = viewModel::retry,
@@ -287,6 +315,7 @@ fun RankRoute(
 private fun RankPageContent(
     tab: RankTab,
     list: AsyncRankList,
+    query: String,
     visibleCount: Int,
     selfUid: String?,
     onRetry: () -> Unit,
@@ -303,40 +332,76 @@ private fun RankPageContent(
         }
 
         is AsyncRankList.Content -> {
-            if (list.items.isEmpty()) {
-                CenteredScrollableContainer {
+            val searching = query.trim().isNotEmpty()
+            // 搜索态一次全量过滤（不按 visibleCount 截断）；命中项携带原榜名次（RankHit.rank），
+            // 行上屏名次取原榜名次，不用过滤后的序号重排。
+            val filtered = remember(list.items, query) { filterRankList(list.items, query) }
+            // 列表状态用 rememberSaveable + LazyListState.Saver 持久化：从玩家信息页返回时 composition 重建，
+            // 滚动项与偏移不丢（VM 侧的 uiState / visibleCount / query 随 ViewModel 存活，已保留）。
+            val listState by rememberSaveable(stateSaver = LazyListState.Saver) { mutableStateOf(LazyListState()) }
+            // 仅在 query 真正变化时回顶：首次进入不触发；子页返回后 query 未变，绝不再 requestScrollToItem(0)
+            // 把浏览位置拉回顶部（旧写法在 LaunchedEffect(query) 块内无条件回顶即本 bug 根因：
+            // 重入组合就执行一次，与 query 是否变化无关）。
+            var lastQuery by rememberSaveable { mutableStateOf(query) }
+            LaunchedEffect(query) {
+                if (queryChangedForScroll(lastQuery, query)) {
+                    lastQuery = query
+                    listState.requestScrollToItem(0)
+                }
+            }
+
+            when {
+                list.items.isEmpty() -> CenteredScrollableContainer {
                     EmptyState(
                         modifier = Modifier.fillMaxWidth(),
                         title = stringResource(Res.string.rank_empty, tabTitle(tab)),
                     )
                 }
-            } else {
-                val shown = remember(list.items, visibleCount) { list.items.take(visibleCount) }
-                val hasMore = shown.size < list.items.size
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    itemsIndexed(shown, key = { index, info -> "${uidOf(info)}-$index" }) { index, info ->
-                        RankRow(
-                            info = info,
-                            rank = index + 1,
-                            tab = tab,
-                            isSelf = selfUid != null && uidOf(info) == selfUid,
-                            isLast = index == shown.lastIndex && !hasMore,
-                            onClick = { onOpenPlayerDetail(uidOf(info), info.avatarUrl) },
-                        )
+
+                searching && filtered.isEmpty() -> CenteredScrollableContainer {
+                    // 独立空态：搜索无结果，区别于 rank_empty；复用共享 EmptyState 的图标 / 字号 / 间距排版
+                    EmptyState(
+                        modifier = Modifier.fillMaxWidth(),
+                        title = stringResource(Res.string.rank_search_no_match),
+                    )
+                }
+
+                else -> {
+                    val shown = if (searching) {
+                        filtered
+                    } else {
+                        remember(list.items, visibleCount) {
+                            list.items.mapIndexed { index, info -> RankHit(info, index + 1) }
+                                .take(visibleCount)
+                        }
                     }
-                    if (hasMore) {
-                        item(key = "rank-sentinel") {
-                            // 哨兵进入组合即触底：自动追加一页（对齐 IntersectionObserver 语义）
-                            LaunchedEffect(Unit) { onLoadMore() }
-                            Text(
-                                text = stringResource(Res.string.rank_shown_count, shown.size, list.items.size),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
+                    // 搜索态隐藏触底哨兵与计数行，loadMore 在 VM 层直接 return
+                    val hasMore = !searching && shown.size < list.items.size
+                    LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
+                        itemsIndexed(shown, key = { _, hit -> "${uidOf(hit.info)}-${hit.rank}" }) { index, hit ->
+                            RankRow(
+                                info = hit.info,
+                                rank = hit.rank,
+                                tab = tab,
+                                isSelf = selfUid != null && uidOf(hit.info) == selfUid,
+                                isLast = index == shown.lastIndex && !hasMore,
+                                onClick = { onOpenPlayerDetail(uidOf(hit.info), hit.info.avatarUrl) },
                             )
+                        }
+                        if (hasMore) {
+                            item(key = "rank-sentinel") {
+                                // 哨兵进入组合即触底：自动追加一页（对齐 IntersectionObserver 语义）
+                                LaunchedEffect(Unit) { onLoadMore() }
+                                Text(
+                                    text = stringResource(Res.string.rank_shown_count, shown.size, list.items.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                )
+                            }
                         }
                     }
                 }

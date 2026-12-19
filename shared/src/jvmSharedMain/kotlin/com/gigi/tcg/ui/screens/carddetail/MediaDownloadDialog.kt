@@ -1,6 +1,6 @@
 // 统一下载对话框（报告 §7）：卡面与技能图标共用一套「预览 +（可选）格式选择 + 保存 / 取消」。
 // - BasicAlertDialog：28dp 圆角（shapes.extraLarge）、surfaceContainerHigh + 6dp tonal；
-// - 标题 headlineSmall；预览卡面 117×200（7:12）/ 技能图标 96×96；
+// - 标题 headlineSmall；预览卡面 117×200（7:12）/ 技能图标 96dp 方形槽位、Fit 完整展示（不裁边）；
 // - 格式选择仅当 options.size > 1（普通 + 动态）时渲染，默认选中普通卡面；
 // - 保存中 positive 置灰，取消 / scrim / 返回键一律只关闭不保存。
 
@@ -105,10 +105,12 @@ internal fun MediaDownloadDialog(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                             contentAlignment = Alignment.Center,
                         ) {
+                            // 天赋牌 / 技能图标预览按原图比例完整放入（Fit），不裁边；
+                            // 下载落盘仍取接口原图 URL，预览与落盘图保持一致。
                             AppImage(
                                 model = url,
                                 contentDescription = null,
-                                contentScale = ContentScale.Crop,
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
