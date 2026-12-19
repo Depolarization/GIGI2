@@ -1,6 +1,6 @@
 // 卡框样式闸门（2026-12-19 四项设置口径）：
 // 下载卡：角色牌边框（默认 Normal）、行动牌边框（默认 Normal）；
-// 导出卡：角色牌边框（默认 Diamond）、行动牌边框（默认 Normal）；两项导出样式分别盖角色槽位 / 行动槽位，互不串用。
+// 导出卡：角色牌边框（默认 Diamond）、行动牌边框（默认 Diamond）；两项导出样式分别盖角色槽位 / 行动槽位，互不串用。
 //
 // 断言：
 // 1. 四个读取封装的默认值与非法值回落；
@@ -130,12 +130,12 @@ class CardStyleWiringTest {
     }
 
     @Test
-    fun `四项缺省默认值 角色导出 Diamond 其余 Normal 非法值回落默认`() {
+    fun `四项缺省默认值 两导出均 Diamond 两下载 Normal 非法值回落默认`() {
         val empty = FakePrefs()
         assertEquals(DeckFrameStyle.Normal, empty.frameStyleCharacterDownload())
         assertEquals(DeckFrameStyle.Normal, empty.frameStyleActionDownload())
         assertEquals(DeckFrameStyle.Diamond, empty.frameStyleCharacterExport())
-        assertEquals(DeckFrameStyle.Normal, empty.frameStyleActionExport())
+        assertEquals(DeckFrameStyle.Diamond, empty.frameStyleActionExport())
 
         val illegal = FakePrefs(
             mutableMapOf(
@@ -148,7 +148,7 @@ class CardStyleWiringTest {
         assertEquals(DeckFrameStyle.Normal, illegal.frameStyleCharacterDownload())
         assertEquals(DeckFrameStyle.Normal, illegal.frameStyleActionDownload())
         assertEquals(DeckFrameStyle.Diamond, illegal.frameStyleCharacterExport())
-        assertEquals(DeckFrameStyle.Normal, illegal.frameStyleActionExport())
+        assertEquals(DeckFrameStyle.Diamond, illegal.frameStyleActionExport())
     }
 
     @Test

@@ -4,8 +4,8 @@
 //   OpaqueScreen(主壳) → PullToRefreshHost → DesktopContentFrame(720dp) → LazyColumn(spacedBy 12)
 //     Identity / A 源横幅 / 概览 / 展示 / B 源横幅 / 圣冠 / 最近对局 / 参赛经历
 //
-// 加载策略（§7.2–7.3）：两源并行、先到先渲染；分区骨架 → 分区内容（AnimatedContent 淡入）；
-// 不过整页转圈、不做整页 AnimatedContent（会与分区淡入叠成双重动画）。
+// 加载策略（§7.2–7.3）：两源并行、先到先渲染；页面整体初始加载复用共享 LoadingView，
+// 分区在数据落地前不画骨架/灰块占位（已有数据照常显示）。
 //
 // 失败策略（2026-12-18 用户口径）：**页面不展示任何网络错误**。
 // 拉取失败在 ViewModel 里静默（已有旧内容就保留，没有就该分区不画），
@@ -16,12 +16,7 @@
 // 按 UIGF-org 文档在 RecordSigner.kt 补齐后 normal 可达。）
 package com.gigi.tcg.ui.screens.playerinfo
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,24 +143,17 @@ fun PlayerInfoRoute(
                 verticalArrangement = Arrangement.spacedBy(PLAYER_SECTION_GAP),
             ) {
                 // ---- 身份头（三个 Overall 分支都保留：UID 必有，昵称/头像有则显示） ----
+                // 两源均加载且身份未解析时不画身份卡，由页面级 LoadingView 占位；落地后正常渲染。
                 item(key = "identity") {
                     val identityLoading = profile.nickname == null &&
                         state.home is SourceState.Loading && state.gcg is SourceState.Loading
-                    AnimatedContent(
-                        targetState = identityLoading,
-                        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) },
-                        label = "playerIdentity",
-                    ) { loading ->
-                        if (loading) {
-                            PlayerIdentitySkeleton()
-                        } else {
-                            PlayerIdentityCard(
-                                profile = profile,
-                                entryAvatar = entryAvatar,
-                                refreshing = state.refreshing,
-                                onRefresh = { viewModel.load(force = true) },
-                            )
-                        }
+                    if (!identityLoading) {
+                        PlayerIdentityCard(
+                            profile = profile,
+                            entryAvatar = entryAvatar,
+                            refreshing = state.refreshing,
+                            onRefresh = { viewModel.load(force = true) },
+                        )
                     }
                 }
 
@@ -202,9 +190,8 @@ fun PlayerInfoRoute(
                     }
 
                     ProfileOverall.Full, ProfileOverall.Partial -> {
-                        // A 源是否提供「主页资料」：Ready 且 pageInfo 非空且未屏蔽；Loading 时先给骨架
+                        // A 源是否提供「主页资料」：Ready 且 pageInfo 非空且未屏蔽；Loading 时不画 A 分区
                         val aSections = when (val home = state.home) {
-                            is SourceState.Loading -> true
                             is SourceState.Ready -> home.dataOrNull?.pageInfo
                                 ?.takeIf { it.isShield != true } != null
                             else -> false
@@ -212,17 +199,15 @@ fun PlayerInfoRoute(
                         // B 失败（任何原因）⇒ 不画 B 的区块，静默不可达、不向用户提示
                         val bSections = state.gcg is SourceState.Loading || state.gcg is SourceState.Ready
 
-                        // 各区按「有内容才出卡」判断：无数据的卡片直接隐藏（不画空态文案，
-                        // 也不留下只有间距的零高 Lazy item）；加载中仍出分区骨架。
-                        val overviewVisible = profile.scores is Block.Loading || profile.scores is Block.Data ||
-                            profile.collection is Block.Loading || profile.collection is Block.Data
+                        // 各区按「有内容才出卡」判断：无数据（含加载中）的卡片直接隐藏，
+                        // 不画骨架/灰块占位，也不留下只有间距的零高 Lazy item；已有数据照常显示。
+                        val overviewVisible = profile.scores is Block.Data || profile.collection is Block.Data
                         if ((aSections || bSections) && overviewVisible) {
                             item(key = "overview") { PlayerOverviewCard(profile) }
                         }
                         // 展示角色只来自 A 源 roles（B 的 covers 仅作同名角色卡面来源）
                         val roles = profile.roles
-                        val showcaseVisible = roles is Block.Loading ||
-                            (roles is Block.Data && roles.value.isNotEmpty())
+                        val showcaseVisible = roles is Block.Data && roles.value.isNotEmpty()
                         if (showcaseVisible) {
                             item(key = "showcase") {
                                 PlayerShowcaseCard(profile, cardCatalog, onRoleClick = viewModel::requestOpenCard)
@@ -230,17 +215,16 @@ fun PlayerInfoRoute(
                         }
                         if (bSections) {
                             val challenge = profile.challenge
-                            val challengeVisible = challenge is Block.Loading ||
-                                (challenge as? Block.Data)?.value?.let {
-                                    it.hasData || it.honors.isNotEmpty()
-                                } == true
+                            val challengeVisible = (challenge as? Block.Data)?.value?.let {
+                                it.hasData || it.honors.isNotEmpty()
+                            } == true
                             if (challengeVisible) {
                                 item(key = "challenge") {
                                     PlayerChallengeCard(profile.challenge, onHonorClick = viewModel::requestOpenCard)
                                 }
                             }
                             val replays = profile.replays
-                            val replaysVisible = replays is Block.Loading || replays is Block.Hidden ||
+                            val replaysVisible = replays is Block.Hidden ||
                                 (replays is Block.Data && replays.value.isNotEmpty())
                             if (replaysVisible) {
                                 item(key = "replays") { PlayerReplaysCard(profile.replays) }
@@ -248,8 +232,7 @@ fun PlayerInfoRoute(
                         }
                         if (aSections) {
                             val entries = profile.entries
-                            val entriesVisible = entries is Block.Loading ||
-                                (entries is Block.Data && entries.value.isNotEmpty())
+                            val entriesVisible = entries is Block.Data && entries.value.isNotEmpty()
                             if (entriesVisible) {
                                 item(key = "entries") { PlayerEntriesCard(profile.entries) }
                             }

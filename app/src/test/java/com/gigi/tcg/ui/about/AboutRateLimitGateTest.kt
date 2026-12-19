@@ -1,9 +1,9 @@
-// 关于页「说明」限流提示闸门（2026-12-19 晚）：公开接口每日 30 次限流提示必须出现在
-// 「数据与安全」段 bullet 列表里，且六份 strings 同键同值齐备（含 30 这个数字）。
+// 关于/文档中心「说明」限流提示闸门（2026-12-19 晚；2026-12-20 文档中心改造收口）：
+// 原单一大对话框（AboutDialog/AboutScreen 长文）已删除，说明正文拆为三语 HTML 文档；
+// 公开接口每日 30 次限流提示必须保留在三语 HTML 里，旧正文 keys 已清理，且不得新增设置行/入口。
 
 package com.gigi.tcg.ui.about
 
-import com.gigi.tcg.sourceText
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,36 +12,33 @@ import org.junit.Test
 class AboutRateLimitGateTest {
 
     @Test
-    fun `关于页说明包含每日 30 次接口限流提示`() {
-        val about = sourceText("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/about/AboutScreen.kt")
-        assertTrue("说明正文必须挂 lead 限流提示 bullet", about.contains("Res.string.about_data_bullet_rate_limit"))
-        val dataBlock = about.substringAfter("private val DATA_SOURCE_BULLET_IDS = listOf(").substringBefore(")")
-        assertTrue("限流提示须在 DATA_SOURCE_BULLET_IDS 中", dataBlock.contains("about_data_bullet_rate_limit"))
-        assertFalse("不得新增设置行/入口", about.contains("rate_limit_entry") || about.contains("RateLimitEntryRow"))
+    fun `旧关于页长文与旧正文 keys 已清理 只留文档中心一套内容`() {
+        val aboutScreen = File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/about/AboutScreen.kt")
+        assertFalse("旧 AboutScreen 长文应已删除: ${aboutScreen.path}", aboutScreen.exists())
+        val aboutDialog = File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/dialogs/about/AboutDialog.kt")
+        assertFalse("旧 AboutDialog 应已删除: ${aboutDialog.path}", aboutDialog.exists())
+        val strings = File("../shared/src/commonMain/composeResources/values/strings.xml").readText()
+        assertFalse("旧正文 key about_data_bullet_rate_limit 应已清理", strings.contains("about_data_bullet_rate_limit"))
+        assertFalse("旧正文 key about_section_data 应已清理", strings.contains("about_section_data"))
+        // 不得新增限流设置行入口
+        val docsDir = File("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/docs")
+        docsDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach {
+            val text = it.readText()
+            assertFalse("不得新增限流设置行入口", text.contains("rate_limit_entry") || text.contains("RateLimitEntryRow"))
+        }
     }
 
     @Test
-    fun `六份 strings 同键同值含每日 30 次限流提示`() {
-        val files = listOf(
-            "../shared/src/commonMain/composeResources/values/strings.xml",
-            "../shared/src/commonMain/composeResources/values-en/strings.xml",
-            "../shared/src/commonMain/composeResources/values-zh-rTW/strings.xml",
-            "../app/src/main/res/values/strings.xml",
-            "../app/src/main/res/values-en/strings.xml",
-            "../app/src/main/res/values-zh-rTW/strings.xml",
-        )
-        val emitted = HashMap<String, String>()
-        for (p in files) {
-            val text = File(p).readText()
-            val m = Regex("""<string name="about_data_bullet_rate_limit">(.*?)</string>""").find(text)
-            assertTrue("缺少 about_data_bullet_rate_limit: $p", m != null)
-            val value = m!!.groupValues[1]
-            assertTrue("限流提示必须含 30: $p", value.contains("30"))
-            emitted[p] = value
+    fun `三语文档 HTML 均含每日 30 次限流提示`() {
+        val locales = listOf("zh", "en", "zh-rTW")
+        locales.forEach { locale ->
+            val file = File(
+                "../shared/src/commonMain/composeResources/files/docs/$locale/04-data.html",
+            )
+            assertTrue("文档缺失: $file", file.isFile)
+            val html = file.readText()
+            assertTrue("[$locale] 限流提示必须含 30", html.contains("30"))
+            assertTrue("[$locale] 必须保留限流/次日恢复语义", html.contains("次日恢复") || html.contains("next day") || html.contains("次日"))
         }
-        // 同语言三份（shared/app）必须逐字一致
-        assertTrue(emitted.getValue(files[0]) == emitted.getValue(files[3]))
-        assertTrue(emitted.getValue(files[1]) == emitted.getValue(files[4]))
-        assertTrue(emitted.getValue(files[2]) == emitted.getValue(files[5]))
     }
 }

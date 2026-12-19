@@ -29,6 +29,7 @@ import androidx.savedstate.read
 import com.gigi.tcg.di.GigiContainer
 import com.gigi.tcg.ui.export.DeckExportFeedback
 import com.gigi.tcg.ui.platform.LocalPlatform
+import com.gigi.tcg.ui.platform.rememberScanEntryLauncher
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
@@ -44,6 +45,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import kotlin.math.roundToInt
 import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.about_title
 import com.gigi.tcg.shared.generated.nav_home
 import com.gigi.tcg.shared.generated.nav_rank
 import com.gigi.tcg.shared.generated.nav_rank_short
@@ -56,12 +58,16 @@ import com.gigi.tcg.shared.generated.nav_my
 import com.gigi.tcg.shared.generated.my_deck_entry
 import com.gigi.tcg.shared.generated.my_cardback_entry
 import com.gigi.tcg.shared.generated.deckbuilder_entry
+import com.gigi.tcg.shared.generated.deckconvert_title
 import com.gigi.tcg.shared.generated.my_challenge_deck_title
 import com.gigi.tcg.shared.generated.card_detail_title
 import com.gigi.tcg.shared.generated.my_deck_detail_title
 import com.gigi.tcg.shared.generated.action_back
+import com.gigi.tcg.shared.generated.action_scan
 import com.gigi.tcg.shared.generated.query_title
 import com.gigi.tcg.shared.generated.action_view
+import com.gigi.tcg.shared.generated.detail_info_title
+import com.gigi.tcg.shared.generated.error_uid_invalid
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,6 +82,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.History
@@ -128,15 +135,18 @@ import com.gigi.tcg.ui.components.LocalToast
 import com.gigi.tcg.ui.components.LocalToastAction
 import com.gigi.tcg.ui.components.ToastController
 import com.gigi.tcg.ui.components.ToastHost
-import com.gigi.tcg.ui.dialogs.about.AboutDialog
-import com.gigi.tcg.ui.dialogs.playerdetail.PlayerDetailDialog
-import com.gigi.tcg.ui.dialogs.playerdetail.PlayerDetailTarget
+import com.gigi.tcg.ui.dialogs.about.UpdateCheckHost
+import com.gigi.tcg.ui.docs.DocCenterBody
+import com.gigi.tcg.ui.screens.playerinfo.PlayerInfoRoute
+import com.gigi.tcg.ui.screens.playerinfo.PlayerTopBarMenu
 import com.gigi.tcg.ui.screens.playerquery.PlayerQueryHistory
 import com.gigi.tcg.ui.screens.playerquery.PlayerQueryRoute
 import com.gigi.tcg.ui.screens.cardstats.CardStatsRoute
 import com.gigi.tcg.ui.screens.carddetail.CardDetailScreen
 import com.gigi.tcg.ui.screens.cardwiki.CardWikiRoute
+import com.gigi.tcg.ui.screens.deckbuilder.DeckBuilderHandoff
 import com.gigi.tcg.ui.screens.deckbuilder.DeckBuilderRoute
+import com.gigi.tcg.ui.screens.deckconvert.DeckConvertRoute
 import com.gigi.tcg.ui.screens.home.HomeRoute
 import com.gigi.tcg.ui.screens.my.MyCardBacksPage
 import com.gigi.tcg.ui.screens.my.ChallengeDeckRoute
@@ -159,9 +169,26 @@ private const val ROUTE_PROFILE = "profile"
 // 入口（2026-12-15 起唯一）：我的 → 资产 → 组牌器；手机 FAB 与桌面 Rail 顶部按钮都已删除。
 private const val ROUTE_DECK_WORKSPACE = "deckbuilder"
 
+// 「说明」文档中心（2026-12-19）：从「我的 → 说明」进入的独立全屏子页；
+// 目录与正文分离，主区一次只渲染一章。登录页顶栏 Info 复用同一 DocCenterScreen。
+private const val ROUTE_DOCS = "docs"
+
 // 玩家查询（2026-12-15）：从「我的 → 更多功能」进入的独立页，页内是常驻输入框 + 最近查询列表。
 // 原本是一个只有输入框的 AlertDialog，没有历史、也不适合放长列表，故提成页面。
 private const val ROUTE_PLAYER_QUERY = "playerquery"
+
+// 玩家信息页（2026-12-18，GIGI2 #2）：原全局 PlayerDetailDialog 升级为独立页。
+// 四个入口（首页本人 / 首页对手 / 排行榜行 / 玩家查询）统一 push 到这里；
+// from_query=true 才在身份解析成功后写「最近查询」（从排行榜/对局点进来不污染历史）。
+private const val ROUTE_PLAYER_INFO = "shared/player/{uid}?from_query={from_query}"
+private const val ARG_PLAYER_UID = "uid"
+private const val ARG_FROM_QUERY = "from_query"
+
+private fun playerInfoRoute(uid: String, fromQuery: Boolean = false): String =
+    "shared/player/$uid?from_query=$fromQuery"
+
+// 图码互转（卡组分享图 ↔ 68 位分享码）：从「我的 → 更多功能」进入的独立全屏页。
+private const val ROUTE_DECK_CONVERT = "deckconvert"
 
 // 「我的」账户页的资产二级页（挂在 my/ 下，但归属「账户页」而不是底栏 Tab；
 // 子页一律隐藏主导航，返回逐级回退）。
@@ -295,6 +322,9 @@ private val SHELL_TITLES = mapOf(
     ROUTE_DECK_WORKSPACE to Res.string.deckbuilder_entry,
     ROUTE_CARD_DETAIL to Res.string.card_detail_title,
     ROUTE_PLAYER_QUERY to Res.string.query_title,
+    ROUTE_PLAYER_INFO to Res.string.detail_info_title,
+    ROUTE_DECK_CONVERT to Res.string.deckconvert_title,
+    ROUTE_DOCS to Res.string.about_title,
 )
 
 // P1-4c：`LocalActivityContext`（Activity Context 通道）随迁移删除 —— 全仓下游零消费，
@@ -325,15 +355,8 @@ fun GigiNavHost(container: GigiContainer) {
     val server by container.currentServer.collectAsStateWithLifecycle()
     val sessionUid by container.sessionUid.collectAsStateWithLifecycle()
 
-    // 详情目标带一份「入口头像」：列表页（排行榜 / 对局）点进来时能给出头像，
-    // 详情接口无权访问（is_shield）时不至于只剩占位（V26）。无入口头像的入口传 null。
-    var detailTarget by remember { mutableStateOf<PlayerDetailTarget?>(null) }
     // 最近查询记录：整棵壳一个实例（偏好读写都在它里面，跨页面共享同一份 StateFlow）
     val queryHistory = remember(container) { PlayerQueryHistory(container.uiPrefs, container.json) }
-    var aboutOpen by remember { mutableStateOf(false) }
-    // 玩家信息弹窗挂在 NavHost 外（拿不到 navController）⇒ 点角色时先写请求，由 NavHost 内的
-    // LaunchedEffect 消费并导航；导航后立刻清空，同一角色可反复点。
-    var cardDetailRequest by remember { mutableStateOf<Long?>(null) }
     val toastController = remember { ToastController() }
     val tabMemory = remember { TabMemory() }
     val shellMemory = remember { ShellMemory() }
@@ -354,11 +377,6 @@ fun GigiNavHost(container: GigiContainer) {
                 platform.openInGallery(first)
             }
         }
-    }
-
-    LaunchedEffect(sessionUid) {
-        detailTarget = null
-        aboutOpen = false
     }
 
     // V39-C：切账户/切服务器的 toast_server_switched snackbar 按用户要求删除
@@ -393,13 +411,14 @@ fun GigiNavHost(container: GigiContainer) {
             val navController = rememberNavController()
             // 组牌器卡池加载 / 图片导入的加载态：显示在主壳顶栏右侧，替代原来的账户图标
             var deckWorkspaceLoading by remember { mutableStateOf(false) }
-            // 玩家弹窗点角色 → 卡牌详情（弹窗在 NavHost 外，只能靠上面那个请求状态穿进来）
-            LaunchedEffect(cardDetailRequest) {
-                cardDetailRequest?.let { contentId ->
-                    cardDetailRequest = null
-                    navController.navigate(cardDetailRoute(contentId))
-                }
-            }
+            // 图码互转 → 组牌器的一次性草稿（应用后由组牌器回调清空，避免重组时重复覆盖）
+            var deckConvertHandoff by remember { mutableStateOf<DeckBuilderHandoff?>(null) }
+            // 入口列表头像的内存提示（排行榜/对局必有头像，other_home_page 屏蔽时常为空）：
+            // 只走内存不进 URL —— 头像 URL 160~200 字符且含 ? & =，塞进路由会让返回栈键膨胀。
+            var playerAvatarHint by remember { mutableStateOf<Pair<String, String>?>(null) }
+            // 玩家信息页顶栏「⋮」菜单的「复制ID」需要昵称：由 PlayerInfoRoute 解析后回填，
+            // 页面离栈/切换 UID 时由它的 DisposableEffect 清回 null（菜单项随之置灰）。
+            var playerTopBarNickname by remember { mutableStateOf<String?>(null) }
             val backStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
             LaunchedEffect(currentRoute) {
@@ -451,6 +470,19 @@ fun GigiNavHost(container: GigiContainer) {
                 }
             }
 
+            // 玩家信息页的统一入口（2026-12-18）：四个入口共用，UID 必须 9 位数字才 push ——
+// 未登录时首页本人 uid 为空串、排行榜 contentOrNull 也可能为空，旧弹窗会拿空 UID 发一次必失败的请求。
+            val uidInvalidText = stringResource(Res.string.error_uid_invalid)
+            val openPlayer: (String?, String?, Boolean) -> Unit = { uid, avatar, fromQuery ->
+                val target = uid.orEmpty()
+                if (target.length == PlayerQueryHistory.UID_LENGTH && target.all { it.isDigit() }) {
+                    if (!avatar.isNullOrBlank()) playerAvatarHint = target to avatar
+                    navController.navigate(playerInfoRoute(target, fromQuery))
+                } else {
+                    toastController.show(uidInvalidText)
+                }
+            }
+
             BoxWithConstraints {
                 val useRail = maxWidth >= RAIL_BREAKPOINT
                 val desktop = LocalPlatform.current.isDesktop
@@ -498,6 +530,8 @@ fun GigiNavHost(container: GigiContainer) {
                                 // 2026-12-16 七轮：玩家查询页（从「我的」push）里账户图标与返回箭头同义（都回账户页），
                                 // 该页不显示账户图标，顶栏只留左侧返回箭头。
                                 // 卡牌详情页同样隐藏账户图标（右上角只保留返回/标题，不出现账户入口）。
+                                // 2026-12-17：卡背图鉴 / 我的卡组 / 卡组详情同样隐藏（这些页从「我的」进入，
+                                // 右上角不再重复挂账户入口）。
                                 // 组牌器：右侧不显示账户图标，这个位置留给圆形加载进度条（卡池加载 / 图片导入），
                                 // 出现与消失走透明度动画；无加载时保留 48dp 槽位避免布局抖动。
                                 if (currentRoute == ROUTE_DECK_WORKSPACE) {
@@ -516,7 +550,39 @@ fun GigiNavHost(container: GigiContainer) {
                                             )
                                         }
                                     }
-                                } else if (currentRoute != ROUTE_PLAYER_QUERY && currentRoute != ROUTE_CARD_DETAIL) {
+                                } else if (currentRoute == ROUTE_PLAYER_INFO) {
+                                    // 玩家信息页（2026-12-18 整改）：⋮ 菜单在标题栏最右（复制ID / 复制UID），
+                                    // 不再挂在身份头卡片里；UID 取当前路由参数，昵称由页面解析后回填。
+                                    val playerUid = backStackEntry?.arguments
+                                        ?.read { getString(ARG_PLAYER_UID) }
+                                        .orEmpty()
+                                    PlayerTopBarMenu(
+                                        uid = playerUid,
+                                        nickname = playerTopBarNickname,
+                                        isSelf = playerUid.isNotEmpty() && playerUid == sessionUid,
+                                    )
+                                } else if (currentRoute == ROUTE_PROFILE) {
+                                    // 2026-12-19：我的页顶栏最右不再显示账号图标（自指且让位扫码入口），
+                                    // 改为照搬 Arco 的扫码入口（同一 QrCodeScanner 图标，拉起 ScanEntryActivity）。
+                                    val scanLauncher = rememberScanEntryLauncher()
+                                    if (scanLauncher != null) {
+                                        IconButton(onClick = scanLauncher) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.QrCodeScanner,
+                                                contentDescription = stringResource(Res.string.action_scan),
+                                            )
+                                        }
+                                    }
+                                } else if (currentRoute != ROUTE_PLAYER_INFO &&
+                                    currentRoute != ROUTE_PLAYER_QUERY &&
+                                    currentRoute != ROUTE_CARD_DETAIL &&
+                                    currentRoute != ROUTE_MY_CARDBACK &&
+                                    currentRoute != ROUTE_MY_DECK &&
+                                    currentRoute != ROUTE_MY_DECK_DETAIL &&
+                                    currentRoute != ROUTE_DECK_CONVERT &&
+                                    currentRoute != ROUTE_DOCS &&
+                                    currentRoute != ROUTE_PROFILE
+                                ) {
                                     IconButton(
                                         onClick = {
                                             if (!navController.popBackStack(ROUTE_PROFILE, inclusive = false)) {
@@ -626,7 +692,7 @@ fun GigiNavHost(container: GigiContainer) {
                                     HomeRoute(
                                         container = container,
                                         onOpenPlayerDetail = { uid, avatarUrl ->
-                                            detailTarget = PlayerDetailTarget(uid, avatarUrl)
+                                            openPlayer(uid, avatarUrl, false)
                                         },
                                     )
                                 }
@@ -636,7 +702,7 @@ fun GigiNavHost(container: GigiContainer) {
                                     RankRoute(
                                         container = container,
                                         onOpenPlayerDetail = { uid, avatarUrl ->
-                                            detailTarget = PlayerDetailTarget(uid, avatarUrl)
+                                            openPlayer(uid, avatarUrl, false)
                                         },
                                     )
                                 }
@@ -723,11 +789,22 @@ fun GigiNavHost(container: GigiContainer) {
                                         onOpenPlayerQuery = {
                                             navController.navigate(ROUTE_PLAYER_QUERY) { launchSingleTop = true }
                                         },
-                                        onOpenAbout = { aboutOpen = true },
+                                        onOpenDeckConvert = {
+                                            navController.navigate(ROUTE_DECK_CONVERT) { launchSingleTop = true }
+                                        },
+                                        onOpenAbout = {
+                                            navController.navigate(ROUTE_DOCS) { launchSingleTop = true }
+                                        },
                                     )
                                 }
                             }
-                            // 玩家查询（2026-12-15）：独立页；查询命中后仍用同一个 PlayerDetailTarget 弹详情。
+                            // 「说明」文档中心：目录与正文分离，主区一次只渲染一章；公告逐条已读逻辑在 DocCenterBody 内。
+                            composable(ROUTE_DOCS) {
+                                OpaqueScreen {
+                                    DocCenterBody(container = container)
+                                }
+                            }
+                            // 玩家查询（2026-12-15）：独立页；命中后 push 玩家信息页（2026-12-18 起不再弹详情）。
                             composable(ROUTE_PLAYER_QUERY) {
                                 OpaqueScreen {
                                     PlayerQueryRoute(
@@ -735,9 +812,52 @@ fun GigiNavHost(container: GigiContainer) {
                                         history = queryHistory,
                                         onQueryPlayer = { uid ->
                                             // 手输 UID：没有列表入口可给头像，兜底传 null（沿用占位）；
-                                            // fromQuery=true 才会在查询成功后写「最近查询」。
-                                            detailTarget = PlayerDetailTarget(uid, fromQuery = true)
+                                            // fromQuery=true 才会在身份解析成功后写「最近查询」。
+                                            openPlayer(uid, null, true)
                                         },
+                                    )
+                                }
+                            }
+                            // 玩家信息页（GIGI2 #2）：跨域参考层，不属于任何 Tab。
+                            composable(
+                                route = ROUTE_PLAYER_INFO,
+                                arguments = listOf(
+                                    navArgument(ARG_PLAYER_UID) {
+                                        type = NavType.StringType
+                                        defaultValue = ""
+                                    },
+                                    navArgument(ARG_FROM_QUERY) {
+                                        type = NavType.BoolType
+                                        defaultValue = false
+                                    },
+                                ),
+                            ) { entry ->
+                                val playerUid = entry.arguments?.read { getString(ARG_PLAYER_UID) }.orEmpty()
+                                OpaqueScreen {
+                                    PlayerInfoRoute(
+                                        container = container,
+                                        uid = playerUid,
+                                        // 入口头像只在同一 uid 时作兜底；进程重建丢了 hint 就回落到接口头像/占位
+                                        entryAvatar = playerAvatarHint
+                                            ?.takeIf { it.first == playerUid }
+                                            ?.second,
+                                        fromQuery = entry.arguments?.read { getBoolean(ARG_FROM_QUERY) } ?: false,
+                                        // 页面在 NavHost 内，角色 → 卡牌详情直接导航（旧弹窗要靠中转状态）
+                                        onOpenCard = { contentId ->
+                                            navController.navigate(cardDetailRoute(contentId))
+                                        },
+                                        // 只有查询页发起且解析出身份时才落库（口径见 PlayerInfoRoute）
+                                        onIdentityResolved = { uid, nickname, avatarUrl, ladder, peak ->
+                                            queryHistory.record(
+                                                uid = uid,
+                                                nickname = nickname,
+                                                avatarUrl = avatarUrl,
+                                                ladderScore = ladder,
+                                                peakScore = peak,
+                                            )
+                                        },
+                                        // 顶栏 ⋮ 菜单的「复制ID」需要昵称：页面解析后回填到壳层状态
+                                        onNicknameChanged = { playerTopBarNickname = it },
                                     )
                                 }
                             }
@@ -780,6 +900,18 @@ fun GigiNavHost(container: GigiContainer) {
                             composable(ROUTE_MY_CARDBACK) {
                                 OpaqueScreen { MyCardBacksPage(container = container) }
                             }
+                            // 图码互转：独立全屏页；「去组牌器」携带当前选择跳组牌工作区（一次性 handoff）
+                            composable(ROUTE_DECK_CONVERT) {
+                                OpaqueScreen {
+                                    DeckConvertRoute(
+                                        container = container,
+                                        onOpenDeckBuilder = { handoff ->
+                                            deckConvertHandoff = handoff
+                                            navController.navigate(ROUTE_DECK_WORKSPACE) { launchSingleTop = true }
+                                        },
+                                    )
+                                }
+                            }
                             // 组牌工作区（V-navigation-v2）：独立全屏路由，不属于任何 Tab 的 graph。
                             // 入口：桌面 Rail 顶部「组牌」按钮 / 手机底栏上方 Extended FAB。
                             // 点卡面详情上抛图鉴 contentId ⇒ 普通 push 到卡牌详情，组牌器连同草稿留在返回栈
@@ -795,6 +927,8 @@ fun GigiNavHost(container: GigiContainer) {
                                             navController.navigate(cardDetailRoute(contentId))
                                         },
                                         onShowExportResult = showExportResult,
+                                        handoff = deckConvertHandoff,
+                                        onHandoffConsumed = { deckConvertHandoff = null },
                                         onTopBarLoadingChange = { deckWorkspaceLoading = it },
                                     )
                                 }
@@ -831,31 +965,6 @@ fun GigiNavHost(container: GigiContainer) {
             }
         }
 
-        PlayerDetailDialog(
-            container = container,
-            target = detailTarget,
-            onClose = { detailTarget = null },
-            onOpenCard = { contentId -> cardDetailRequest = contentId },
-            // 只有「玩家查询」页发起的查询成功才落库：查无此人 / 网络失败 / 屏蔽分支都不会走到这里。
-            // 2026-12-16：卡面改复刻首页对手材料卡 ⇒ 头像/昵称之外还要落段位与天梯/巅峰分，
-            // 全部取这一次查询的 page_info 快照（屏蔽分支 pageInfo 有值但无分数，记 0 即可）。
-            onContentLoaded = { content ->
-                val target = detailTarget
-                if (target != null && target.fromQuery) {
-                    val pageInfo = content.data.pageInfo
-                    queryHistory.record(
-                        uid = content.uid,
-                        nickname = pageInfo?.nickname,
-                        avatarUrl = pageInfo?.avatarUrl ?: target.avatarUrl,
-                        ladderScore = pageInfo?.ladderScore ?: 0,
-                        peakScore = pageInfo?.peakScore ?: 0,
-                    )
-                }
-            },
-        )
-        if (aboutOpen) {
-            AboutDialog(container = container, onClose = { aboutOpen = false })
-        }
         // 登出确认对话框已随账户管理迁入「我的」页（MyRoute），本层不再持有相关状态。
     }
 }

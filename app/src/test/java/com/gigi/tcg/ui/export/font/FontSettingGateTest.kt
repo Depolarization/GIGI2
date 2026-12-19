@@ -33,10 +33,14 @@ class FontSettingGateTest {
         assertFalse("条目不得出现 licenseOpen 许可弹窗", settingsEntries.contains("licenseOpen"))
         assertFalse("条目不得渲染 font_license_notice", settingsEntries.contains("font_license_notice"))
         assertFalse("条目不得带 subtitle 说明文本", settingsEntries.contains("subtitle"))
-        // 关于页正文承接字体许可声明
-        val aboutScreen =
-            sourceText("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/about/AboutScreen.kt")
-        assertTrue("关于页必须展示字体许可声明", aboutScreen.contains("font_license_notice"))
+        // 说明已拆为独立文档中心：字体许可声明由三语「软件与版本」HTML 文档承接（旧 AboutScreen 长文已删）
+        listOf("zh", "en", "zh-rTW").forEach { locale ->
+            val software = java.io.File(
+                "../shared/src/commonMain/composeResources/files/docs/$locale/01-software.html",
+            ).readText()
+            assertTrue("[$locale] 文档中心必须展示字体许可声明", software.contains("SIL OFL 1.1"))
+            assertTrue("[$locale] 必须写明思源黑体/Noto Sans CJK SC", software.contains("Noto Sans CJK SC"))
+        }
     }
 
     @Test
@@ -111,6 +115,43 @@ class FontSettingGateTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `选择器回调带文件名 名称对话框按预填初始化不截断`() {
+        val picker =
+            sourceText("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/platform/LocalFontPicker.kt")
+        assertTrue("expect 回调签名必须带 fileName", picker.contains("fileName: String"))
+        assertTrue("必须声明平台真实可渲染校验", picker.contains("fontBytesRenderable"))
+        assertTrue("对话框状态按 initialName rememberSaveable 带入", settingsEntries.contains("rememberSaveable(initialName)"))
+        assertTrue("预填必须接既有 validateLocalFontName 校验", settingsEntries.contains("validateLocalFontName"))
+        // 不得静默截断 / 删除超长预填（超 6 由错误视图 + 禁用保存表达）
+        assertFalse("不得对预填名 take(6) 截断", settingsEntries.contains("take(6)"))
+        assertFalse("不得删除超长预填字符", settingsEntries.contains("trimEnd"))
+    }
+
+    @Test
+    fun `非法字体不进名称对话框 走无效提示与重选 action`() {
+        val androidPicker =
+            sourceText("../shared/src/androidMain/kotlin/com/gigi/tcg/ui/platform/LocalFontPicker.android.kt")
+        val desktopPicker =
+            sourceText("../shared/src/desktopMain/kotlin/com/gigi/tcg/ui/platform/LocalFontPicker.desktop.kt")
+        listOf(androidPicker, desktopPicker).forEach {
+            assertTrue("平台必须做真实可渲染校验 fontBytesRenderable", it.contains("fontBytesRenderable"))
+            assertTrue("不可渲染必须走 onInvalid 分支", it.contains("onInvalid"))
+        }
+        assertTrue("无效提示必须用 font_local_pick_invalid", settingsEntries.contains("font_local_pick_invalid"))
+        assertTrue("重选 action 必须用 action_reselect", settingsEntries.contains("action_reselect"))
+        // 非法分支不得先落盘：addLocalFont 只在 onPicked 合法分支调用
+        assertTrue("addLocalFont 仅接合法回调", settingsEntries.contains("onPicked = { bytes"))
+    }
+
+    @Test
+    fun `平台加载前先过头部快筛纯函数 文本图片空字节被拒`() {
+        val localFonts =
+            sourceText("../shared/src/jvmSharedMain/kotlin/com/gigi/tcg/ui/export/font/LocalFonts.kt")
+        assertTrue("头部快筛纯函数必须存在", localFonts.contains("fun hasSupportedFontHeader"))
+        assertTrue("预填名去后缀纯函数必须存在", localFonts.contains("fun localFontBaseName"))
     }
 
     @Test

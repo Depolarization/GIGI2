@@ -4,7 +4,7 @@
 // - [FRAME_STYLE_CHARACTER_DOWNLOAD_PREF_KEY] `frame_style_character_download`：详情页角色静态卡面下载样式，默认 Normal；
 // - [FRAME_STYLE_ACTION_DOWNLOAD_PREF_KEY] `frame_style_action_download`：详情页行动静态卡面下载样式，默认 Normal；
 // - [FRAME_STYLE_CHARACTER_EXPORT_PREF_KEY] `frame_style_character_export`：导出图角色牌槽位样式，默认 Diamond；
-// - [FRAME_STYLE_ACTION_EXPORT_PREF_KEY] `frame_style_action_export`：导出图行动牌槽位样式，默认 Normal。
+// - [FRAME_STYLE_ACTION_EXPORT_PREF_KEY] `frame_style_action_export`：导出图行动牌槽位样式，默认 Diamond。
 //
 // 不读取、不迁移历史旧键；历史残留值不影响默认与行为。
 // 选框：Normal 走 cid 3300 异画判定，Gold/Diamond 全覆盖；下载仅静态卡面（AlbumRoot + png）套样式，
@@ -61,9 +61,9 @@ fun UiPrefsPort.frameStyleActionDownload(): DeckFrameStyle =
 fun UiPrefsPort.frameStyleCharacterExport(): DeckFrameStyle =
     DeckFrameStyle.fromPrefs(get(FRAME_STYLE_CHARACTER_EXPORT_PREF_KEY), DeckFrameStyle.Diamond)
 
-/** 唯一读取封装：行动牌导出样式，默认 Normal */
+/** 唯一读取封装：行动牌导出样式，默认 Diamond */
 fun UiPrefsPort.frameStyleActionExport(): DeckFrameStyle =
-    DeckFrameStyle.fromPrefs(get(FRAME_STYLE_ACTION_EXPORT_PREF_KEY), DeckFrameStyle.Normal)
+    DeckFrameStyle.fromPrefs(get(FRAME_STYLE_ACTION_EXPORT_PREF_KEY), DeckFrameStyle.Diamond)
 
 /**
  * 行动牌槽位选框：

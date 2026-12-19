@@ -388,49 +388,16 @@
 
     <!-- About dialog -->
     <string name="about_title">About</string>
-    <string name="about_section_software">About This App</string>
-    <string name="about_fact_project">Project</string>
-    <string name="about_value_project">GIGI (Genshin Impact Genius Invokation TCG Tool) provides match lookup, card and card-back galleries, a deck builder, and Champions\' Trial replay.</string>
-    <string name="about_section_tips">Features &amp; Usage</string>
-    <string name="about_tip_delay">Like the wish history, new match data arrives with some delay; if the latest record is not there yet, try again shortly.</string>
-    <string name="about_tip_restart">In a hurry to refresh, exit to the main menu (the door screen) and re-enter to speed up data updates.</string>
-    <string name="about_tip_recent">Home shows recent matches; tap a row to see opponent and player details. Player lookup in the top bar accepts a UID.</string>
-    <string name="about_tip_library">The card and card-back galleries cover all public cards and card backs. Unowned card backs can still be previewed and downloaded, and card details include both Standard and Automatic Artistry skills.</string>
-    <string name="about_tip_stats">Card stats summarize usage rate, win rate, and common decks so you can compare card performance.</string>
-    <string name="about_tip_deckbuilder">The deck builder supports name, pinyin, and initials search; filters and sorting; undo/redo; share-code and image import; and deck image export. Champions\' Trial decks open in read-only mode.</string>
-    <string name="about_tip_challenge">Champions\' Trial shows the best streak, entered decks, and honored characters by period, with read-only deck replay and deck image export.</string>
-    <string name="about_tip_multi_account">A newly scanned account is added to the local account list; the accounts already stored on this device are not lost.</string>
-    <string name="about_section_data">Data Sources &amp; Permissions</string>
-    <string name="about_data_statement">Card and card-back image downloads come from public APIs and contain no personal match records; card usage details require login credentials.</string>
-    <string name="about_data_bullet_source">All info comes from Genius Invokation tournaments and HoYoLAB; card data plus card and card-back images come from the HoYoLAB TCG Wiki.</string>
-    <string name="about_data_bullet_credential">Credentials are stored only in the encrypted storage on this device and are never uploaded to any server.</string>
-    <string name="about_data_bullet_rate_limit">The player info / file info query APIs allow 30 requests per day; once the limit is reached, queries resume the next day.</string>
-    <string name="about_data_bullet_qr">The QR code is issued by the HoYoverse Pass; once you confirm, the credential exchange runs automatically on the server you selected.</string>
-    <string name="about_section_thanks">How It Works &amp; Credits</string>
-    <string name="about_thanks_intro">"The earliest idea of looking up opponents through the official tournament site came from this "</string>
-    <string name="about_thanks_link">Bilibili video</string>
-    <string name="about_thanks_period">.</string>
-    <string name="about_thanks_body">Built on public HoYoLAB APIs and official tournament data. Thanks to every community contributor who shared public data and API research.</string>
-    <string name="about_section_feedback">Feedback</string>
-    <string name="about_feedback_hint">"If you run into any errors while using the app, feel free to report them on my "</string>
-    <string name="about_feedback_tail">. </string>
-    <string name="about_section_version">Version</string>
-    <string name="about_version">Version %1$s</string>
 
     <!-- About page: layout glue -->
     <string name="about_bullet">"- "</string>
     <string name="about_label_separator">": "</string>
-    <string name="about_version_line">Version %1$s (%2$d)</string>
     <string name="about_bullet_repo">"Source repository: "</string>
-    <string name="about_bullet_license">"License: "</string>
-    <string name="about_bullet_license_value">Apache License 2.0</string>
-    <string name="about_link_bilibili_home">Bilibili profile</string>
 
     <!-- About page: update check / feedback / announcements -->
     <string name="about_update_check">Check for updates</string>
     <string name="about_update_checking">Checking…</string>
     <string name="about_no_browser">No browser available, link copied instead</string>
-    <string name="about_bullet_update_check">Update checks and announcements read static files from the public repository via a domestic mirror and never carry account credentials. Update checks run only when you tap Check for updates on the My page; announcements are read only while this page is open. The app never checks for updates automatically on every launch.</string>
     <string name="about_update_status_up_to_date">Up to date (%1$s)</string>
     <string name="about_update_status_failed">Check failed, please try again later</string>
     <string name="about_update_dialog_title">New version available</string>
@@ -584,4 +551,7 @@
     <string name="font_local_name_error_duplicate">Name already exists</string>
     <string name="font_local_name_error_save">Save failed, please retry</string>
     <string name="font_license_notice">Noto Sans CJK SC is licensed under SIL OFL 1.1. Copyright © 2014-2021 Adobe (http://www.adobe.com/).</string>
+    <string name="font_local_pick_invalid">Not a supported font file</string>
+    <string name="action_reselect">Reselect</string>
+    <string name="local_font_pick_title">Choose font file</string>
 </resources>

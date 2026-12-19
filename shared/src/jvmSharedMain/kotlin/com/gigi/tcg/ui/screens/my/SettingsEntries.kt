@@ -24,6 +24,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gigi.tcg.di.UiPrefsPort
 import com.gigi.tcg.shared.generated.Res
 import com.gigi.tcg.shared.generated.action_cancel
+import com.gigi.tcg.shared.generated.action_reselect
 import com.gigi.tcg.shared.generated.action_save
 import com.gigi.tcg.shared.generated.deck_frame_style_diamond
 import com.gigi.tcg.shared.generated.deck_frame_style_gold
@@ -50,6 +52,7 @@ import com.gigi.tcg.shared.generated.font_action_retry
 import com.gigi.tcg.shared.generated.font_download_size
 import com.gigi.tcg.shared.generated.font_local_entry
 import com.gigi.tcg.shared.generated.font_local_name_error_duplicate
+import com.gigi.tcg.shared.generated.font_local_pick_invalid
 import com.gigi.tcg.shared.generated.font_local_name_error_empty
 import com.gigi.tcg.shared.generated.font_local_name_error_long
 import com.gigi.tcg.shared.generated.font_local_name_error_save
@@ -76,9 +79,11 @@ import com.gigi.tcg.ui.export.font.FontChoice
 import com.gigi.tcg.ui.export.font.FontDownloadStatus
 import com.gigi.tcg.ui.export.font.FontSettingState
 import com.gigi.tcg.ui.export.font.FontSettingsViewModel
+import com.gigi.tcg.ui.components.LocalToastAction
 import com.gigi.tcg.ui.export.font.LocalFontNameError
 import com.gigi.tcg.ui.export.font.LocalFontRecord
 import com.gigi.tcg.ui.export.font.formatFontSizeMiB
+import com.gigi.tcg.ui.export.font.localFontBaseName
 import com.gigi.tcg.ui.export.font.validateLocalFontName
 import com.gigi.tcg.ui.platform.rememberLocalFontPicker
 import org.jetbrains.compose.resources.stringResource
@@ -183,12 +188,27 @@ internal fun FontEntryRow(viewModel: FontSettingsViewModel) {
     var open by remember { mutableStateOf(false) }
     var confirmOpen by remember { mutableStateOf(false) }
     var nameDialogOpen by rememberSaveable { mutableStateOf(false) }
+    // 选到合法文件后带入名称框的预填名（去最后一级后缀，保留原字符不截断）
+    var pendingName by rememberSaveable { mutableStateOf("") }
     val state = viewModel.state.collectAsStateWithLifecycle().value
     val selected = state.effectiveChoice
-    val pickLocalFont = rememberLocalFontPicker { bytes, _ ->
-        viewModel.addLocalFont(bytes)
-        nameDialogOpen = true
-    }
+    val toastAction = LocalToastAction.current
+    // 文案在组合作用域解析，非法回调内只持有文案与重选动作
+    val invalidText = stringResource(Res.string.font_local_pick_invalid)
+    val reselectLabel = stringResource(Res.string.action_reselect)
+    var pickerLauncher: (() -> Unit)? = null
+    val pickLocalFont = rememberLocalFontPicker(
+        onPicked = { bytes, _, fileName ->
+            viewModel.addLocalFont(bytes)
+            pendingName = localFontBaseName(fileName)
+            nameDialogOpen = true
+        },
+        onInvalid = {
+            // 不可渲染 / 读取失败：不弹名称框、不拷贝不写配置；提示条 action 重开系统选择器
+            toastAction(invalidText, reselectLabel, SnackbarDuration.Long) { pickerLauncher?.invoke() }
+        },
+    )
+    pickerLauncher = pickLocalFont
     // 下载成功（Available）即关闭确认对话框，右侧落到「思源黑体」
     LaunchedEffect(state.status) {
         if (state.status is FontDownloadStatus.Available) confirmOpen = false
@@ -273,6 +293,7 @@ internal fun FontEntryRow(viewModel: FontSettingsViewModel) {
     }
     if (nameDialogOpen) {
         LocalFontNameDialog(
+            initialName = pendingName,
             state = state,
             onConfirm = { name -> viewModel.confirmLocalFont(name) },
             onDismiss = {
@@ -292,14 +313,19 @@ private fun fontDisplayName(choice: FontChoice, localFonts: List<LocalFontRecord
     FontChoice.System -> stringResource(Res.string.font_state_system)
 }
 
-/** 本地字体名称输入对话框：错误走输入框错误视图（isError + supportingText），不弹 Toast */
+/**
+ * 本地字体名称输入对话框：[initialName] 为所选文件名去后缀后的预填名（可能超长 / 为空），
+ * 仍走既有 validateLocalFontName 校验；预填超 6 码点时错误视图直接显示超长错误、保存禁用，不静默截断。
+ * 错误走输入框错误视图（isError + supportingText），不弹 Toast。
+ */
 @Composable
 private fun LocalFontNameDialog(
+    initialName: String,
     state: FontSettingState,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
     val error = validateLocalFontName(name, state.localFonts.map { it.name })
     val errorText = when (error) {
         LocalFontNameError.Empty -> stringResource(Res.string.font_local_name_error_empty)

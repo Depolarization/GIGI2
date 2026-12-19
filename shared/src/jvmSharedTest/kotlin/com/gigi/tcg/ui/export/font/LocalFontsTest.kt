@@ -5,7 +5,9 @@
 package com.gigi.tcg.ui.export.font
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalFontsTest {
@@ -73,5 +75,41 @@ class LocalFontsTest {
         assertEquals(FontChoice.System, FontChoice.fromPrefs("local:"))
         assertEquals(FontChoice.System, FontChoice.fromPrefs(null))
         assertEquals(FontChoice.System, FontChoice.fromPrefs("unknown-font"))
+    }
+
+    @Test
+    fun `预填名去后缀 单点 多点 无扩展名 路径分隔 中文`() {
+        assertEquals("font", localFontBaseName("/sdcard/font.ttf"))
+        assertEquals("font", localFontBaseName("font.otf"))
+        // 多点只去掉最后一级后缀，其余点号保留
+        assertEquals("multi.point.name", localFontBaseName("multi.point.name.ttf"))
+        assertEquals("archive.tar", localFontBaseName("archive.tar.gz"))
+        assertEquals("noext", localFontBaseName("noext"))
+        assertEquals("file", localFontBaseName("C:/fonts/file.TTC"))
+        assertEquals("file", localFontBaseName("usr/home/file.ttc"))
+        assertEquals("字体 文件", localFontBaseName("字体 文件.ttf"))
+        assertEquals(".hidden", localFontBaseName(".hidden"))
+    }
+
+    @Test
+    fun `预填名保留原字符不截断 超长预填仍判超长`() {
+        val longName = "一二三四五六七" // 7 码点
+        val filled = localFontBaseName("$longName.ttf")
+        // 不静默截断：预填仍是完整 7 码点，校验直接判超长，保存禁用
+        assertEquals(longName, filled)
+        assertEquals(LocalFontNameError.TooLong, validateLocalFontName(filled, emptyList()))
+    }
+
+    @Test
+    fun `头部快筛 支持容器通过 文本图片空字节拒绝`() {
+        assertTrue(hasSupportedFontHeader("OTTO".toByteArray()))
+        assertTrue(hasSupportedFontHeader("ttcf".toByteArray()))
+        assertTrue(hasSupportedFontHeader("true".toByteArray()))
+        assertTrue(hasSupportedFontHeader(byteArrayOf(0x00, 0x01, 0x00, 0x00)))
+        assertFalse(hasSupportedFontHeader(ByteArray(0)))
+        assertFalse(hasSupportedFontHeader("plain text".toByteArray()))
+        // PNG 文本头 / 纯图片字节
+        assertFalse(hasSupportedFontHeader(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)))
+        assertFalse(hasSupportedFontHeader(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())))
     }
 }

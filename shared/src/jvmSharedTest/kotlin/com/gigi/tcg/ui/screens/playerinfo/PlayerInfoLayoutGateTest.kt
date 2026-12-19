@@ -5,8 +5,8 @@
 //   ② 身份头对齐 Arco ProfileCard（56dp 头像 / 昵称 titleMedium 单行 / UID bodySmall / 36dp 段位徽章）；
 //   ③ covers 不可点（没有到 Wiki contentId 的映射，点了只能报错）；
 //   ④ 子块隐藏走行级锁定条（PrivateRow），不是整页空态；
-//   ⑤ 骨架统一用 ShimmerBox（与卡池/卡面同一套加载语言，不再各写各的）；
-//   ⑥ 页面级加载复用共享 LoadingView；分区骨架仍供「先到先渲染」的子块加载使用。
+//   ⑤ 玩家信息页不得自绘骨架/灰块占位（ShimmerBox/身份骨架/分区骨架/展示格骨架/KpiShimmer 均禁用）；
+//   ⑥ 页面级加载复用共享 LoadingView；先到先渲染，任一源可用即正常渲染可用区块。
 package com.gigi.tcg.ui.screens.playerinfo
 
 import java.io.File
@@ -248,8 +248,8 @@ class PlayerInfoLayoutGateTest {
             showcase.contains("player_section_covers") || showcase.contains("player_section_showcase"))
         assertTrue("roles + covers 交给纯函数合并（covers 只作同名卡面来源）",
             showcase.contains("mergeShowcaseCards(roleList, coverList, catalog)"))
-        assertTrue("展示角色只随 A 源 roles 的四态渲染（不再因 covers 显示/隐藏而渲染）",
-            showcase.contains("if (roles !is Block.Loading && roles !is Block.Data) return"))
+        assertTrue("展示角色只在 A 源 roles 有数据时渲染（加载中/无数据/不可达整卡隐藏，不画骨架）",
+            showcase.contains("if (roles !is Block.Data) return"))
         val tile = block(cards, "private fun ShowcaseTile(")
         assertTrue("卡面", tile.contains("AppImage("))
         assertTrue("手牌名", tile.contains("card.name ?: stringResource(Res.string.common_unknown)"))
@@ -290,18 +290,25 @@ class PlayerInfoLayoutGateTest {
     }
 
     @Test
-    fun `loading reuses shared LoadingView and keeps per-section shimmer`() {
-        // 分区骨架仍供「先到先渲染」的子块加载使用（cards 内 Block.Loading 分支）
-        assertTrue("骨架必须复用 ShimmerBox（与卡池同一套加载语言）", skeleton.contains("ShimmerBox("))
-        assertTrue("身份头骨架", skeleton.contains("fun PlayerIdentitySkeleton("))
-        assertTrue("分区骨架", skeleton.contains("fun PlayerSectionSkeleton("))
-        assertTrue("展示角色格骨架", skeleton.contains("fun ShowcaseGridSkeleton("))
-        assertTrue("身份头骨架 → 内容用淡入切", route.contains("AnimatedContent("))
-        assertTrue(route.contains("fadeIn(tween(220)) togetherWith fadeOut(tween(120))"))
-        // 2026-12-19 统一口径：页面级加载复用共享 LoadingView，不再自造一叠分区骨架占位
+    fun `loading reuses shared LoadingView and no self-drawn skeleton placeholder`() {
+        // 禁止自绘骨架占位：玩家信息页源码不得再出现这些骨架符号
+        listOf(
+            "ShimmerBox(",
+            "PlayerIdentitySkeleton(",
+            "PlayerSectionSkeleton(",
+            "ShowcaseGridSkeleton(",
+            "KpiShimmer(",
+        ).forEach {
+            assertFalse("玩家信息页不得再画自绘骨架占位 $it",
+                route.contains(it) || cards.contains(it) || skeleton.contains(it))
+        }
+        // 页面级加载复用共享 LoadingView
         assertTrue("页面级加载复用共享 LoadingView", route.contains("LoadingView("))
         assertTrue("加载文案走既有 state_detail_loading", route.contains("state_detail_loading"))
         assertTrue("刷新不清空旧内容（force 重载只置 refreshing）", route.contains("viewModel.load(force = true)"))
+        // 身份头加载不画骨架卡：两源均 Loading 且身份未解析时不发射身份卡，交给页面 LoadingView
+        assertTrue("身份头有加载门控", route.contains("identityLoading"))
+        assertFalse("身份头不再用 AnimatedContent 切骨架/内容", route.contains("AnimatedContent("))
     }
 
     @Test

@@ -103,7 +103,6 @@ import com.gigi.tcg.shared.generated.tier_star
 import com.gigi.tcg.ui.components.AppImage
 import com.gigi.tcg.ui.components.Avatar
 import com.gigi.tcg.ui.components.DesktopRefreshAction
-import com.gigi.tcg.ui.components.ShimmerBox
 import com.gigi.tcg.ui.components.tierName
 import com.gigi.tcg.ui.screens.my.formatGcgDateTime
 import com.gigi.tcg.ui.theme.LocalSemanticColors
@@ -138,9 +137,6 @@ private val TIER_NAME_STAR_GAP = 3.dp
 private val KPI_COLUMN_GAP = 12.dp
 private val KPI_ROW_GAP = 12.dp
 private val KPI_CELL_VERTICAL_PADDING = 16.dp
-
-/** KPI 占位骨架高度：labelMedium 16 + headlineMedium lineHeight 36 = 52dp（无 label↔value 间距） */
-private val KPI_SHIMMER_HEIGHT = 52.dp
 
 /** KPI 数值字号下限（超宽按比例缩小但不低于此值；与 Arco KpiTile 同口径） */
 private const val KPI_MIN_FONT_SP = 12f
@@ -307,28 +303,22 @@ private fun SelfBadge() {
 fun PlayerOverviewCard(profile: PlayerProfile) {
     val scores = profile.scores
     val collection = profile.collection
-    // 两条都既无数据也不在加载 ⇒ 整卡不渲染（由源级横幅说明原因）
-    if (scores !is Block.Data && scores !is Block.Loading &&
-        collection !is Block.Data && collection !is Block.Loading
-    ) {
+    // 两条都无数据 ⇒ 整卡不渲染；加载中不画占位骨架，已有数据照常显示
+    if (scores !is Block.Data && collection !is Block.Data) {
         return
     }
     val semantic = LocalSemanticColors.current
     val scoreValue = (scores as? Block.Data)?.value
     val collectionValue = (collection as? Block.Data)?.value
     val level = collectionValue?.level
-    val showLevelRow = collection is Block.Loading || level != null
-    val showCollectRow = collection is Block.Loading || collectionValue != null
+    val showLevelRow = level != null
+    val showCollectRow = collectionValue != null
 
     PlayerSectionCard(title = stringResource(Res.string.player_section_overview)) {
         Column(verticalArrangement = Arrangement.spacedBy(KPI_ROW_GAP)) {
             // 第一行：天梯积分 / 巅峰积分
-            when {
-                scores is Block.Loading -> KpiGridRow {
-                    KpiShimmer(Modifier.weight(1f))
-                    KpiShimmer(Modifier.weight(1f))
-                }
-                scoreValue != null -> KpiGridRow {
+            if (scoreValue != null) {
+                KpiGridRow {
                     KpiMetric(
                         label = stringResource(Res.string.score_ladder),
                         value = scoreValue.ladder.toString(),
@@ -345,39 +335,30 @@ fun PlayerOverviewCard(profile: PlayerProfile) {
             }
             // 第二行：角色牌收集 / 行动牌收集（无进度条，字号与其他指标一致；两项始终同行）
             if (showCollectRow) {
-                when {
-                    collection is Block.Loading -> KpiGridRow {
-                        KpiShimmer(Modifier.weight(1f))
-                        KpiShimmer(Modifier.weight(1f))
-                    }
-                    collectionValue != null -> KpiGridRow {
-                        KpiMetric(
-                            label = stringResource(Res.string.stats_char_collected),
-                            value = collectText(collectionValue.avatarGained, collectionValue.avatarTotal),
-                            valueColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        KpiMetric(
-                            label = stringResource(Res.string.stats_action_collected),
-                            value = collectText(collectionValue.actionGained, collectionValue.actionTotal),
-                            valueColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                KpiGridRow {
+                    KpiMetric(
+                        label = stringResource(Res.string.stats_char_collected),
+                        value = collectText(collectionValue.avatarGained, collectionValue.avatarTotal),
+                        valueColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    KpiMetric(
+                        label = stringResource(Res.string.stats_action_collected),
+                        value = collectText(collectionValue.actionGained, collectionValue.actionTotal),
+                        valueColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
             // 第三行：牌手等级（单独一行，仅左列一格；右列留空保持两列网格对齐）
             if (showLevelRow) {
                 KpiGridRow {
-                    when {
-                        collection is Block.Loading -> KpiShimmer(Modifier.weight(1f))
-                        else -> KpiMetric(
-                            label = stringResource(Res.string.stats_player_level),
-                            value = level?.toString() ?: "—",
-                            valueColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    KpiMetric(
+                        label = stringResource(Res.string.stats_player_level),
+                        value = level?.toString() ?: "—",
+                        valueColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -391,17 +372,6 @@ private fun KpiGridRow(content: @Composable androidx.compose.foundation.layout.R
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(KPI_COLUMN_GAP),
         content = content,
-    )
-}
-
-@Composable
-private fun KpiShimmer(modifier: Modifier = Modifier) {
-    // 与 KpiMetric 同几何：上下 16dp（KPI_CELL_VERTICAL_PADDING）+ 内容 52dp ⇒ 骨架/实载等高
-    ShimmerBox(
-        modifier
-            .fillMaxWidth()
-            .padding(vertical = KPI_CELL_VERTICAL_PADDING)
-            .height(KPI_SHIMMER_HEIGHT),
     )
 }
 
@@ -493,23 +463,19 @@ fun PlayerShowcaseCard(
     onRoleClick: (String?) -> Unit,
 ) {
     val roles = profile.roles
-    // 隐私（A 屏蔽）/ 无数据 / 不可达 ⇒ 整卡隐藏；加载中才出骨架
-    if (roles !is Block.Loading && roles !is Block.Data) return
+    // 隐私（A 屏蔽）/ 无数据 / 不可达 / 加载中 ⇒ 整卡隐藏，不画骨架占位
+    if (roles !is Block.Data) return
     val roleList = roles.dataOrNull.orEmpty()
     val coverList = profile.covers.dataOrNull.orEmpty()
     val cards = remember(roleList, coverList, catalog) {
         mergeShowcaseCards(roleList, coverList, catalog)
     }
-    if (roles is Block.Data && cards.isEmpty()) return
+    if (cards.isEmpty()) return
     PlayerSectionCard(
         title = stringResource(Res.string.detail_roles_section),
         count = cards.size,
     ) {
-        if (cards.isNotEmpty()) {
-            ShowcaseGrid(cards, onRoleClick)
-        } else {
-            ShowcaseGridSkeleton()
-        }
+        ShowcaseGrid(cards, onRoleClick)
     }
 }
 
@@ -582,11 +548,7 @@ private fun ShowcaseTile(
 
 @Composable
 fun PlayerChallengeCard(block: Block<PlayerChallenge>, onHonorClick: (String?) -> Unit) {
-    if (block is Block.Loading) {
-        PlayerSectionSkeleton(title = stringResource(Res.string.my_challenge_entry), rows = 2)
-        return
-    }
-    // Hidden（B 10102）、Absent（无 challenge_basic）、Unavailable 都不渲染：无数据的卡片直接隐藏
+    // Loading / Hidden（B 10102）/ Absent（无 challenge_basic）/ Unavailable 都不渲染：无数据的卡片直接隐藏
     val challenge = block.dataOrNull ?: return
     // 本旬没有战绩且没有荣誉角色 ⇒ 整卡隐藏（不再画「该旬暂无战绩」空态）
     if (!challenge.hasData && challenge.honors.isEmpty()) return
@@ -701,10 +663,6 @@ private fun HonorCell(
 
 @Composable
 fun PlayerReplaysCard(block: Block<List<GcgMatch>>) {
-    if (block is Block.Loading) {
-        PlayerSectionSkeleton(title = stringResource(Res.string.home_recent_games), rows = 2)
-        return
-    }
     if (block is Block.Hidden) {
         PlayerSectionCard(title = stringResource(Res.string.home_recent_games)) { PrivateRow() }
         return
@@ -842,10 +800,6 @@ private fun ReplayLineup(urls: List<String>?) {
 
 @Composable
 fun PlayerEntriesCard(block: Block<List<EntryExperience>>) {
-    if (block is Block.Loading) {
-        PlayerSectionSkeleton(title = stringResource(Res.string.detail_history_section), rows = 2)
-        return
-    }
     val entries = block.dataOrNull
     // 无参赛经历 / 不可达 ⇒ 整卡隐藏（不画「无参赛经历」空态）
     if (entries.isNullOrEmpty()) return

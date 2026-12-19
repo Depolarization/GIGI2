@@ -5,7 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import com.gigi.tcg.shared.generated.Res
+import com.gigi.tcg.shared.generated.local_font_pick_title
 import com.gigi.tcg.ui.export.font.fontExtensionFromHeader
+import com.gigi.tcg.ui.export.font.hasSupportedFontHeader
 import java.awt.EventQueue
 import java.awt.FileDialog
 import java.awt.Frame
@@ -13,12 +16,13 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.skia.Data
+import org.jetbrains.skia.FontMgr
 
-private const val LOCAL_FONT_PICK_DIALOG_TITLE = "选择字体文件"
-
-private fun awtChooseFontPath(): String? {
+private fun awtChooseFontPath(title: String): String? {
     val show = {
-        val dialog = FileDialog(null as Frame?, LOCAL_FONT_PICK_DIALOG_TITLE, FileDialog.LOAD)
+        val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD)
         dialog.file = "*.ttf;*.otf;*.ttc"
         dialog.isVisible = true
         val dir = dialog.directory
@@ -33,18 +37,37 @@ private fun awtChooseFontPath(): String? {
 }
 
 @Composable
-actual fun rememberLocalFontPicker(onPicked: (bytes: ByteArray, ext: String) -> Unit): () -> Unit {
+actual fun rememberLocalFontPicker(
+    onPicked: (bytes: ByteArray, ext: String, fileName: String) -> Unit,
+    onInvalid: () -> Unit,
+): () -> Unit {
     val scope = rememberCoroutineScope()
+    val dialogTitle = stringResource(Res.string.local_font_pick_title)
     val callback by rememberUpdatedState(onPicked)
-    return remember {
+    val invalid by rememberUpdatedState(onInvalid)
+    return remember(dialogTitle) {
         {
             scope.launch {
-                val path = withContext(Dispatchers.Main) { awtChooseFontPath() } ?: return@launch
+                val path = withContext(Dispatchers.Main) { awtChooseFontPath(dialogTitle) } ?: return@launch
+                val file = File(path)
                 val bytes = withContext(Dispatchers.IO) {
-                    runCatching { File(path).readBytes() }.getOrElse { ByteArray(0) }
+                    runCatching { file.readBytes() }.getOrElse { ByteArray(0) }
                 }
-                if (bytes.isNotEmpty()) callback(bytes, fontExtensionFromHeader(bytes))
+                when {
+                    bytes.isEmpty() -> invalid()
+                    !fontBytesRenderable(bytes) -> invalid()
+                    else -> callback(bytes, fontExtensionFromHeader(bytes), file.name)
+                }
             }
         }
     }
+}
+
+actual fun fontBytesRenderable(bytes: ByteArray): Boolean {
+    if (!hasSupportedFontHeader(bytes)) return false
+    return runCatching {
+        // 与 DeckImage.loadTypeface 同一加载口径：Skia FontMgr.makeFromData 真实创建
+        val data = Data.makeFromBytes(bytes)
+        FontMgr.default.makeFromData(data, 0) != null
+    }.getOrDefault(false)
 }

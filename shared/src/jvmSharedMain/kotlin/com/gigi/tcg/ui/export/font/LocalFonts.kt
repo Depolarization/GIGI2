@@ -96,6 +96,31 @@ fun fontExtensionFromHeader(bytes: ByteArray): String {
     return "ttf"
 }
 
+/**
+ * 从原始文件名取显示名预填：取最后一级路径段，去掉最后一级扩展名（保留其余点号与原字符，不截断）。
+ * 例：`sdcard/font.ttf` → `font`；`a.b.c.otf` → `a.b`；`noext` → `noext`；`.hidden` → `.hidden`。
+ */
+fun localFontBaseName(fileName: String): String {
+    val segment = fileName.trim().substringAfterLast('/').substringAfterLast('\\')
+    val dot = segment.lastIndexOf('.')
+    if (dot <= 0) return segment
+    return segment.substring(0, dot)
+}
+
+/**
+ * 文件头是否属于受支持的 sfnt 字体容器（`OTTO`/`ttcf`/`true`/`0001 0000`）。
+ * 纯头部快筛，不替代平台字体引擎的真实加载；文本 / 图片 / 损坏字节在这一层先被拒绝。
+ */
+fun hasSupportedFontHeader(bytes: ByteArray): Boolean {
+    if (bytes.size < 4) return false
+    val tag = String(bytes.copyOfRange(0, 4))
+    when (tag) {
+        "OTTO", "ttcf", "true" -> return true
+    }
+    return bytes[0] == 0x00.toByte() && bytes[1] == 0x01.toByte() &&
+        bytes[2] == 0x00.toByte() && bytes[3] == 0x00.toByte()
+}
+
 /** 新本地字体 id：时间戳 + 随机后缀，唯一不撞 */
 fun newLocalFontId(): String {
     val rand = java.util.UUID.randomUUID().toString().take(8)
